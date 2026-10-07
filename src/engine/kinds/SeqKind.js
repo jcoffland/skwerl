@@ -42,7 +42,7 @@ export class SeqKind extends NoteKind {
   // did.  The pass counts the lane's own time round as well, or a clip played
   // once a time round would come back at the same one.
   static play(e, at, out, s, st, c) {
-    const pass = c.pass[s] * 65536 + Math.floor((c.x[s] - e.clip.at) / e.span)
+    const pass = c.pass[s] * 65536 + Math.floor((c.x[s] - e.clip.at) / e.bars)
 
     if (pass != st.pass) {
       st.pass = pass

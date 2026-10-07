@@ -18,14 +18,20 @@ import {MINDUR} from '../engine/note.js'
 
 
 // The range's notes go, and everything after it moves back by its length.  A
-// straddling note keeps its start and loses only what fell inside.
+// straddling note loses only what fell inside: one straddling the start keeps
+// its start, and one straddling the END keeps what ran past it, from where the
+// range began -- it was dropped whole, and a range taking the front off one
+// event took all of it (Joseph, 2026-10-06).  What is left under MINDUR goes.
 export function deleteTime(notes, b0, b1) {
   const by  = b1 - b0
   const out = []
 
   for (const n of notes) {
     const end = n.t + n.dur
-    if (b0 <= n.t && n.t < b1) continue            // began inside: gone
+    if (b0 <= n.t && n.t < b1) {                    // began inside
+      if (MINDUR <= end - b1) out.push({...n, t: b0, dur: end - b1})
+      continue
+    }
     if (b1 <= n.t) out.push({...n, t: n.t - by})
     else if (end <= b0) out.push({...n})
     else out.push({...n,

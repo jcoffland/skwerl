@@ -33,20 +33,17 @@ nothing else changes with it: the middle button still pans, the right button
 still deletes, **Shift-drag** still selects.
 
 - **Pointer** selects, and a **double-click** writes a note one step long.
-- **Time** drags a span across every pitch.
-
-A region stays where the drag left it, and what it covers is what is selected
-— so its edges can be taken hold of and moved, and notes join and leave the
-selection as they do.  **Escape**, or a click on the roll, drops it.
+- **Select** drags a span of time across every pitch, and selects what is in it.
 - **Draw** writes a note per click; dragging either way sizes it.
 - **Erase** deletes what it touches, and a drag sweeps through a chord.
 - **Cut** splits a note at the nearest snap line, or at the pointer with **Alt**.
 
 An Erase or Cut sweep is one undo step, however many notes it went through.
 
-**Right-click inside a time range** for what can be done to that span: set the
-loop from it (**Ctrl-L**), or delete, insert or duplicate that much time — the
-last three move the notes after the range, and the loop's edges with them.
+A Select span stays where the drag left it, and what it covers is what is
+selected — so its edges can be taken hold of and moved, and notes join and
+leave the selection as they do.  **Escape**, or a click on the roll, drops it.
+The time buttons on the bar below act on it (see each one's help).
 
 The tool is Pointer every time the editor opens.
 
@@ -56,7 +53,7 @@ The modifiers, in short.  They mean the same thing in every editor.
 
 ## tool.clear
 
-Empties the bank.  One undo step.
+Deletes the selection, else empties the bank.  One undo step.
 
 ## tool.record
 
@@ -69,8 +66,27 @@ The **right arrow** leaves a rest, the **left arrow** takes the last step back.
 
 ## tool.double
 
-Doubles the loop and copies its notes in after it.  Notes past the loop move
-along to make room.
+The selected time again, straight after it, over whatever notes are there --
+nothing is pushed along, and the selection moves on to the copy, so pressing it
+again fills the next span.  The selected time is the **Select** span, else from
+the first selected note to the end of the last, rounded up to the grid.
+With nothing selected, the loop is doubled and its notes copied in after it.
+**Ctrl-D**.
+
+## tool.loopToSel
+
+Sets the loop to the selected time: the span the **Select** tool marked out,
+else from the first selected note to the end of the last.  **Ctrl-L**.
+
+## tool.deleteTime
+
+Takes the selected time out and closes the gap: everything after it moves back
+by as much, the loop's edges with it.
+
+## tool.insertTime
+
+Opens as much time as is selected, at its start: everything after it moves on.
+
 
 ## part.scale
 
@@ -105,12 +121,8 @@ Note starts onto the snap grid.  **Ctrl-Q**.
 
 ## tool.legato
 
-Each note runs to the next.  **Ctrl-T** — **Ctrl-L** sets the loop from a time
+Each note runs to the next.  **Ctrl-G** — **Ctrl-L** sets the loop from a time
 selection.
-
-## tool.duplicate
-
-The notes again, after themselves.  **Ctrl-D**.
 
 ## tool.join
 

@@ -16,8 +16,8 @@ const EMPTY = new Set()
 
 // The GESTURES every editor shares, on whatever it holds -- notes, a curve's
 // points (see docs/Clip_Kinds.md, The editor base).  What the left button does
-// is the tool's (see ui/editor/tools.js); the selection, the region a band or a
-// Time drag leaves behind, the 3px of travel that tells a click from a drag,
+// is the tool's (see ui/editor/tools.js); the selection, the band, the span a
+// Select drag leaves behind, the 3px of travel that tells a click from a drag,
 // the copy on Ctrl, the sweep of Erase and Cut, the clipboard, the arrows and
 // Esc are the same for all of them.  What an ITEM is -- where it is, what a
 // press on it takes hold of, how it moves, what cutting it means -- is the
@@ -195,13 +195,16 @@ export class ItemEdit {
   }
 
 
-  // Every entry's selection, taken out as one step
+  // Every entry's selection, taken out as one step -- and the span it was
+  // picked by with it, which names a stretch of what is no longer there
+  // (Joseph, 2026-10-06)
   deleteSelected() {
     const edits = [...this.picked.keys()]
       .map(i => this.without(i, this.picks(i), this.now(i))).filter(Boolean)
     if (!edits.length) return
 
     this.picked = new Map
+    this.sel    = null
     this.commitAll(edits, `delete ${this.kind.nouns}`)
   }
 
@@ -458,12 +461,12 @@ export class ItemEdit {
     // A region drag has nothing to commit -- it wrote as it went -- except
     // when it never went anywhere: a press that did not travel is a click on
     // the content, and a click on the content drops the region and the
-    // selection.
+    // selection.  A band is gone once let go, what it took left selected: only
+    // a time range stays, being what its menu acts on (Joseph, 2026-10-04).
     if (d.mode == 'time' || d.mode == 'band' || d.mode == 'sel') {
-      if (!d.moved && d.mode != 'sel') {
-        this.sel    = null
+      if (d.mode == 'band' || !d.moved && d.mode == 'time') this.sel = null
+      if (!d.moved && d.mode != 'sel')
         this.picked = new Map(d.base.size ? [[d.i, d.base]] : [])
-      }
       return this.host.redraw()
     }
 
@@ -581,17 +584,6 @@ export class ItemEdit {
   }
 
 
-  // Whether a point is inside a TIME range, which is what claims the right
-  // button.  A band bounded across is not one: the things that menu offers
-  // all move time across the whole of the other axis.
-  inTimeSel(x, y) {
-    const r = this.sel?.time ? this.selRect() : null
-    const m = r && this.host.mapOf(this.sel.i)
-
-    return !!r && m.left <= x && r.x0 <= x && x <= r.x1 && r.y0 <= y && y <= r.y1
-  }
-
-
   // The cursor for the edge of the region under the pointer
   static edgeCursor(g) {
     if (!g.ey) return 'ew-resize'
@@ -602,9 +594,9 @@ export class ItemEdit {
   }
 
 
-  // The region: the Time tool's span across everything, or the band a Pointer
-  // drag left round the items it holds.  Drawn whether or not a drag is on,
-  // because it STAYS -- it is the band at the size the pointer last left it.
+  // The region: the Time tool's span across everything, or a Pointer band
+  // while it is being dragged.  The span is drawn whether or not a drag is on,
+  // because it STAYS (see up).
   //
   // Clipped to the content, so a region reaching past an edge is drawn to it
   // and not over whatever is beside it.  An edge with no place of its own --

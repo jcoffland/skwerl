@@ -36,6 +36,9 @@ A single lane will do as well -- a bare gate from a `Button`, a pitch
 from a `Freq Knob` -- and then the other three rest at **0**, since one
 port takes one source.  `Note Join` is how several are put together.
 
+A note with no pitch -- a bare gate, a sequence's hit -- plays the sample
+at the pitch it was recorded at.
+
 ## input.play
 
 What follows the rising edge.

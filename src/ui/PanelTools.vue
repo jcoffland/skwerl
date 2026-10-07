@@ -1,5 +1,6 @@
 <script>
 import Select        from '../components/Select.vue'
+import Icon          from './Icon.vue'
 import {toolState}   from './panelTools.js'
 
 
@@ -20,7 +21,7 @@ const LEAD = '10'
 
 export default {
   name:       'PanelTools',
-  components: {Select},
+  components: {Select, Icon},
   inject:     {panelTools: {default: null}},
 
 
@@ -67,7 +68,8 @@ template(v-for="(t, i) in list", :key="i")
 
   button(v-else-if="t.act", v-help="t.help ?? null", :title="t.title",
     :class="{on: state(t, 'on'), off: state(t, 'off')}", @click="onTool(t)")
-    i.fa(v-if="t.icon", :class="`fa-${t.icon}`")
+    //- A lucide name, else a Font Awesome one (see ui/Icon.vue)
+    Icon(v-if="t.icon", :ui="t", :size="14")
     template(v-if="t.label") {{t.label}}
 </template>
 

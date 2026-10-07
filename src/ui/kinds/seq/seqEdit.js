@@ -1,4 +1,5 @@
 import {NoteEdit, endAt} from '../note/noteEdit.js'
+import {EXPR_DEF} from '../note/noteTools.js'
 import {MINDUR} from '../../../engine/note.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -6,9 +7,11 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 // What an EVENT of a sequence is to the editor base's gestures: a note with no
 // pitch (see ui/kinds/note/noteEdit.js, engine/kinds/SeqKind.js).  One row, so
-// the cross axis is its VELOCITY -- how tall it is drawn, and what a drag up
-// and down sets, as a step's height always was -- and the event is taken
-// anywhere in its column, the dim rest above its velocity included.
+// the cross axis is a VALUE -- the one the editor's mode sets, how tall it is
+// drawn -- and the event is taken anywhere in its column, the dim rest above
+// its value included.  A move is time alone: the value is the mode's, set by
+// a press on the event and not by where a move happens to end up (Joseph,
+// 2026-10-06; see SeqEditor's MODES).
 //
 // Placed anywhere, as long as it likes; but on one row an event starting
 // inside another CUTS it, and whatever an edit leaves overlapping is cut so on
@@ -43,9 +46,12 @@ export class SeqEdit extends NoteEdit {
   inRegion(n, s) {return !(n.t + n.dur <= s.t0 || s.t1 <= n.t)}
 
 
+  // ...and an arrow up or down steps the mode's value, where one is picked
   moved(list, set, dt, dc) {
-    return list.map((n, k) => !set.has(k) ? n : {...n,
-      t: Math.max(0, n.t + dt), vel: clamp((n.vel ?? 0.8) + dc, 0, 1)})
+    const key = this.host.expr
+
+    return list.map((n, k) => !set.has(k) ? n : {...n, t: Math.max(0, n.t + dt),
+      ...(key && dc ? {[key]: clamp(this.field(n) + dc, 0, 1)} : {})})
   }
 
 
@@ -54,7 +60,7 @@ export class SeqEdit extends NoteEdit {
 
 
   // Along by the snap, a bar with Shift; up and down by a twentieth of the
-  // velocity, a quarter with Shift
+  // value, a quarter with Shift
   nudgeBy(e) {
     const h = this.host, s = e.shiftKey
     switch (e.key) {
@@ -67,9 +73,59 @@ export class SeqEdit extends NoteEdit {
   }
 
 
-  // One is written as tall as the press is high
+  // One is written as hard as the press is high, where velocity is what is
+  // being set, and at the default otherwise
   written(m, t, y) {
-    return {t, dur: this.host.snap, vel: clamp(m.cOf(y), 0.05, 1)}
+    return {t, dur: this.host.snap, vel: this.host.expr == 'vel'
+      ? clamp(m.cOf(y), 0.05, 1) : EXPR_DEF.vel}
+  }
+
+
+  // A value drag: the selection where the press is in it, else the event
+  // under it -- and then every event the pointer crosses, each set where the
+  // pointer was as it crossed it, as a row of step bars is drawn across
+  exprTargets(i, x) {
+    const k = this.exprHit(i, x)
+    if (k < 0) return null
+    return this.pickedIn(i).has(k) ? this.picks(i) : [k]
+  }
+
+  startExpr(i, x, y) {
+    if (!super.startExpr(i, x, y)) return false
+
+    const d = this.drag
+    if (d.targets.length == 1 && !this.pickedIn(i).has(d.targets[0])) {
+      d.sweep = new Map([[d.targets[0], d.val]])
+      d.px    = x
+    }
+    return true
+  }
+
+  // Every event between where the pointer was and where it is, not only the
+  // one it landed on: a quick sweep crosses several between two moves.  Each
+  // the value along the line between the two, at its middle.
+  dragTo(d, x, y, e) {
+    if (d.mode != 'expr' || !d.sweep) return super.dragTo(d, x, y, e)
+
+    const m  = this.host.mapOf(d.i)
+    const v0 = d.val, x0 = d.px
+    const lo = Math.min(x0, x), hi = Math.max(x0, x)
+
+    d.val = this.host.exprVal(y)
+    d.px  = x
+
+    d.orig.forEach((n, k) => {
+      const a = m.xOf(n.t), b = m.xOf(n.t + n.dur)
+      if (b < lo || hi < a) return
+
+      const c = clamp((a + b) / 2, lo, hi)
+      d.sweep.set(k, x == x0 ? d.val : v0 + (d.val - v0) * (c - x0) / (x - x0))
+    })
+
+    const key = this.host.expr
+    d.targets = [...d.sweep.keys()]
+    d.work    = d.orig.map((n, j) =>
+      d.sweep.has(j) ? {...n, [key]: d.sweep.get(j)} : n)
   }
 
 

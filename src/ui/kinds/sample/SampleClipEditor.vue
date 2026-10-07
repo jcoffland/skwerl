@@ -87,10 +87,9 @@ export default {
 
     // The clip's loop, in the units this editor marks one out in -- frames.
     //
-    // NOT `clips.regionOf`, which every other editor uses: that reads the
-    // clip's own `off`/`span`, and a sample clip has neither.  Its loop is its
-    // document's, and the document is what the editor is already showing, so
-    // the editor reads it there and this stays null (see SampleEditor.tellLoop,
+    // None: a clip has no window of its own.  Its loop is its document's, and
+    // the document is what the editor is already showing, so the editor reads
+    // it there and this stays null (see SampleEditor.tellLoop,
     // engine/sampleDoc.playOf).
     loopRange() {return null},
 

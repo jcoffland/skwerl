@@ -14,6 +14,9 @@
 - Stereo width visual across frequencies.
 - AutoGrid like tool
 - Glitch random repeats
+- Multi-stage allpass filter like serum 2's diffusor: cutoff, res, drive, stages, pan + visual
+- Crossover 2 or 3 splits high, mid & low freqs.
+- PZ SVF (pole-zero state variable filtering)
 
 # Sampler
 - Sample banks
@@ -75,7 +78,7 @@
 # Lanes
 - Too much CPU.
 
-
+- There's often a one pixel offset between timeline grid and the lane grid but it's not on every grid line.
 
 
 # Lanes & Clips Refactor Review
@@ -97,30 +100,21 @@
 ### Toolbar
 ### Mouse and keyboard
 
-
 ## Curve clips
-- Control points on edges are cutoff.
-- Control point circles are too big.
-
 ### Lane View
-### Curve Face
+### Curve editor
 ### Toolbar
 ### Mouse and keyboard
 # Map, Curve & Wavetable Frame editors
 
-
-## Sequence clips
-- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.  ** Maybe this should be via "bus" input, updating Piano Roll too **
-- Show hover coords in top right in toolbar.
-
-- Allow editing both sequence event's velocity and length at the same time.  Velocity colors the bar along it's height showing a dimmer color above the velocity setting, length is the width.  Remove the velocity/length modes from the toolbar and lane clip view.
-- Allow a seq event's length to be greater or shorter than the grid size.  Snap to grid works the same but ALT allows free placement.  Overlapping cuts the overlapped events.
+- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.
 - Add a randomize dialog that opens on the "random" button.  It has the following options:
   - Mode:     Random, on/off, keep   (Default random)
   - Length:   Random, grid   (Default grid)
   "keep" only randomizes already existing events.
   "on/off" randomly sets
 
+## Sequence clips
 ### Lane View
 ### BeatSeq Face
 ### Toolbar

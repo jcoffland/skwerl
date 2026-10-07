@@ -18,9 +18,9 @@ import {sampleCurve, timeWarp, timeUnwarp} from '../../algo/CurveShape.js'
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
-export const HR  = 5        // point handle radius (px), at `handles` 1
-export const CR  = 4        // curvature handle radius (px), likewise
-export const BR  = 3.5      // Bezier handle radius; never scaled
+export const HR  = 2.5      // point handle radius (px)
+export const CR  = 2.5      // curvature handle radius (px)
+export const BR  = 2.5      // Bezier handle radius
 export const EPS = 1e-4     // min t gap / flat-segment threshold
 
 // The most repetitions of one shape drawn on a lane.  Past this they are a few
@@ -48,8 +48,6 @@ export const HOT = 2
 //   logTime   compress early time for display (a whole axis only, never a
 //             window)
 //   snap/free/snapTo/gridDiv    where a dragged point may land
-//   handles   handle radius, RELATIVE: a lane a few dozen px tall wants smaller
-//             dots.  The reach above does not shrink with them.
 //   inset     whether its values are held a dot's radius clear of the rect's
 //             top and bottom, so a point at v 0 or v 1 touches the edge rather
 //             than being cut by it -- a curve in a stacked row, whose rect runs
@@ -70,10 +68,8 @@ const DEFAULTS = {
   // kind reads -- the Lane itself does not know which, and only the painter for
   // that kind ever looks (see ui/kinds/).
   points: [], notes: [], from: 0, peaks: null, audio: null,
-  logTime: false,
-  snap: false, free: false, snapTo: null,
-  gridDiv: 16, gridBase: 1, handles: 1, inset: false, bezier: false,
-  selected: null,
+  logTime: false, snap: false, free: false, snapTo: null,
+  gridDiv: 16, gridBase: 1, inset: false, bezier: false, selected: null,
   hotPoint: null, hotBend: null, repeat: false, loop: null,
 }
 
@@ -202,7 +198,7 @@ export class Lane {
   constructor(spec) {
     Object.assign(this, DEFAULTS)
     for (const k in spec) if (spec[k] !== undefined) this[k] = spec[k]
-    this.pad = this.inset ? HR * this.handles : 0
+    this.pad = this.inset ? HR : 0
   }
 
 

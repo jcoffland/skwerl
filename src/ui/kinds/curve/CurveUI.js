@@ -1,6 +1,7 @@
 import registry from '../../../engine/MediaRegistry.js'
 import {docPoints} from '../../../engine/frameDoc.js'
 import {ClipUI}    from '../ClipUI.js'
+import {CurveKind} from '../../../engine/kinds/CurveKind.js'
 import {sampleCurve, handleMode} from '../../../algo/CurveShape.js'
 import T from '../../theme.js'
 import {HR, CR, BR, handleAt, segAnchor, segMidVisible} from '../Lane.js'
@@ -36,12 +37,23 @@ export class CurveUI extends ClipUI {
 
   static drawn(edit, i) {return edit.drawn(i)}
 
-  static view(clip) {return {points: clip.points}}
+  // Over 0..1 of its loop, as every view of a clip draws and edits one; it
+  // keeps them in bars (see engine/kinds/CurveKind.shape)
+  static view(clip) {return clip.points ? {points: CurveKind.shape(clip)} : {}}
 
-  // Flat at zero, the length it had
-  static clear(clip) {return {...clip, points: [{t: 0, v: 0}, {t: 1, v: 0}]}}
+  static stored(clip, items) {return CurveKind.unshape(clip, items)}
 
-  // The editor's axis IS 0..1 of the curve
+  // Flat at zero, as far as it reached, its loop where it was
+  static clear(clip) {
+    const bars = CurveKind.extent(clip) || clip.len || 1
+    return {...clip, points: [{t: 0, v: 0}, {t: bars, v: 0}]}
+  }
+
+  // ...and as a curve file has it (see CurveKind.file)
+  static saveData(clip) {return CurveKind.file(clip)}
+
+  // As 0..1 of its loop, which the editor places on its own axis (see
+  // CurveEditor.heads)
   static headOf(clip, phase) {return phase}
 
   static body(ctx, args) {
@@ -130,7 +142,6 @@ export function paintCurve(ctx, lane, rect, ys, hue, bipolar, top, bot) {
 // point is (see paintPoints).
 export function paintBends(ctx, lane, hue) {
   const pts = lane.points
-  const r   = CR * lane.handles
 
   for (let i = 0; i < pts.length - 1; i++) {
     const a = pts[i], b = pts[i + 1]
@@ -139,7 +150,7 @@ export function paintBends(ctx, lane, hue) {
     if (!segMidVisible(a, b) || !lane.inLoop(a.t)) continue
 
     const tm = segAnchor(a, b)
-    paintDot(ctx, lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)), r, T.bend(hue),
+    paintDot(ctx, lane.xOf(tm), lane.yOf(sampleCurve(pts, tm)), CR, T.bend(hue),
       hue, i === lane.hotBend)
   }
 }
@@ -164,12 +175,11 @@ export function paintDot(ctx, x, y, r, fill, hue, on) {
 // As dots, lit where the pointer is on one or it is selected (see paintDot)
 export function paintPoints(ctx, lane, hue, picked) {
   const pts = lane.points
-  const r   = HR * lane.handles
 
   for (let i = 0; i < pts.length; i++) {
     if (!lane.inLoop(pts[i].t)) continue
 
-    paintDot(ctx, lane.xOf(pts[i].t), lane.yOf(pts[i].v), r, T.point(hue), hue,
+    paintDot(ctx, lane.xOf(pts[i].t), lane.yOf(pts[i].v), HR, T.point(hue), hue,
       i === lane.hotPoint || i === lane.selected || picked?.has(i))
   }
 }

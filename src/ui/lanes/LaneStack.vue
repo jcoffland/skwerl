@@ -10,7 +10,7 @@ import {fitCanvas, Scene, devRect, snapPx, paintBox, rescaling} from '../Canvas.
 import {Timeline, TIP} from '../editor/timeline.js'
 import T          from '../theme.js'
 import {sampleCurve} from '../../algo/CurveShape.js'
-import {paintPlot, paintHold, paintLoopTint, paintGrid, paintBand,
+import {paintPlot, paintLoopTint, paintGrid, paintBand,
   paintCursor, paintHead, TICKS, OFF} from '../editor/chrome.js'
 import {paintRowEdge, paintClip, paintClipHead, paintGaps, paintLabel, paintGroup, paintStrips,
   paintAdd, paintAllFolds, addBox, allBoxes, ADD_H, FOLD_W}
@@ -235,10 +235,6 @@ export default {
     snap:       {type: Boolean, default: true},
     gridDiv:    {type: Number,  default: 16},
     gridBase:   {type: Number,  default: 1},
-    // Handle radius, relative: a lane a few dozen px tall wants smaller dots
-    // than a panel-sized editor.  What can be GRABBED does not shrink with
-    // them -- the reach stays the same whatever they are drawn at.
-    handles:    {type: Number,  default: 1},
     // The phosphor the shapes are drawn in
     hue:        {type: Number,  default: PHOSPHOR.cyan},
     // A pattern's snap, in beats: the song's grid, which a note or an event
@@ -873,11 +869,6 @@ export default {
     },
 
 
-    // Whether this view is a stack of clips at all, which is what decides
-    // whether empty lane space is somewhere to MAKE one
-    hasClips() {return this.lanes.some(l => l?.span)},
-
-
     // Which ENTRY a point is on: the row it is in, then the entry in that row
     // whose span covers it -- the last one that does, so an entry drawn over
     // another is the one that answers, as it is the one that is seen.
@@ -1012,8 +1003,7 @@ export default {
         ...(ed ? uiOf(s.kind).drawn(ed, this.idOf(i)) : {}),
         repeat: rep, loop, snap: this.snap,
         free: this.free, snapTo: s.snapTo, gridDiv: this.gridDiv,
-        gridBase: this.gridBase,
-        handles: this.handles, inset: !!this.rowH && uiOf(s.kind).inset})
+        gridBase: this.gridBase, inset: !!this.rowH && uiOf(s.kind).inset})
     },
 
 
@@ -1218,8 +1208,11 @@ export default {
 
       // A tool changes what the left button MEANS on the material, and nothing
       // else -- middle still pans, right still removes, Alt still ignores the
-      // snap (see docs/Mouse_Input.md, Tools)
-      if (this.hasClips() && this.tool != 'point') {
+      // snap (see docs/Mouse_Input.md, Tools).  On a Lanes with no clip yet
+      // too: this asked whether any clip existed, a relic of the curve views
+      // this stack once drew, and a new Lanes could not be drawn on (Joseph,
+      // 2026-10-06).
+      if (this.tool != 'point') {
         // Time works on the LENGTHS: an edge sizes the clip, and the dashed
         // repeat boundary is where the curve's own length is set -- the one
         // control the toolbar used to carry (Joseph, 2026-09-19).
@@ -1326,7 +1319,7 @@ export default {
       // as one on its header does (see onUp).
       if (!extend(e) && !ctrlKey(e)) {
         for (const c of this.edits.values()) c.clearPicks()
-        if (this.hasClips() && this.selEntries().length) this.selectClips(new Set)
+        if (this.selEntries().length) this.selectClips(new Set)
       }
 
       this.bandFrom(e, x, y, on)
@@ -1450,8 +1443,7 @@ export default {
 
         // Where Cut would land, which has to be visible BEFORE the click: a cut
         // you cannot aim is a cut you undo (Joseph, 2026-09-19)
-        const cut = this.tool == 'cut' && this.hasClips() &&
-          0 <= this.clipUnder(x, y)
+        const cut = this.tool == 'cut' && 0 <= this.clipUnder(x, y)
 
         this.cutAt = cut ? {row: this.laneAt(y), at: this.snapClip(this.atOf(x))}
           : null
@@ -1604,8 +1596,6 @@ export default {
     // the row's first entry -- so the move cursor showed over empty lane and a
     // drag there moved whichever clip was selected.
     cursorAtOf(li, x, y) {
-      if (!this.hasClips()) return ''
-
       const on = this.clipUnder(x, y)
       const t  = this.tool
 
@@ -2582,14 +2572,6 @@ export default {
         // the row has -- every one of them shares the value axis
         const R = this.laneOf(on.length ? on[0] : 0)
 
-        // A HOLD is one curve's own end, so only a row that is one curve has
-        // one: where a row holds clips, what it puts out past the last of them
-        // is the gaps' answer, and a clip's axis runs past 1 as soon as it
-        // repeats -- which drew 45% black from the end of its first repetition
-        // out to the edge of the row, a shadow behind every repeating clip
-        // (Joseph, 2026-09-21)
-        if (!this.hasClips()) paintHold(ctx, R, row)
-
         // The ground everything on the row is drawn over
         const ground = () => {
           if (lp) paintLoopTint(ctx, row, lp[0], lp[1])
@@ -2598,7 +2580,10 @@ export default {
         }
         ground()
 
-        if (this.hasClips()) paintGaps(ctx, R, row, this.gapsIn(ri, row))
+        // What a row puts out past its clips is the gaps' answer, not a hold:
+        // a clip's axis runs past 1 as soon as it repeats, and a hold drew 45%
+        // black behind every repeating clip (Joseph, 2026-09-21)
+        paintGaps(ctx, R, row, this.gapsIn(ri, row))
 
         // A clip drawn over others covers them, all but their headers'
         // colors, laid back down under its own so a stack reads as one (see
@@ -2655,18 +2640,20 @@ export default {
           // per-period width was right only while a period was 1 of them: with
           // a loop it is the loop's WIDTH, and every repetition after the first
           // landed a fraction of the way along (Joseph, 2026-09-20).
-          const x0 = L.xOf(0)
-
-          for (const k of (!r.h ? [] : L.repeat ? L.reps(6) : [0])) {
-            const arg = {lane: L, rect: r, hue: this.hue,
-              picked: this.editOf(li)?.pickedIn(this.idOf(li))}
-
-            ctx.save()
-            if (k) ctx.translate(L.xOf(k) - x0, 0)
-            paint.overlay(ctx, arg)
-            paint.handles(ctx, arg)
-            ctx.restore()
+          const x0   = L.xOf(0)
+          const reps = !r.h ? [] : L.repeat ? L.reps(6) : [0]
+          const arg  = {lane: L, rect: r, hue: this.hue,
+            picked: this.editOf(li)?.pickedIn(this.idOf(li))}
+          const each = part => {
+            for (const k of reps) {
+              ctx.save()
+              if (k) ctx.translate(L.xOf(k) - x0, 0)
+              paint[part](ctx, arg)
+              ctx.restore()
+            }
           }
+
+          each('overlay')
 
           if (spec.span) {
             const picked = this.clipPicked(li), color = spec.color
@@ -2682,6 +2669,18 @@ export default {
               over, sides: butt ? 'trb' : undefined})
             heads.push({bar: head, on: picked, color, over})
           }
+
+          // The points OVER the frame, held to the clip across and not down: a
+          // point on 0 sat on the frame's bottom line and lost half of itself
+          // to it, with the row's room below unused (Joseph, 2026-10-04)
+          if (spec.span) {
+            ctx.save()
+            ctx.beginPath()
+            ctx.rect(r.x, row.y, r.w, row.h)
+            ctx.clip()
+          }
+          each('handles')
+          if (spec.span) ctx.restore()
 
           // ...and a clip switched off, header and all
           if (spec.off) {

@@ -4,15 +4,10 @@ import {parseControl as parseMIDI, controlLabel as midiLabel}
   from '../engine/MIDIHandler.js'
 import {parseControl as parsePad, controlLabel as padLabel, PAD_LABELS,
   PAD_MODES, padNames} from '../engine/pad.js'
-import {isPrimary} from '../ui/pointer.js'
 import {dismissOn} from '../ui/dismiss.js'
 
 
-// Geometry (px) — MUST match the .mm-* CSS below
-const ROWH = 28
-const LW   = 230                            // left column width
-const GAP  = 80                             // wiring gap
-const RW   = 230                            // right column width
+const ROWH = 28                             // px, MUST match .mm-row below
 
 
 // What tells one control source from another here: where a mapping is kept on
@@ -78,8 +73,6 @@ export default {
       rev:       0,       // bumped on control activity (not reactive)
       values:    {},      // controlId -> latest raw value
       activeId:  null,    // control flashed while it's being moved
-      drag:      null,    // {side:'control'|'target', control?, target?}
-      cursor:    {x: 0, y: 0},
       menu:      null,    // {mode, control?, target?, title, x, y, flip}
       hoverComp: null,    // component id whose submenu is open
       subPos:    {x: 0, y: 0},
@@ -200,27 +193,9 @@ export default {
         const ci = this.controlIndex[t.controlId]
         if (ci == undefined) return
         out.push({key: t.compID + '.' + t.port,
-          x1: LW, y1: ci * ROWH + ROWH / 2,
-          x2: LW + GAP, y2: ti * ROWH + ROWH / 2})
+          y1: ci * ROWH + ROWH / 2, y2: ti * ROWH + ROWH / 2})
       })
       return out
-    },
-
-
-    dragWire() {
-      const d = this.drag
-      if (!d) return null
-      let x1, y1
-      if (d.side == 'control') {
-        x1 = LW
-        y1 = (this.controlIndex[d.control.id] ?? 0) * ROWH + ROWH / 2
-      } else {
-        const i = this.sortedTargets.findIndex(t =>
-          t.compID == d.target.compID && t.port == d.target.port)
-        x1 = LW + GAP
-        y1 = i * ROWH + ROWH / 2
-      }
-      return {x1, y1, x2: this.cursor.x, y2: this.cursor.y}
     },
 
 
@@ -312,56 +287,6 @@ export default {
     },
 
 
-    // --- wiring drag ---
-    startDrag(side, ref, e) {
-      if (!isPrimary(e)) return       // a right press must not start a wire
-      e.preventDefault()
-      e.stopPropagation()
-      this.$refs.matrix.setPointerCapture(e.pointerId)
-      this.drag = side == 'control' ? {side, control: ref} : {side, target: ref}
-      this.updateCursor(e)
-    },
-
-
-    onMove(e) {if (this.drag) this.updateCursor(e)},
-
-
-    onUp(e) {
-      if (!this.drag) return
-      const d = this.drag
-      this.drag = null
-      const hit = this.hitRow(e)
-
-      if (d.side == 'control') {
-        const t = hit?.side == 'target' ? this.sortedTargets[hit.index] : null
-        if (t) this.setMap(d.control, t.compID, t.port)
-
-      } else {
-        const c = hit?.side == 'control' ? this.controls[hit.index] : null
-        if (c) this.setMap(c, d.target.compID, d.target.port)
-        else this.clearMap(d.target)                 // dropped off -> unmap
-      }
-    },
-
-
-    updateCursor(e) {
-      const r = this.$refs.matrix.getBoundingClientRect()
-      this.cursor = {x: e.clientX - r.left, y: e.clientY - r.top}
-    },
-
-
-    hitRow(e) {
-      const r = this.$refs.matrix.getBoundingClientRect()
-      const x = e.clientX - r.left
-      const i = Math.floor((e.clientY - r.top) / ROWH)
-      if (x < LW)
-        return i < this.controls.length ? {side: 'control', index: i} : null
-      if (LW + GAP <= x)
-        return i < this.sortedTargets.length ? {side: 'target', index: i} : null
-      return null
-    },
-
-
     // --- click-positioned menu (create / move a mapping to a chosen port) ---
     openMenu(mode, control, target, e) {
       e.stopPropagation()
@@ -439,8 +364,7 @@ export default {
   .mm-scroll
     p.mm-empty(v-if="!controls.length && !targets.length") {{S.empty}}
 
-    .mm-cols(v-else, ref="matrix", @pointermove="onMove", @pointerup="onUp",
-      @pointercancel="onUp")
+    .mm-cols(v-else)
       .mm-col.mm-left
         .mm-row(v-for="c in controls", :key="c.id", :title="c.dev",
           :class="{active: c.id == activeId}")
@@ -449,28 +373,22 @@ export default {
             .mm-vfill(:style="{width: value(c.id) * 100 + '%'}")
           button.mm-add(@click="openMenu('create', c, null, $event)",
             title="Map this control to a knob…") +
-          .mm-dot.r(@pointerdown="startDrag('control', c, $event)")
 
       .mm-gap
+        svg.mm-wires
+          line(v-for="w in wires", :key="w.key", x1="0", :y1="w.y1",
+            x2="100%", :y2="w.y2")
 
       .mm-col.mm-right
         .mm-row(v-for="t in sortedTargets",
           :key="t.compID + '.' + t.port")
-          .mm-dot.l(@pointerdown="startDrag('target', t, $event)")
-          span.mm-cc {{tagOf(t.controlId)}}
           span.mm-name(:title="t.label", @click="openMenu('move', null, t, $event)")
             | {{t.label}}
           select.mm-mode(v-if="S.modes", :value="t.map.mode",
             @change="setMode(t, $event.target.value)")
             option(v-for="(name, id) in S.modes", :value="id") {{name}}
           button.mm-x(@click="clearMap(t)", title="Unmap")
-            .fa.fa-trash-o
-
-      svg.mm-wires
-        line(v-for="w in wires", :key="w.key",
-          :x1="w.x1", :y1="w.y1", :x2="w.x2", :y2="w.y2")
-        line.drag(v-if="dragWire", :x1="dragWire.x1", :y1="dragWire.y1",
-          :x2="dragWire.x2", :y2="dragWire.y2")
+            .fa.fa-trash
 
   .mm-menu(v-if="menu", ref="menu",
     :style="{left: menu.x + 'px', top: menu.y + 'px'}")
@@ -522,20 +440,18 @@ export default {
     padding 24px 0
 
   .mm-cols
-    position relative
     display flex
-    min-width 540px
-    touch-action none
-    user-select none
 
     .mm-col
-      width 230px
+      flex 1
+      min-width 120px
 
     .mm-gap
+      position relative
+      flex none
       width 80px
 
     .mm-row
-      position relative
       box-sizing border-box
       display flex
       align-items center
@@ -582,22 +498,6 @@ export default {
           height 100%
           background #4ade80
 
-      .mm-dot
-        position absolute
-        top 50%
-        width 10px
-        height 10px
-        margin-top -5px
-        border-radius 50%
-        background #4a9eff
-        border 2px solid #1a1a1a
-        cursor crosshair
-
-        &.r
-          right -5px
-        &.l
-          left -5px
-
       button
         display flex
         align-items center
@@ -632,10 +532,6 @@ export default {
       line
         stroke #4a9eff
         stroke-width 1.5
-
-      line.drag
-        stroke #fff
-        stroke-dasharray 4 4
 
 .mm-menu, .mm-submenu
   position fixed

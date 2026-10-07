@@ -81,7 +81,6 @@ the selection.
 |---|---|
 | An object in a content editor | Delete it, and the rest of the selection if it was in one |
 | A value in a content editor | Reset it to its default (erase, sweepable as a drag) |
-| A **time range** in a content editor | **Context menu** — what can be done to that span |
 | Empty space in a content editor | Nothing |
 | A component, a control, a list row | **Context menu** — and select it first |
 | Empty graph canvas | **Context menu** — paste here, zoom to fit |
@@ -95,10 +94,12 @@ things you might do to a component and only one of them is remove.  Selecting
 first is not optional: a menu acting on something the inspector is not showing
 is how you delete the wrong thing.
 
-A **time range** is a structural object for the same reason: a span can be
-looped, emptied, closed up, opened out or repeated, and there is no reason to
-think you meant the second of those.  It is the only content-editor menu, and
-it appears only inside the range itself.
+A **time range** -- what the **Select** tool marks out -- is not deleted by
+the right button either: a span can be looped, emptied, closed up, opened out
+or repeated.  Those are buttons on the editor's bar, acting on the span, else
+on the time the selection covers; they were a menu inside the range, and
+nothing on screen said there was one (Joseph, 2026-10-06).  The right button
+inside one deletes what is under it, as anywhere.
 
 ### Middle
 
@@ -119,7 +120,7 @@ resize, a wire or a pan, and a right press on a menu row must not commit it.
 An editor with more verbs than the left button has meanings puts them in a
 **tool**, never on a modifier: one visible mode on its own toolbar, a digit to
 pick it, and the gesture stays the same plain drag either way.  The piano roll
-has five — Pointer, Time, Draw, Erase, Cut — and `1`–`5` pick them wherever it
+has five — Pointer, Select, Draw, Erase, Cut — and `1`–`5` pick them wherever it
 has the keyboard.
 
 A tool changes **the left button on the material**, and nothing else.  Middle

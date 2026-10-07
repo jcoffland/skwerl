@@ -1,17 +1,21 @@
 One clip's curve, filling the panel -- where the lane stack draws it a few dozen
-pixels tall.  This is the view with room to shape it: Bezier handles, a grid
-fine enough to aim at, and both of the lengths a clip has.  It is counted in
-the song's bars, under a ruler, and worked as the piano roll is (see the curve
-editor's own help).
+pixels tall.  This is the view with room to shape it: Bezier handles, and a grid
+fine enough to aim at.  It is counted in the song's bars, under a ruler, and
+worked as the piano roll is (see the curve editor's own help).
 
-The **loop** along the top is the PLAY REGION: the window into the curve that
-the clip plays, which is the stretch of it you can see on the lane.  Drag its
-edges in the ruler.  Moving one changes what is HEARD and nothing else -- the
-curve keeps its length and every one of its points, and the clip stays as long
-as it is.  A region shorter than the clip simply repeats more often inside it.
-The edges snap to the grid unless **Alt** is held.
+A curve reaches as far as its furthest point.  The view reaches twice that,
+shaded past the end: write a point out there, or drag the last one, and the
+curve goes that much further.
 
-Run the clip's end past the curve's and the shape repeats, which is what the
+The **loop** along the top is what the clip plays: the stretch of the curve you
+can see on the lane, repeated.  Drag its edges in the ruler.  It stays where it
+is put -- moving, adding or deleting points never moves it -- and moving it
+changes what is HEARD and not a point of the curve.  A loop shorter than the
+clip simply repeats more often inside it; one dragged past the furthest point
+holds the last value out to its end.  The edges snap to the grid unless **Alt**
+is held.
+
+Run the clip's end past the loop's and the shape repeats, which is what the
 dashed lines on the lane are showing.
 
 Back, at the far left, returns to the lanes.  There is nothing to save: every
@@ -19,17 +23,22 @@ edit is already in the clip.
 
 ## tool.double
 
-The curve again after itself, in twice the time.  What it plays is unchanged
-where it already played; the repeat boundary moves out to make room for the
-copy.
+With time selected -- the **Select** span, else from the first selected point
+to the last -- that time again straight after it, what follows moving on to
+make room.  Otherwise the curve again after itself, from where it reaches: what it plays is unchanged
+where it already played; a loop of the whole curve takes in the copy, and one
+of part of it stays where it is.
 
-## tool.scale
+## tool.loopToSel
 
-Sets how long the curve is, in bars, and the tick says what happens to the
-shape:
+Sets the loop to the selected time: the span the **Select** tool marked out,
+else from the first selected point to the last.  **Ctrl-L**.
 
-- **Scaled** -- it stretches to fit, so the same curve plays faster or slower.
-- **Not scaled** -- it stays where it is in time.  Room added at the end is silent; room taken away is chopped off.
+## tool.deleteTime
 
-The clip is not touched either way: a shorter curve simply repeats more often
-inside it.
+Takes the selected time out and closes the gap: everything after it moves back
+by as much, the loop's edges with it.
+
+## tool.insertTime
+
+Opens as much time as is selected, at its start: everything after it moves on.

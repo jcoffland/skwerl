@@ -24,8 +24,9 @@ import {installGlobals, WORK} from './lib/harness.js'
 
 await installGlobals()
 const {paintWave} = await import(join(WORK, 'ui/kinds/sample/SampleUI.js'))
-const {phaseOf, spanOf, offOf, clampClip, edgeTo} =
+const {phaseOf, offOf, clampClip, edgeTo, barsOf} =
   await import(join(WORK, 'engine/clips.js'))
+const {curveInBars} = await import(join(WORK, 'engine/upgrade.js'))
 
 const near  = (a, b, tol = 1e-9) => Math.abs(a - b) < tol
 const RECT  = {x: 40, y: 10, w: 400, h: 200}
@@ -724,18 +725,19 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
 
 
 // --- a region that runs past the end of the shape ---------------------------
-// `off` is a phase offset, so a region can start late and come round: a left
+// `off` is a phase offset, so a loop can start late and come round: a left
 // trim leaves exactly that.  The lane has to fold TWICE, as phaseOf does --
-// into the window, and then into the shape.  Folding into the window alone
-// sampled past t=1, where sampleCurve clamps, and the clip drew the shape's
-// last value held flat over three quarters of itself.
+// into the window, and then into the shape.
+// Folding into the window alone sampled past t=1, where sampleCurve clamps, and
+// the clip drew the shape's last value held flat over three quarters of itself.
 console.log('\na region that wraps round the end of the curve')
 {
-  const c = clampClip({at: 0, len: 8, bars: 4, off: 3, span: 4, points: RAMP})
-  const o = offOf(c) / c.bars, reg = spanOf(c) / c.bars
+  const c = clampClip(curveInBars(
+    {at: 0, len: 8, bars: 4, off: 3, span: 4, points: RAMP}))
+  const b = barsOf(c), o = offOf(c) / b, reg = 1
 
-  const L = lane({axis: {start: o, end: o + c.len / c.bars},
-    loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / c.bars})
+  const L = lane({axis: {start: o, end: o + c.len / b},
+    loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / b})
 
   check('the region does run past the shape', 1 < o + reg)
 
@@ -743,7 +745,7 @@ console.log('\na region that wraps round the end of the curve')
   let worst = 0
   for (let i = 0; i <= 64; i++) {
     const x = c.at + i * c.len / 64
-    const d = Math.abs(L.fold(o + (x - c.at) / c.bars) - phaseOf(c, x))
+    const d = Math.abs(L.fold(o + (x - c.at) / b) - phaseOf(c, x))
     worst = Math.max(worst, Math.min(d, Math.abs(d - 1)))
   }
   check('the lane folds to exactly the phase the DSP plays', worst < 1e-9, worst)
@@ -751,7 +753,7 @@ console.log('\na region that wraps round the end of the curve')
   // ...and nothing lands outside the shape, which is what read as flat
   let out = 0
   for (let i = 0; i <= 64; i++)
-    if (1 + EPS < L.fold(o + i / 64 * (c.len / c.bars))) out++
+    if (1 + EPS < L.fold(o + i / 64 * (c.len / b))) out++
   check('nothing is sampled past the end of the shape', out === 0, out)
 
   // A point before the region is still in what plays, one shape further along
@@ -770,10 +772,10 @@ console.log('\na region that wraps round the end of the curve')
 console.log('\nthe repeat boundary lands where the shape comes round')
 {
   const clipLane = c => {
-    const o = offOf(c) / c.bars, reg = spanOf(c) / c.bars
+    const b = barsOf(c), o = offOf(c) / b, reg = 1
 
-    return lane({axis: {start: o, end: o + c.len / c.bars},
-      loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / c.bars})
+    return lane({axis: {start: o, end: o + c.len / b},
+      loop: {from: o, to: o + reg}, repeat: reg + 1e-9 < c.len / b})
   }
 
   // Where the DSP restarts the shape, as bars on the lane -- the oracle
@@ -785,20 +787,24 @@ console.log('\nthe repeat boundary lands where the shape comes round')
     return out.filter(x => c.at < x)          // the left edge is the frame's
   }
 
-  const agrees = (name, c) => {
-    const o = offOf(c) / c.bars
-    const at = u => +(c.at + (u - o) * c.bars).toFixed(1)
+  // ...each written as it was before curves were in bars (see
+  // upgrade.curveInBars)
+  const agrees = (name, old) => {
+    const c  = curveInBars(old)
+    const b  = barsOf(c), o = offOf(c) / b
+    const at = u => +(c.at + (u - o) * b).toFixed(1)
 
     check(name, `${clipLane(c).bounds(0).map(at)}` === `${restarts(c)}`,
       `${clipLane(c).bounds(0).map(at)} vs ${restarts(c)}`)
   }
 
-  const C = {at: 4, len: 4, bars: 4, span: 4, points: RAMP}
+  const C = curveInBars({at: 4, len: 4, bars: 4, span: 4, points: RAMP})
 
   agrees('a left edge dragged out marks where the curve starts over',
     edgeTo(C, 'l', 2))
   agrees('...and one dragged out of a clip that already repeated',
-    edgeTo({at: 8, len: 8, bars: 2, span: 2, points: RAMP}, 'l', 5))
+    edgeTo(curveInBars({at: 8, len: 8, bars: 2, span: 2, points: RAMP}), 'l',
+      5))
   agrees('a curve repeating whole is marked every time round',
     {at: 0, len: 8, bars: 2, span: 2, points: RAMP})
   agrees('a region shorter than its curve is marked every loop',

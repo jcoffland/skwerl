@@ -1239,3 +1239,32 @@ caller now, and Open into clip loads.
   the name and readout, above; the tool's own commands, chopping, measure, fit
   and layout below.
 - Loop was `fa-repeat`, the same glyph as Redo; it is Lucide's `Repeat`.
+
+
+## 2026-10-06 -- a Sampler driven by notes: the pitch, and the edits unheard
+
+Joseph: a sequence clip into a Sampler (repitch, trigger) played every hit
+repitched and with a click at its end; a note clip at the root lost the
+repitch but kept the click; a sample clip had neither.
+
+- **The click was the whole file playing.**  Every edit in the Sampler's
+  sample editor was drawn on its face and never heard: `Sampler.onEdit`
+  returned when `_window` was the one it had, and an edit to the document's
+  regions arrives over the same audio.  It now compares the document as well
+  (`docKey`: the data less its `_` fields) and rebuilds what it plays over the
+  window it holds (`source()`), the envelope with it; not while recording,
+  whose source is the take itself.  Measured with a file whose last 100
+  samples are a step: trimmed to half in place, playback ends at the trim.
+- **The pitch.**  A sequence writes nothing on the freq lane, `laneOr` reads a
+  lane at rest as unwired, and the Sampler fell back to its `freq` knob --
+  440 against a root of 60, nine semitones up.  With a note wired the Sampler
+  now reads the note's freq lane and plays a note with none at its root.
+  Exactly unity in Node; 1.66 off before.
+- The `freq` knob (value only, not on the face) now has no effect at all:
+  unwired notes never used it either (`shift` is false).  Three sampler.js
+  tests transposed through it with a gate wired; they now put the pitch on the
+  note, as a real one does.
+
+Tests: sampler.js (a pitchless note at the root; a document edited over the
+same audio is what plays -- both fail on the old code).  Not checked by ear:
+the headless browser has no audio.

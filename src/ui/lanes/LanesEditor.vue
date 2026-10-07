@@ -15,6 +15,7 @@ import {sampOf, playLen, spbOf} from '../../engine/sampleDoc.js'
 import {renderLoop}  from '../../engine/freeze.js'
 import {relinkFields, bagPatch} from '../../engine/relink.js'
 import Patch        from '../../engine/Patch.js'
+import {curveInBars} from '../../engine/upgrade.js'
 import {elValue, elDataPath} from '../../components/uiElement.js'
 import {MIN_LEN, sortClips, endValues, valueAt, insert, moveTo, edgeTo, trimTo,
   fitClip,
@@ -23,7 +24,7 @@ import {MIN_LEN, sortClips, endValues, valueAt, insert, moveTo, edgeTo, trimTo,
 import stateSub     from '../stateSub.js'
 import {extractClips, parseClips, holdClip, heldClip}
   from '../../engine/Clipboard.js'
-import {blankClip, clipFrom, kindList, kindOf, kindTag, storedBars, KINDS}
+import {blankClip, clipFrom, kindList, kindOf, kindTag, KINDS}
   from '../../engine/kinds/index.js'
 import {uiOf, uiForMedia, clipSpec}       from '../kinds/index.js'
 import {bagKey, sentSamples} from '../../engine/MediaResolve.js'
@@ -138,8 +139,6 @@ const NOTCH = 100
 
 
 const CLIP_EVENTS = ['copy', 'cut', 'paste']
-
-const FLAT = [{t: 0, v: 0}, {t: 1, v: 0}]
 
 // Detached from Vue's proxies before it goes to the worker: a clip list read off
 // reactive state and patched straight back carries them (see
@@ -1670,7 +1669,10 @@ export default {
 
         // Slot i for lane i, and the order to match: a file says what the
         // lanes ARE, and nothing about a slot it was never saved with
-        const bags = lanes.filter(Boolean).slice(0, MAX_LANES)
+        // ...and its curves in bars, the file perhaps older (see
+        // upgrade.curveInBars)
+        const bags = lanes.filter(Boolean).slice(0, MAX_LANES).map(l =>
+          ({...l, clips: (l.clips ?? []).map(curveInBars)}))
         const d    = this.comp.data
 
         // Its clips named as the file has them, where that is one each, and
@@ -1856,8 +1858,7 @@ export default {
       // carrying the sample's name (Joseph, 2026-09-20).  What the ghost was
       // DRAWN from goes no further -- it is worked out from the payload.
       const {name, bars, ...load} = g
-      return this.placeClips(row, at, [{...load, len,
-        ...storedBars(kindOf(load), len), name}], 'place clip')
+      return this.placeClips(row, at, [{...load, len, name}], 'place clip')
     },
 
 
@@ -2431,13 +2432,18 @@ export default {
     onChange(list, desc) {
       const patch = [], inverse = []
 
+      // What the gestures hand back is as the lane DRAWS it, which the kind
+      // turns into what the clip stores (see ClipUI.stored)
       for (const {lane: i, key, items, prev: was} of list) {
         const e    = this.entry(i)
         const at   = this.lanePath(e.lane, e.at)
         const prev = this.bag(e.lane, e.at)
+        const clip = {...this.newClip(), ...prev}
+        const kept = uiOf(clip.kind).stored(clip, items)
 
-        patch.push(['set', at, {...this.newClip(), ...prev, [key]: items}])
-        inverse.push(['set', at, prev && {...prev, [key]: was ?? prev[key]}])
+        patch.push(['set', at, {...clip, [key]: kept}])
+        inverse.push(['set', at, prev && {...prev,
+          [key]: was ? uiOf(prev.kind).stored(prev, was) : prev[key]}])
       }
 
       this.hostEdit(patch, inverse,
@@ -2450,32 +2456,18 @@ export default {
     // about drawing on an empty lane has changed (see docs/Automation_Clips.md).
     newClip() {
       const bars = Math.max(MIN_LEN, Math.min(this.songBars, MAX_BARS))
-      return {at: 0, len: bars, bars, points: FLAT}
-    },
-
-
-    // How long the selected clip's curve is.  Nothing is rescaled: saying a
-    // curve is eight bars long says the shape happens over eight bars, so the
-    // points stay where they are and the time under them changes.
-    //
-    // `len` is NOT touched: how far the clip runs is the drag on its ends, and
-    // the two apart is exactly what makes a clip repeat.  They moved together
-    // while nothing could drag an edge, which left no way to set the curve's
-    // own length at all (Joseph, 2026-09-19).
-    setBars(text) {
-      const bars = clamp(+text || 0, MIN_BARS, MAX_BARS)
-      const prev = this.bag(this.sel, this.selClip) ?? this.newClip()
-      if (bars == prev?.bars) return
-      this.laneSet(this.sel, {...prev, bars}, 'curve length', this.selClip)
+      return {at: 0, len: bars, points: [{t: 0, v: 0}, {t: bars, v: 0}],
+        play: {from: 0, bars}}
     },
 
 
     // Live worker-only shape while dragging (no undo entry)
     onPreview(list) {
       this.hostPreview(list.map(({lane: i, key, items}) => {
-        const e = this.entry(i)
+        const e    = this.entry(i)
+        const clip = this.bag(e.lane, e.at)
         return ['set', this.lanePath(e.lane, e.at),
-          {...this.bag(e.lane, e.at), [key]: items}]
+          {...clip, [key]: uiOf(clip?.kind).stored(clip, items)}]
       }))
     },
 
@@ -3068,15 +3060,15 @@ export default {
 
       // Into an existing clip: the CONTENT changes and the placement does not.
       // The clip keeps the length it was dragged to, so a shorter file loaded
-      // into it repeats rather than moving its edges -- but `bars` goes with the
-      // content, since it says how long THAT is.
+      // into it repeats rather than moving its edges -- the content as long as
+      // the file says (see ClipKind.load).
       //
       // ...unless the file says how long one time round of it is: a sample
       // document carries its loop, and a clip reloaded with one IS one time
       // round of it, from the top.  Kept at its old length it stayed as long as
       // the audio it held before -- the raw file, unedited (Joseph, 2026-09-23).
       if (into)
-        return {...of, ...load, ...storedBars(kind, bars),
+        return {...of, ...kind.load(load, bars),
           ...(0 < load.play?.bars ? {len: load.play.bars, off: 0} : {})}
 
       // ...and where there is no clip yet, the file MAKES one -- placement and
@@ -3121,7 +3113,7 @@ export default {
     .pb-rule
     button.zoom(v-help="'tool.fit'", @click="fit",
       title="Fit every lane to the window")
-      .fa.fa-plus-square-o
+      ScanSquareIcon(:size="14")
     button.zoom(v-help="'tool.zoom'", @click="zoomOut", :disabled="!canShrink",
       title="Shorter lanes (Ctrl-Shift-wheel)")
       .fa.fa-search-minus
@@ -3161,18 +3153,16 @@ export default {
         :offRows="offRows", :gutter="gutter", :tool="tool",
         :margins="margins", :rowH="laneH", :rowSizes="rowSizes",
         :gap="gap", :scrollTop="scrollTop", :scroll="scrollBars",
-        @scroll="onBar", :handles="0.5", :snap="snap", :snapBeats="snapBeats",
-        :barBeats="barBeats",
-        :gridLines="gridLines", :loop="loopWin", :cursor="cursorAt",
-        :head="headAt",
+        @scroll="onBar", :snap="snap", :snapBeats="snapBeats",
+        :barBeats="barBeats", :gridLines="gridLines", :loop="loopWin",
+        :cursor="cursorAt", :head="headAt",
         :ruler="rulerOf", :readout="rulerRead", @ruler="onRuler",
         @pick="onPick", @hover="onHover", :clipSnap="clipSnap",
         @clip="onClip", @clips="onClips", @newclip="onNewClip", @menu="onMenu",
         @openclip="openClip", @gutter="onGutter", @help="onViewHelp",
         :ghost="ghostShown", @drop="onDrop", :minAt="barsAt(0)",
         @preview="onPreview", @change="onChange", :mediaKinds="dropKinds",
-        @media="onMedia",
-        @dragging="onDragging")
+        @media="onMedia", @dragging="onDragging")
 
   //- Titled for what it is ON: a clip, or the lane under the pointer
   PopupMenu(v-if="menuOn", ref="menu",

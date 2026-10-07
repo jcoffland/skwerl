@@ -15,7 +15,7 @@
 // A class face keeps its own row in the panel: it is not a mode at all (a class
 // face is only ever being laid out) and what becomes of it -- a file under
 // src/faces -- is a dev-only decision with five buttons of its own.
-import {SaveIcon, XIcon, PencilIcon} from 'lucide-vue-next'
+import {SaveIcon, XIcon, PencilIcon} from '@lucide/vue'
 
 
 export default {

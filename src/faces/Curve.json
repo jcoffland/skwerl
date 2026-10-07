@@ -5,7 +5,7 @@
   "height": 2,
   "resize": {"minX":3,"minY":1,"maxX":20,"maxY":6},
   "ui": [
-    {"ui":"curve","media":["curve"],"state":"curve","hue":"green","l":0,"t":0,"r":57,"b":0,"units":"px","w":76,"h":74},
+    {"ui":"curve","media":["curve"],"state":"curve","hue":"green","l":0,"t":0,"r":60,"b":0,"units":"px","w":76,"h":74},
     {"ui":"knob","input":"rate","r":-4,"t":0,"w":57,"h":74,"units":"px"},
     {"ui":"select","input":"timebase","r":0,"t":77,"w":57,"h":22,"units":"px"},
     {"ui":"select","input":"play","r":0,"t":99,"w":57,"h":22,"units":"px"},

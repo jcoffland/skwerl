@@ -33,8 +33,10 @@ console.log('delete time [4, 8)')
 {
   const out = deleteTime(PAT, 4, 8)
 
-  same('what began inside the range is gone',
-    out.map(n => n.note).sort((a, b) => a - b), [60, 62, 67, 69, 71])
+  same('what lies inside the range is gone',
+    out.map(n => n.note).sort((a, b) => a - b), [60, 62, 65, 67, 69, 71])
+  same('one that begins inside keeps what ran past it, from the range\'s start',
+    span(at(out, 65)), [4, 2])
 
   same('...before it, untouched',            span(at(out, 60)), [0, 2])
   same('a note straddling the start is trimmed to the edge',

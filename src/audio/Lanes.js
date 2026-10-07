@@ -1,5 +1,5 @@
 import {sortClips, clipAt, clipEnd, endValues, phaseOf, REST, clampClip,
-  lanesEnd, layered, LAYER, spanOf as clipSpan, barsOf as clipBars}
+  lanesEnd, layered, LAYER, barsOf as clipBars}
   from '../engine/clips.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
 import {stripSpan, growSize} from '../engine/grow.js'
@@ -564,7 +564,7 @@ export default class Lanes {
         this.ports.push({slot, name, port, list: layered(own),
           clips: own.map((c, i) => ({clip: c, kind: kindOf(c),
             prep: kindOf(c).prepare(c, ctx), bars: clipBars(c, bar),
-            span: clipSpan(c, bar), end: ends[i]})),
+            end: ends[i]})),
           st: port.lane(ctx, was.get(name))})
       }
     }

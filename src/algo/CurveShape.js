@@ -453,6 +453,18 @@ function bezAt(a, b, t, span) {
 }
 
 
+// The points with every time -- and every handle's reach in time -- `k` times
+// what it was: a shape over 0..1 laid over `k` bars, and back with 1/k
+export function scaleTimes(points, k) {
+  return points.map(p => {
+    const q = {...p, t: p.t * k}
+    if (p.out) q.out = {...p.out, t: p.out.t * k}
+    if (p.in)  q.in  = {...p.in,  t: p.in.t * k}
+    return q
+  })
+}
+
+
 // Which segment `phase` is in: the LAST point at or before it, which is what a
 // walk from the front arrived at and so what every shape in every saved project
 // was authored against.  The tie matters -- a copied run may land exactly on an
@@ -505,11 +517,14 @@ export function segAt(points, phase) {
 }
 
 
+// Held outside the first and last point, wherever they are: a shape over 0..1
+// ends on its endpoints, and a curve clip's runs in bars to its furthest point
+// (see engine/kinds/CurveKind)
 export function sampleCurve(points, phase) {
   const n = points.length
   if (!n) return 0
-  if (phase <= 0)  return points[0].v
-  if (1 <= phase)  return points[n - 1].v
+  if (phase <= points[0].t)     return points[0].v
+  if (points[n - 1].t <= phase) return points[n - 1].v
 
   const i    = segAt(points, phase)
   const a    = points[i]

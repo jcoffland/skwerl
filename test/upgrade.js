@@ -212,7 +212,8 @@ console.log('\nthe upgrades that came before')
   const auto = project.components.auto
   const clip = auto.data.lanes[0].clips[0]
   check('a lane drawn before lanes had a length spans the song it was saved with',
-    clip.bars == 16 && clip.len == 16 && clip.at == 0)
+    clip.points.at(-1).t == 16 && clip.len == 16 && clip.at == 0 &&
+    clip.bars === undefined)
   check('...and `curves` is gone with it', auto.data.curves === undefined)
 }
 

@@ -1,4 +1,4 @@
-import {kindOf, storesBars} from './kinds/index.js'
+import {kindOf} from './kinds/index.js'
 
 // A lane is a stretch of the arrangement that CLIPS live on -- several to a
 // lane, never overlapping, each with a length of its own (see
@@ -18,11 +18,11 @@ import {kindOf, storesBars} from './kinds/index.js'
 //
 //   at    where it starts on the lane, in bars from the song's start
 //   len   how far it runs, in bars
-//   off   where in the curve the PLAY REGION starts, in bars.  Absent means 0
-//   span  how much of the curve plays before it starts over, in bars.  Absent
-//         means all of it, which is every clip until the markers are moved
-//   bars  the curve's own length, and so the period it repeats at
-//   points  the shape, t over 0..1 of `bars` -- exactly a .skwerl-curve
+//   off   how far into its content's loop the clip starts, in bars: the
+//         phase a left trim leaves, so what is to the right stays put in time.
+//         Absent means 0
+//   ...   and its content, whose own loop is what repeats: a curve's points
+//         and `play`, a pattern's, a sample document's (see engine/kinds/)
 //   name  what it is called; absent where it has never been named
 //
 // A list is sorted by `at` and its clips do not overlap.  Everything here
@@ -129,30 +129,6 @@ export function idClips(data) {
 }
 
 
-// How far through its curve clip `c` is at position `x`, as 0..1.
-//
-// `bars` is the period: run past it and the shape repeats, which is what an
-// extended clip does.  A clip with no length of its own repeats never -- the
-// whole of it is one pass, which is also what a curve dropped on a lane gets.
-// The PLAY REGION is what repeats, and it is a window INTO the curve rather
-// than the whole of it: [off, off + span] of a shape that is `bars` long.  So
-// moving the region changes what is heard and nothing about the curve -- not
-// its length, not a point in it (Joseph, 2026-09-19).
-//
-// Absent, `span` is the whole curve from `off` on, which is what every clip is
-// until a marker is moved, and what the old two-field form meant.
-// Absent, it is the WHOLE curve -- not the whole curve from `off` on.  `off` is
-// a phase offset and the region wraps around the shape's end, which is what
-// keeps a left-trimmed clip anchored in time (see trimTo, and the test that
-// says so).
-export const spanOf = (c, beats) => {
-  const bars = barsOf(c, beats)
-  const span = 0 < c.span ? c.span : bars
-
-  return Math.max(MIN_LEN, Math.min(span, bars))
-}
-
-
 // The offset REDUCED into the curve, which is where `phaseOf` reads it from.
 // Anything drawing the clip has to come through here: `off` is kept raw as it
 // is written (see spanTo), so trimming a left edge forward walks it past the
@@ -169,25 +145,12 @@ export const offOf = (c, beats) => {
 const offRaw = c => c.off || 0
 
 
-// --- the play region, in the content's own units ----------------------------
-// `off` and `span` are in BARS of the content, which is what the placement and
-// the DSP want and what no editor marks a region out in: a curve editor has t
-// over 0..1, a piano roll and a sequence have beats, a wave editor has frames.
-// Every one of those is LINEAR in the phase -- the content is the thing the
-// phase runs over, by definition -- so the conversion is this pair, written
-// once, and a kind says only how many of its own units the content is (see
-// ClipKind.units).
-//
-// Which is what stops this being four conversions in four editors, one of them
-// written wrong (Joseph, 2026-09-20).
 // How long ONE TIME ROUND of a clip's content is, in bars.  The one answer,
 // asked for in six places in this file alone before it was written down.
 //
-// A kind whose content is AUTHORED carries the number: a curve is as long as it
-// was drawn, and nothing but the drawing says so.  A kind whose content says it
-// ITSELF is asked -- a sample's loop length lives in its document, and storing
-// a second copy on the clip is what made a quarter-note loop repeat at an
-// eighth every time the two drifted (Joseph, 2026-09-23).
+// Its content's LOOP, asked of the kind -- a curve's, a pattern's, a sample
+// document's.  Storing a second copy on the clip is what made a quarter-note
+// loop repeat at an eighth every time the two drifted (Joseph, 2026-09-23).
 //
 // `len` is the fallback and not a default: a clip whose content has not
 // arrived yet is as long as it covers, so it draws and plays as one repetition
@@ -199,26 +162,6 @@ export const barsOf = (c, beats) => {
   const own = kindOf(c).contentBars(c, beats)
 
   return 0 < own ? own : (0 < c?.len ? c.len : 1)
-}
-
-export function regionOf(c, units = 1, beats) {
-  const per  = units / barsOf(c, beats)
-  const from = offOf(c, beats) * per
-
-  return {from, to: from + spanOf(c, beats) * per}
-}
-
-
-// ...and back: the two fields that put the region THERE, for a caller to commit.
-// Nothing else moves -- not where the clip sits, not how much lane it covers,
-// not how long its content is (see ui/kinds/curve/CurveEditor.onMarker, which has
-// said so since the markers were four).
-export function regionTo(c, {from, to}, units = 1, beats) {
-  const bars = barsOf(c, beats)
-  const per  = bars / (0 < units ? units : 1)
-  const off  = Math.max(0, Math.min(units, from)) * per
-
-  return {off, span: Math.max(MIN_LEN, Math.min(bars, (to - from) * per))}
 }
 
 
@@ -240,43 +183,41 @@ export function clampClip(c) {
   const bars = barsOf({...c, len})
   const out  = {...c, at: Math.max(0, c.at || 0), len}
 
-  // The region is a window INTO the curve: an offset outside it names no part
-  // of the shape, and a window wider than the shape cannot be one either
+  // A phase is INTO the loop: one outside it names no part of the content
   const off = 0 < bars ? mod(offRaw(c), bars) : 0
 
   if (off) out.off = off
   else delete out.off
 
-  // ...and a kind that says its own content length has no window of its own to
-  // keep.  A `span` beside it is a SECOND answer to how long one time round is,
-  // and both get applied: a quarter-note loop under a half-content span
-  // repeated every eighth, for two days (Joseph, 2026-09-23).  Files written
-  // then still carry one, and this is where they lose it.
-  if (!storesBars(kindOf(c))) delete out.span
-  else if (0 < c.span) out.span = Math.min(Math.max(MIN_LEN, c.span), bars)
+  // ...and the loop is the content's, so a `span` -- a window of the clip's
+  // own -- is a SECOND answer to how long one time round is, and both got
+  // applied: a quarter-note loop under a half-content span repeated every
+  // eighth, for two days (Joseph, 2026-09-23).  Files written while a clip had
+  // one still carry it, and this is where it goes.
+  delete out.span
 
   return out
 }
 
 
+// How far through its content's loop clip `c` is at position `x`, as 0..1.
+// `off` is a phase, so a left-trimmed clip comes round the loop where it
+// always did -- which is what keeps it anchored in time (see trimTo).
 export function phaseOf(c, x, beats) {
   const bars = barsOf(c, beats)
   if (!(0 < bars)) return 0
 
-  // Where in the CURVE the region has reached, as 0..1 of it.  Twice round:
-  // once to loop the region, once because a region starting late in the shape
-  // runs off its end and back to the beginning.
-  return mod(offRaw(c) + intoOf(c, x, beats), bars) / bars
+  return mod(offRaw(c) + x - c.at, bars) / bars
 }
 
 
-// ...and how far into the CURRENT repetition of the region `x` is, in bars.
+// ...and how far into the CURRENT repetition of the loop `x` is, in bars.
 //
 // The inner half of `phaseOf`, on its own for the reader that needs elapsed
 // TIME rather than a position in the content: a sample plays at its own rate
 // from the top of each repetition, so what it wants is how long this one has
 // been running (see audio/Lanes.playAudio).
-export const intoOf = (c, x, beats) => mod(x - c.at, spanOf(c, beats))
+export const intoOf = (c, x, beats) => mod(x - c.at, barsOf(c, beats))
 
 
 // The clip covering `x`, or -1.  A clip covers its start and not its end, so
@@ -431,20 +372,18 @@ export function place(clips, clip) {
 // its play loop, with its phase back at the loop's start (Joseph, 2026-09-23).
 //
 // One rule for every kind, because the loop is found the same way in all of
-// them.  A clip with a window of its own (`span`) loops [off, off + span] of its
-// content, so its loop STARTS at `off` and that stays.  Without one, its loop is
-// the whole content -- a curve's shape, a sample's document loop (see
-// SampleKind.contentBars) -- and `off` is only a phase, which a trim
-// left behind, and which goes back to zero.
+// them: it is the content's -- a curve's or a pattern's `play`, a sample's
+// document loop (see SampleKind.contentBars) -- and `off` is only a phase,
+// which a trim left behind, and which goes back to zero.
 export function fitClip(c, beats) {
-  return clampClip({...c, len: spanOf(c, beats), off: 0 < c.span ? c.off : 0})
+  return clampClip({...c, len: barsOf(c, beats), off: 0})
 }
 
 
 // A clip with what it SHOWS baked into its curve: the part outside its own
 // start and end thrown away, and whatever is left made the whole of the shape.
-// So `bars` becomes `len`, `off` goes, and a clip that was repeating or was
-// trimmed off its content origin stops being either (Joseph, 2026-09-19).
+// So the content becomes `len` long, `off` goes, and a clip that repeated or
+// was trimmed off its content origin stops being either (Joseph, 2026-09-19).
 //
 // The points inside each repetition are carried over as they stand, bends and
 // all; only where a repetition is CUT is a point invented, and that one is
@@ -481,7 +420,7 @@ export function stretches(clip, beats) {
 
 // A clip with what it SHOWS baked into its content: the part outside its own
 // start and end thrown away, and whatever is left made the whole of it.  So
-// `bars` becomes `len`, `off` goes, and a clip that was repeating or was
+// it becomes `len` long, `off` goes, and a clip that was repeating or was
 // trimmed off its content origin stops being either (Joseph, 2026-09-19).
 //
 // What that MEANS is the kind's -- a curve rewrites its points, and a sample

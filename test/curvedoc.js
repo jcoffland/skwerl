@@ -204,14 +204,17 @@ console.log('\nwhat an older project becomes')
   // A CLIP stores its polyline and always did: it is the user's own input, not a
   // render of anything, so the document upgrade does not touch it.  What it
   // does go through is the lane-to-clips conversion and then the retirement of
-  // Automation into Lanes, neither of which rewrites a shape (see
-  // upgrade.fixLaneClips, toLanes)
+  // Automation into Lanes, neither of which rewrites a shape -- and its points
+  // go into bars, looping the whole of it (see upgrade.fixLaneClips, toLanes,
+  // curveInBars)
   const lane = upgradeConfig(
     {type: 'Automation', data: {curves: [{points: DIP, bars: 2}]}})
   check('the lane is a Lanes lane now', lane.type == 'Lanes')
   // ...named, as every clip of a Lanes is (see engine/clips.withIds)
   same('a clip keeps its polyline',
-    lane.data.lanes[0].clips, [{at: 0, len: 2, bars: 2, points: DIP, id: 1}])
+    lane.data.lanes[0].clips,
+    [{at: 0, len: 2, points: DIP.map(p => ({...p, t: 2 * p.t})),
+      play: {from: 0, bars: 2}, id: 1}])
 }
 
 

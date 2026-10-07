@@ -7,18 +7,19 @@ has to be picked first.
 
 ## part.roll
 
-The events, each a bar as tall as its velocity, the rest of its column dim
-above it.  What the left button does here is the **tool**, at the head of the
-bar above.
+The events, each a bar as tall as the value the **mode** sets -- velocity,
+unless another is picked -- the rest of its column dim above it.  What the left
+button does here is the **tool**, at the head of the bar above, and what a drag
+on an event does is the **mode**, in the bottom left corner.
 
-- **Drag** an event to move it, an end to resize; up and down sets how hard.
+- **Drag** an event to move it in time, an end to resize, with the mode on **Move**.
 - An event is taken anywhere in its column, the dim part above it included.
 - **Click** an event to select it, **Ctrl-click** to add or remove one.
 - **Shift-drag** empty space to select a span of time, whatever the tool.
 - **Right-click** an event to delete it, and the selection with it.
 - **Ctrl-drag** copies what is dragged.
 - **Shift-drag** locks to one axis, **Alt** ignores the snap.
-- **Arrow keys** nudge the selection: along by the snap, up and down by a twentieth of the velocity; **Shift** by a bar or a quarter.
+- **Arrow keys** nudge the selection: along by the snap, up and down by a twentieth of the mode's value; **Shift** by a bar or a quarter.
 - **Drag** in the ruler to zoom, double-click it to fit.
 
 On one row an event starting inside another **cuts it short** there, and two
@@ -29,14 +30,17 @@ the same way, which is what the sequence plays anyway.
 
 What the left button does on the row.  The digits **1**–**5** pick one.
 
-- **Pointer** selects, and a **double-click** writes an event one step long, as tall as the click is high.
-- **Time** drags a span of time; its edges can be moved after.
-- **Draw** writes an event per click, as tall as the click is high; dragging either way sizes it.
+- **Pointer** selects, and a **double-click** writes an event one step long.
+- **Select** drags a span of time, and selects what is in it; its edges can be moved after.
+- **Draw** writes an event per click; dragging either way sizes it.
 - **Erase** deletes what it touches.
 - **Cut** splits an event at the nearest snap line, or at the pointer with **Alt**.
 
-**Right-click inside a time range** for what can be done to that span: set the
-loop from it (**Ctrl-L**), or delete, insert or duplicate that much time.
+A new event is as hard as the click is high in **Vel**, and at the default
+otherwise.
+
+The time buttons on the bar below act on a Select span, else on the time the
+selected events cover (see each one's help).
 
 ## part.gestures
 
@@ -44,11 +48,31 @@ The modifiers, in short.  They mean the same thing in every editor.
 
 ## tool.clear
 
-Empties the bank.  One undo step.
+Deletes the selection, else empties the bank.  One undo step.
 
 ## tool.double
 
-Doubles the loop and copies its events in after it.
+The selected time again, straight after it, over whatever events are there --
+nothing is pushed along, and the selection moves on to the copy, so pressing it
+again fills the next span.  The selected time is the **Select** span, else from
+the first selected event to the end of the last, rounded up to the grid.
+With nothing selected, the loop is doubled and its events copied in after it.
+**Ctrl-D**.
+
+## tool.loopToSel
+
+Sets the loop to the selected time: the span the **Select** tool marked out,
+else from the first selected event to the end of the last.  **Ctrl-L**.
+
+## tool.deleteTime
+
+Takes the selected time out and closes the gap: everything after it moves back
+by as much, the loop's edges with it.
+
+## tool.insertTime
+
+Opens as much time as is selected, at its start: everything after it moves on.
+
 
 ## part.snap
 
@@ -65,11 +89,7 @@ Event starts onto the snap grid.  **Ctrl-Q**.
 
 ## tool.legato
 
-Each event runs to the next.  **Ctrl-T**.
-
-## tool.duplicate
-
-The events again, after themselves.  **Ctrl-D**.
+Each event runs to the next.  **Ctrl-G**.
 
 ## tool.join
 
@@ -98,11 +118,18 @@ pointer.
 
 ## part.expr
 
-Which per-event value the strip under the row edits: pressure, chance, or the
-velocity range an event is picked from.  Velocity is the event's own height.
+What a drag on an event does, and what the bars show.
 
-- **Drag** across the strip to write values.
-- **Double-click** a value to put it back to its default.
+- **Move** -- drag events in time; the bars are velocity.  Every open starts here.
+- **Vel** -- how hard each event is struck.
+- **Press** -- its pressure.
+- **Chance** -- how likely it is to play each time round.
+- **Velocity Range** -- how far its velocity is varied each time it plays, so a loop is never quite the same twice.
+
+In all but Move the bars are that value, each in its own color, and an event
+does not move: **drag** one up and down to set it, and across others to set
+them too.  On a selected event the whole selection is set.  **Double-click**
+an event to put its value back to the default.
 
 ## part.banks
 

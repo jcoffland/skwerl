@@ -24,11 +24,12 @@ const {default: Lanes} = await import(join(WORK, 'audio/Lanes.js'))
 const {buildConfig, stripKeys, stripEdit, stripWire} =
   await import(join(WORK, 'engine/strips.js'))
 const {configFor} = await import(join(WORK, 'engine/faces.js'))
-const {valueAt, endValues, sortClips, chopTo, regionOf, regionTo, offOf,
+const {valueAt, endValues, sortClips, chopTo, offOf,
   barsOf, clampClip, fitClip, MIN_LEN, idClips, withIds, insert, phaseOf} =
   await import(join(WORK, 'engine/clips.js'))
 const {kindOf, KINDS, CURVE, kindForMedia, clipFrom} =
   await import(join(WORK, 'engine/kinds/index.js'))
+const {curveInBars} = await import(join(WORK, 'engine/upgrade.js'))
 const {activeAt}          = await import(join(WORK, 'algo/noteSched.js'))
 const {bagKey}            = await import(join(WORK, 'engine/MediaResolve.js'))
 const {upgradeConfig}     = await import(join(WORK, 'engine/upgrade.js'))
@@ -135,7 +136,7 @@ console.log('\nadding, deleting and the free list')
 console.log('\nwhat a lane added or deleted puts in the history')
 {
   const clips = n => Array.from({length: n}, (_, i) =>
-    ({at: i, len: 1, bars: 1, points: RAMP}))
+    (curveInBars({at: i, len: 1, bars: 1, points: RAMP})))
   // Named as a loaded project's are (see upgrade.js)
   const full = idClips(data([lane(clips(40)), lane(clips(40)), lane(clips(40))]))
   const cfg  = {...Lanes.config, data: full}
@@ -227,14 +228,13 @@ console.log('\nnotes are drawn inside the lines')
 console.log('\nfit to length: one time round of the play loop, from the top')
 {
   // Every kind by one rule: `len` becomes the loop's length, and the phase goes
-  // back to the loop's start -- which is `off` for a clip with a window of its
-  // own, and zero for one whose loop is its whole content (Joseph, 2026-09-23)
+  // back to the loop's start (Joseph, 2026-09-23)
   const pts = [{t: 0, v: 0}, {t: 1, v: 1}]
   const cases = [
-    ['a trimmed curve',   {at: 2, len: 3, bars: 1, off: 0.3, points: pts},
-      {len: 1, off: undefined}],
-    ['a windowed curve',  {at: 2, len: 3, bars: 2, off: 0.5, span: 0.5, points: pts},
-      {len: 0.5, off: 0.5}],
+    ['a trimmed curve',   {at: 2, len: 3, off: 0.3, points: pts,
+      play: {from: 0, bars: 1}}, {len: 1, off: undefined}],
+    ['a looped curve',    {at: 2, len: 3, off: 0.25, points: pts,
+      play: {from: 0.5, bars: 0.5}}, {len: 0.5, off: undefined}],
     ['a note pattern',    {kind: 'note', at: 0, len: 4, off: 0.25, notes: [],
       play: {from: 2, bars: 1}}, {len: 1, off: undefined}],
     ['a sequence',        {kind: 'seq', at: 0, len: 4, off: 0.25, notes: [],
@@ -252,7 +252,7 @@ console.log('\nfit to length: one time round of the play loop, from the top')
   }
 
   // ...and a clip that already fits is left exactly as it was
-  const done = {at: 0, len: 1, bars: 1, points: pts}
+  const done = curveInBars({at: 0, len: 1, bars: 1, points: pts})
   check('a clip that fits is unchanged', json(fitClip(done)) == json(done),
     json(fitClip(done)))
 }
@@ -519,7 +519,7 @@ console.log('\nevery kind opens its own editor, on its own payload')
     return key == 'notes' ? base : [...base, key]
   }
 
-  const curve = {at: 0, len: 4, bars: 4, points: RAMP}
+  const curve = curveInBars({at: 0, len: 4, bars: 4, points: RAMP})
   const note  = {kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
     notes: []}
   const seq   = {kind: 'seq', at: 0, len: 4, play: {from: 0, bars: 1},
@@ -595,7 +595,7 @@ console.log('\nthe resize grip may shrink only into empty, unwired lanes')
     Lanes.canShrink(cfg(4), 4, held))
 
   const full = {...Lanes.config, data: data([lane([]), lane([]), lane([]),
-    lane([{at: 0, len: 2, bars: 2, points: RAMP}])])}
+    lane([curveInBars({at: 0, len: 2, bars: 2, points: RAMP})])])}
   check('a lane with clips on it is not dragged away',
     !Lanes.canShrink(full, 2, new Set()))
   check('growing is never refused', Lanes.canShrink(full, 8, new Set()))
@@ -829,60 +829,21 @@ console.log('\n...and the audio ARRIVES the way it really does')
 }
 
 
-console.log('\nthe play region, in whatever units the content is authored in')
+console.log('\nthe loop is the content\'s, whatever the kind')
 {
-  // `off` and `span` are in bars of the content, which is what no editor marks
-  // a region out in: a curve editor has t over 0..1, a piano roll has beats, a
-  // step editor has steps, a wave editor has frames.  So a kind says how long
-  // its content is in ITS OWN units and the conversion is written once against
-  // that (Joseph, 2026-09-20: "this should not be implemented ad hoc for each
-  // type but consistently").
-  const CTX = {beats: 4, frames: 44100}
-
-  // Not a SAMPLE, a NOTE pattern or a SEQUENCE, which have no play region of
-  // their own to convert: each loop is its content's, and the editors mark one
-  // out on the content they are already showing (see SampleKind, NoteKind).
-  const held = {
-    curve:  [{points: RAMP},                    1],
-  }
-
-  for (const [kind, [payload, units]] of Object.entries(held)) {
-    const clip = {kind, at: 0, len: 2, bars: 2, ...payload}
-
-    check(`a ${kind} clip is ${units} of its own units long`,
-      kindOf(clip).units(clip, CTX) == units, `${kindOf(clip).units(clip, CTX)}`)
-
-    // The whole content, with no region on the clip at all
-    same(`...and with no region that is the whole of it`,
-      regionOf(clip, units), {from: 0, to: units})
-
-    // ...and the round trip: the back half, out and back in the same units
-    const back = {from: units / 2, to: units}
-    const set  = regionTo(clip, back, units)
-    const got  = regionOf({...clip, ...set}, units)
-
-    check(`...a region set in them comes back in them`,
-      Math.abs(got.from - back.from) < 1e-9 &&
-      Math.abs(got.to - back.to) < 1e-9, json(got))
-
-    // ...landing on the same phase the DSP reads, which is the only thing the
-    // clip itself stores
-    check(`...and it IS the phase the DSP plays`,
-      Math.abs(offOf({...clip, ...set}) / 2 - 0.5) < 1e-9)
-  }
-
-  // A sequence is a pattern: its loop is its own, in bars, and a clip keeps a
-  // phase into it as a note clip does -- trim its left edge and the events stay
-  // where they were in time
+  // No clip has a window of its own any more: a pattern's, a sequence's, a
+  // sample document's and a curve's loop are each the content's, and a clip
+  // keeps a phase into it -- trim its left edge and what it holds stays where
+  // it was in time (Joseph, 2026-10-04)
   const seq = {kind: 'seq', at: 0, len: 2, off: 0.5, notes: [],
     play: {from: 0, bars: 1}}
   check('a seq clip is as long as its loop', barsOf(seq, 4) == 1)
   check('...and keeps its phase into it', offOf(seq, 4) == 0.5)
 
-  // A region cannot be shortened out of existence, whatever the units
-  const thin = regionTo({bars: 2, len: 2}, {from: 0, to: 0}, 16)
-  check('a region dragged to nothing keeps the shortest there is',
-    thin.span == MIN_LEN, `${thin.span}`)
+  const curve = {at: 0, len: 2, off: 0.5, points: RAMP,
+    play: {from: 0.25, bars: 1}}
+  check('a curve clip is as long as its loop', barsOf(curve, 4) == 1)
+  check('...and keeps its phase into it', offOf(curve, 4) == 0.5)
 }
 
 
@@ -1120,23 +1081,26 @@ console.log('\na sample clip repeats at its document`s loop, and nothing else')
   check('a shorter loop repeats sooner',
     barsOf({...one, play: {from: 0, bars: 0.125}}) == 0.125)
 
-  // A curve still carries its own, since a drawn shape is as long as it was
-  // drawn and nothing else says so
-  check('a curve clip still carries its own length',
-    barsOf({at: 0, len: 4, bars: 2, points: []}) == 2)
+  // A curve's is what it holds too, its own loop, and a `bars` beside it is not
+  // read either (Joseph, 2026-10-04)
+  check('a curve clip is as long as its loop',
+    barsOf({at: 0, len: 4, bars: 3, points: [{t: 0, v: 0}, {t: 2, v: 1}],
+      play: {from: 0, bars: 1.5}}) == 1.5)
 
-  // ...and with it, its own window into that shape.  A sample has none: its
-  // loop is the document's, and a `span` beside it is a second answer to how
-  // long one time round is, which both get applied.  A file written while one
-  // could be set still has it, and this is where it goes.
+  // ...and with it, no window of its own into that.  A `span` beside it is a
+  // second answer to how long one time round is, which both get applied.  A
+  // file written while one could be set still has it, and this is where it
+  // goes.
   const held = clampClip({...one, span: 0.125, off: 0.1})
 
   check('a leftover span on a sample clip is dropped',
     held.span === undefined, json(held.span))
   check('...and its offset, which is the lane trim, is not',
     Math.abs(held.off - 0.1) < 1e-9, held.off)
-  check('a curve keeps both', clampClip({at: 0, len: 4, bars: 2, span: 1,
-    off: 0.5, points: []}).span == 1)
+  const curve = clampClip({at: 0, len: 4, span: 1, off: 0.5, points: [],
+    play: {from: 0, bars: 2}})
+  check('a curve drops one too, keeping its phase',
+    curve.span === undefined && curve.off == 0.5)
   check('...and a clip with nothing to say covers itself once',
     barsOf({kind: 'sample', at: 0, len: 3, src: 'x:y'}) == 3)
 
@@ -1217,12 +1181,15 @@ console.log('\na library file becomes a clip, placement and all')
   check('it is placed', made.at === 0)
   // It COVERS the file's length, and carries no content length of its own: a
   // sample's is its document's loop, and a second copy on the clip is what
-  // there is nowhere to keep in step (see engine/kinds/index.storedBars)
+  // there is nowhere to keep in step (see ClipKind.contentBars)
   check('...and as long as the file', made.len == 2)
   check('...with no content length written on it', made.bars === undefined,
     json(made.bars))
-  check('a curve, whose content IS authored, does carry one',
-    clipFrom('curve', {points: []}, 2).bars == 2)
+  // ...nor does a curve: its file is 0..1 of the length it says, laid over that
+  // many bars (see CurveKind.load)
+  const curve = clipFrom('curve', {points: RAMP}, 2)
+  check('a curve file is laid over the bars it says, and carries none',
+    curve.points.at(-1).t == 2 && curve.bars === undefined)
   check('...and says what it is', made.kind == 'sample')
   check('...and carries the payload', made.src == 'x:y')
 
@@ -1283,7 +1250,7 @@ console.log('\nONE lane, all three ports, all at once')
   const tone = new Float32Array(N).fill(0.5)
 
   const mixed = [
-    {at: 0, len: 2, bars: 2, points: RAMP},                     // curve -> auto
+    curveInBars({at: 0, len: 2, bars: 2, points: RAMP}),        // curve -> auto
     {kind: 'note', at: 2, len: 2, play: {from: 0, bars: 2},
       notes: [{t: 0, dur: 1, note: 60, vel: 0.8}]},             // note  -> note
     {kind: 'seq', at: 4, len: 2, play: {from: 0, bars: 0.25},
@@ -1327,7 +1294,8 @@ console.log('\na lane or a clip switched off')
   // Off, a lane plays nothing and every port of it is zero -- including the
   // one it WAS playing into, whose buffer is reused block to block and would
   // otherwise go on holding the last block written (Joseph, 2026-09-24)
-  const clips = [{at: 0, len: 8, bars: 8, points: [{t: 0, v: 0.6}, {t: 1, v: 0.6}]}]
+  const clips = [curveInBars({at: 0, len: 8, bars: 8,
+    points: [{t: 0, v: 0.6}, {t: 1, v: 0.6}]})]
   const comp  = new Lanes()
   const ctx   = makeCtx(48000, 1)
   ctx.voices  = [{active: true, on: true}]
@@ -1362,8 +1330,8 @@ console.log('\na lane or a clip switched off')
 
   // A clip switched off is not there: the lane plays past it as it plays any
   // gap, which is exactly the lane without it
-  const two  = [{at: 0, len: 2, bars: 2, points: RAMP},
-    {at: 4, len: 2, bars: 2, points: RAMP}]
+  const two  = [curveInBars({at: 0, len: 2, bars: 2, points: RAMP}),
+    curveInBars({at: 4, len: 2, bars: 2, points: RAMP})]
   const off  = run(new Lanes(), {lanes: [lane([{...two[0], disabled: true},
     two[1]])], order: [0]}, 'auto0')
   const want = expected([two[1]], off.length)
@@ -1384,7 +1352,7 @@ console.log('\nan edit does not retrigger a note that is sounding')
   // 2026-09-24)
   const long = {kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
     notes: [{t: 0, dur: 16, note: 60, vel: 0.8}]}
-  const curve = {at: 0, len: 4, bars: 4, points: RAMP}
+  const curve = curveInBars({at: 0, len: 4, bars: 4, points: RAMP})
   const data  = () => ({order: [0, 1], lanes: [lane([long]), lane([{...curve}])]})
 
   const onsets = edit => {
@@ -1426,7 +1394,7 @@ console.log('\nthe curve DSP is the spine, sample for sample')
   // rather than the old class: the class is retired, and the spine is the
   // thing that must not drift anyway (see engine/clips.js).
   const clips = [{at: 0, len: 2, bars: 2, points: RAMP},
-    {at: 4, len: 4, bars: 2, points: RAMP}]
+    {at: 4, len: 4, bars: 2, points: RAMP}].map(curveInBars)
 
   const lanesOut = run(new Lanes(), {lanes: [lane(clips)], order: [0]}, 'auto0')
   const autoOut  = expected(clips, lanesOut.length)
@@ -1475,6 +1443,7 @@ console.log('\noverlapping clips: the later start plays, the earlier carries on'
     {id: 3, at: 3, len: 1, bars: 1, points: RAMP},    // same start, placed
                                                       // after, an older id
     {id: 5, at: 6, len: 1, bars: 1, points: DOWN}]    // after a gap
+    .map(curveInBars)                                 // ...in bars
 
   const naive = x => {
     const on = clips.filter(c => c.at <= x && x < c.at + c.len)

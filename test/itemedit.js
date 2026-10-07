@@ -85,7 +85,8 @@ console.log('\nnotes: the region, the sweep, the keys')
 
   drag(ed, 10, y(61), 350, y(59))
   check('a band over empty space selects what it covers',
-    ed.picks(0).join() == '0,1' && ed.sel && !ed.sel.time)
+    ed.picks(0).join() == '0,1')
+  check('...and goes once it is let go, what it took left selected', !ed.sel)
 
   h.tool = 'time'
   drag(ed, 150, y(70), 450, y(70))
@@ -145,6 +146,17 @@ console.log('\nnotes: drawing and resizing')
   ed.move(ev(), 149, y(60))
   ed.up()
   check('...and a click on an end is not an edit', h.commits.length == n)
+
+  // Onto, or past, the other end: no shorter than a grid step, where it used
+  // to snap to a 64th that reads as no note at all (Joseph, 2026-10-06)
+  drag(ed, 148, y(60), 2, y(60))
+  check('an end pulled onto the other stops a grid step short of it',
+    h.notes[0].t == 0 && near(h.notes[0].dur, 0.25), `${h.notes[0].dur}`)
+  drag(ed, 22, y(60), 100, y(60))
+  drag(ed, 2, y(60), 98, y(60))
+  check('...from either end', near(h.notes[0].t, 0.75) &&
+    near(h.notes[0].dur, 0.25), `${h.notes[0].t} ${h.notes[0].dur}`)
+  drag(ed, 77, y(60), 2, y(60))             // back to a beat from 0
 
   // Narrower than two handles, a note is all body: moved, never resized
   const thin = new NoteEdit(noteHost([{t: 0, dur: 0.1, note: 60}]))
@@ -316,6 +328,31 @@ console.log('\na curve: its points')
   h.tool = 'point'
   ed.dbl(ev(), px(0.625), py(0.9), 0)
   check('a double-click on nothing writes a point', h.points.length == at + 2)
+}
+
+
+console.log('\na curve with an open end: a clip\'s, as long as it reaches')
+{
+  const {host: h, ed} = curveHost([{t: 0, v: 0}, {t: 0.25, v: 0.5},
+    {t: 0.5, v: 1}])
+  h.openEnd = true
+
+  drag(ed, px(0.5), py(1), px(0.75), py(1))
+  check('its last point moves in time', near(h.points.at(-1).t, 0.75))
+
+  ed.dbl(ev(), px(0.875), py(0.5), 0)
+  check('a point written past it is the new end',
+    h.points.length == 4 && near(h.points.at(-1).t, 0.875))
+
+  ed.setPicks(0, new Set([3]))
+  ed.key(ev({key: 'Delete'}))
+  check('...and the last point can go, the one before it the end again',
+    h.points.length == 3 && near(h.points.at(-1).t, 0.75))
+
+  ed.setPicks(0, new Set([0, 1, 2]))
+  ed.key(ev({key: 'Delete'}))
+  check('...but never down to one point, the first permanent',
+    h.points.length == 2 && h.points[0].t == 0 && near(h.points[1].t, 0.75))
 }
 
 

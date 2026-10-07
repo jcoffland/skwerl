@@ -3,15 +3,25 @@ import registry   from '../../../engine/MediaRegistry.js'
 import {SeqKind}  from '../../../engine/kinds/SeqKind.js'
 import {noCross}  from '../../editor/editorBase.js'
 import {selTables} from '../../editor/tools.js'
-import TOOLS, {EXPRS} from '../note/noteTools.js'
+import TOOLS from '../note/noteTools.js'
+import {KEYW}     from '../note/noteDraw.js'
 import {SeqEdit}  from './seqEdit.js'
 import {SeqUI}    from './SeqUI.js'
+import {PHOSPHOR} from '../../voiceColor.js'
 import T from '../../theme.js'
 
-// What a sequence's expression row offers: pressure, chance and range.  Its
-// velocity is the event's own height, and it has no pitch to glide between.
-const EXPR_SEL = selTables(EXPRS.filter(l =>
-  ['', 'pres', 'chance', 'range'].includes(l.id)))
+// What a drag on an event does: MOVE it, in time alone, or set one of its
+// values -- each drawn up the row in a color of its own.  They were one drag,
+// so an event off the grid could not be given a velocity without snapping it,
+// and the rest were a second row of bars under the first (Joseph, 2026-10-06).
+const MODES = [
+  {id: '',       name: 'Move',   icon: 'arrows'},
+  {id: 'vel',    name: 'Vel',    icon: 'signal',         hue: PHOSPHOR.cyan},
+  {id: 'pres',   name: 'Press',  icon: 'hand-pointer-o', hue: PHOSPHOR.green},
+  {id: 'chance', name: 'Chance', icon: 'random',         hue: PHOSPHOR.gold},
+  {id: 'range',  name: 'Velocity Range', icon: 'arrows-v', hue: 300},
+]
+const MODE_SEL = selTables(MODES)
 
 // ...and the commands, less the one that works on pitch
 const COMMANDS = TOOLS.filter(t => t.fn != 'invert')
@@ -22,8 +32,8 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // A sequence: a Beat Seq's pattern on show, or a seq clip's -- and a piano
 // roll with no keys and one row (see docs/Clip_Kinds.md).  Events go anywhere,
 // as long as they like, with the roll's tools, snap, time ranges, loop, banks,
-// clipboard and commands; an event is as tall as it is struck hard, and the
-// row under it is pressure, chance and range.
+// clipboard and commands; an event is as tall as the value its mode sets --
+// how hard it is struck, unless one is picked (see MODES).
 //
 // So it IS the roll, told it has no pitch (see ui/kinds/note/noteDraw.pitched):
 // what is here is the one row -- a cross axis with nothing to scroll or zoom --
@@ -43,10 +53,25 @@ export default {
   created() {this.itemEdit = new SeqEdit(this)},
 
 
+  // Every open is Move, as every open is Pointer: an editor that reopened
+  // setting values is a trap
+  data() {return {valueMode: ''}},
+
+
   computed: {
     pitched() {return false},
-    exprSel() {return EXPR_SEL},
     tools()   {return COMMANDS},
+
+    // The mode is the roll's expression, drawn on the events themselves and
+    // with no row of its own
+    expr()      {return this.valueMode},
+    exprOn()    {return false},
+    exprSel()   {return MODE_SEL},
+    valueOf()   {return MODES.find(m => m.id == this.expr) ?? MODES[0]},
+    exprTip() {
+      return this.expr ? `${this.valueOf.name} — drag an event to set it, ` +
+        'across several, or the selection' : 'Move — drag events in time'
+    },
   },
 
 
@@ -54,6 +79,39 @@ export default {
     // --- one row ---------------------------------------------------------------
     // Nothing above or below it to fit (see editorBase.noCross)
     fitRows() {},
+
+
+    // --- the modes -------------------------------------------------------
+    setExpr(id) {
+      this.valueMode = id
+      this.draw()
+    },
+
+
+    // A value is where the pointer is up the row, and set by a press ON an
+    // event: the space between them is the tools' still
+    exprVal(y) {return this.mapOf().cOf(y)},
+    inExpr(x, y) {
+      return !!this.expr && KEYW <= x && this.rulerH <= y &&
+        0 <= this.itemEdit.exprHit(0, x)
+    },
+
+
+    // ...drawn as tall as that value, in its color
+    noteRect(i) {
+      const r = NoteEditor.methods.noteRect.call(this, i)
+      const m = this.valueOf
+      return m.hue ? {...r, hue: m.hue,
+        level: this.itemEdit.field(this.itemEdit.shown(0)[i])} : r
+    },
+
+
+    // ...and read off the row where the pointer is
+    readoutValue(y) {
+      const m = this.valueOf
+      return m.id && this.rulerH <= y
+        ? `${m.name.toLowerCase()} ${this.exprVal(y).toFixed(2)}` : ''
+    },
 
 
     // ...and up it, how hard: an event's velocity is its height in the row

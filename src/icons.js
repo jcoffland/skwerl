@@ -1,4 +1,4 @@
-import * as lucide from 'lucide-vue-next'
+import * as lucide from '@lucide/vue'
 const icons = import.meta.glob('./icons/*.vue', {eager: true})
 
 // The app's own icons, by the name they are registered under less the `Icon`

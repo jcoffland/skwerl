@@ -59,12 +59,13 @@ export function insertPoint(pts, p) {
 
 
 // One point moved.  Endpoints keep their t -- they are what the axis IS -- and an
-// interior point stays ordered between its neighbours.
-export function movePoint(pts, i, t, v) {
+// interior point stays ordered between its neighbours.  `open`: the last point
+// is not an end, and goes as far as the axis does (see CurveEdit.open).
+export function movePoint(pts, i, t, v, open = false) {
   const last = pts.length - 1
   pts[i].v = v
-  if (i && i < last)
-    pts[i].t = clamp(t, pts[i - 1].t + EPS, pts[i + 1].t - EPS)
+  if (i && (open || i < last))
+    pts[i].t = clamp(t, pts[i - 1].t + EPS, i < last ? pts[i + 1].t - EPS : 1)
 }
 
 
@@ -93,26 +94,28 @@ export function removeSet(pts, picked) {
 
 // --- moving a group ---------------------------------------------------------
 // How far the group may move without any member crossing something that does not
-// move with it: an unpicked neighbour, or an endpoint, which never moves in t.
+// move with it: an unpicked neighbour, or an endpoint, which never moves in t
+// -- or, `open`, the end of the axis, where the last point is not an end.
 //
 // Returned rather than applied, so a host can intersect what several lanes allow
 // before settling on one delta (see applyGroup).
-export function groupBounds(o, picked) {
-  const last = o.length - 1
+export function groupBounds(o, picked, open = false) {
+  const last  = o.length - 1
+  const moves = k => picked.has(k) && 0 < k && (open || k < last)
   let lo = -Infinity, hi = Infinity, vlo = -Infinity, vhi = Infinity
 
   for (const i of picked) {
     vlo = Math.max(vlo, -o[i].v)
     vhi = Math.min(vhi, 1 - o[i].v)
-    if (!i || i == last) continue
+    if (!moves(i)) continue
 
     let a = i - 1
-    while (0 < a && picked.has(a)) a--
+    while (moves(a)) a--
     let b = i + 1
-    while (b < last && picked.has(b)) b++
+    while (b <= last && moves(b)) b++
 
     lo = Math.max(lo, o[a].t + EPS - o[i].t)
-    hi = Math.min(hi, o[b].t - EPS - o[i].t)
+    hi = Math.min(hi, (b <= last ? o[b].t - EPS : 1) - o[i].t)
   }
 
   return {lo, hi, vlo, vhi}
@@ -122,12 +125,12 @@ export function groupBounds(o, picked) {
 // The group, moved as one: the members keep their offsets from each other, since
 // the anchor's snapped target is what set the delta -- snapping each of them
 // would collapse the group onto the grid.
-export function applyGroup(w, o, picked, dt, dv) {
+export function applyGroup(w, o, picked, dt, dv, open = false) {
   const last = o.length - 1
 
   for (const i of picked) {
     w[i].v = o[i].v + dv
-    if (i && i < last) w[i].t = o[i].t + dt
+    if (i && (open || i < last)) w[i].t = o[i].t + dt
   }
 }
 
@@ -155,16 +158,17 @@ export function runOf(picked, lane, index) {
 
 // --- copying a run ----------------------------------------------------------
 // How far a run may be laid: inside the curve, since a copy landing on an
-// endpoint would be a second point at a t that already has a permanent one.
+// endpoint would be a second point at a t that already has a permanent one --
+// or, `open`, out to the end of the axis, the last point being no end.
 //
 // Returned rather than applied, for the reason `groupBounds` is: a copy spanning
 // several lanes has ONE delta, so every lane's bounds have to be intersected
 // before it is settled.
-export function copyBounds(o, src) {
+export function copyBounds(o, src, open = false) {
   const lo = Math.min(...src.map(i => o[i].t))
   const hi = Math.max(...src.map(i => o[i].t))
 
-  return {lo: EPS - lo, hi: 1 - EPS - hi}
+  return {lo: EPS - lo, hi: (open ? 1 : 1 - EPS) - hi}
 }
 
 
@@ -208,51 +212,6 @@ export function doublePoints(pts) {
     }
 
   return out
-}
-
-
-// The same shape over a DIFFERENT length, in the two ways that can mean.
-//
-//   scale   the shape stretches with it: every point keeps its share of the
-//           span, and what plays is the same curve faster or slower
-//   else    the shape stays where it is in TIME -- so growing appends silence
-//           and shrinking chops, exactly as a clip's edges do to a curve
-//
-// `from` and `to` are the old and new lengths, in whatever unit the caller
-// counts in; only their ratio is used.  The points are 0..1 of the length
-// either way, which is why a stretch is the identity here.
-export function resizeCurve(pts, from, to, scale) {
-  if (scale || !(0 < from) || !(0 < to)) return clonePoints(pts)
-
-  const k   = from / to               // where an old t lands on the new span
-  const out = []
-
-  for (const p of pts) {
-    const t = p.t * k
-    if (1 + EPS < t) break            // past the new end: chopped
-    out.push({...p, t: Math.min(1, t)})
-  }
-
-  // Shrunk: the shape is cut mid-flight, so the new end takes the value it had
-  // there rather than whatever the last surviving point said
-  if (to < from) {
-    const at = sampleCurve(pts, Math.min(1, 1 / k))
-
-    if (out.length && 1 - EPS <= out[out.length - 1].t) out.pop()
-    out.push({t: 1, v: at})
-
-  // Grown: what was added was never drawn, so it is silent -- and the shape
-  // ends where it ended rather than ramping across the new room
-  } else if (from < to) {
-    const last = out[out.length - 1]
-
-    if (last && last.t < 1 - EPS) {
-      out.push({t: Math.min(1, last.t + EPS), v: 0})
-      out.push({t: 1, v: 0})
-    }
-  }
-
-  return out.length < 2 ? clonePoints(pts) : out
 }
 
 
@@ -578,6 +537,12 @@ export class CurveEdit extends ItemEdit {
   }
 
 
+  // Whether the last point is an END, or only the furthest point: a curve
+  // clip's editor shows room past it and the curve is as long as it reaches
+  // (see CurveCanvas `openEnd`)
+  get open() {return !!this.host.openEnd}
+
+
   // --- what the base asks --------------------------------------------------
   // The selected point's handles on top of everything, since they are drawn
   // over the curve and often over a neighbouring point; then the NEAREST point
@@ -612,10 +577,11 @@ export class CurveEdit extends ItemEdit {
   // The group, moved as one: held back by whatever it would cross (see
   // groupBounds)
   moved(list, set, dt, dc) {
-    const b = groupBounds(list, set)
+    const b = groupBounds(list, set, this.open)
     const w = clonePoints(list)
 
-    applyGroup(w, list, set, clamp(dt, b.lo, b.hi), clamp(dc, b.vlo, b.vhi))
+    applyGroup(w, list, set, clamp(dt, b.lo, b.hi), clamp(dc, b.vlo, b.vhi),
+      this.open)
     return w
   }
 
@@ -630,11 +596,23 @@ export class CurveEdit extends ItemEdit {
 
   // Inside the curve: a copy on an endpoint would be a second point at a t
   // that already has a permanent one
-  pasted(p, t) {return {...p, t: clamp(t + p.t, EPS, 1 - EPS)}}
+  pasted(p, t) {return {...p, t: clamp(t + p.t, EPS, this.open ? 1 : 1 - EPS)}}
 
 
-  // The endpoints are permanent
-  removable(list, k) {return 0 < k && k < list.length - 1}
+  // The endpoints are permanent -- the first, and the last unless it is only
+  // the furthest, which leaves two
+  removable(list, k) {
+    return 0 < k && (this.open ? 2 < list.length : k < list.length - 1)
+  }
+
+
+  // ...and never down to one point: taken with everything before it, an open
+  // end stays
+  without(i, idx, was) {
+    const e = super.without(i, idx, was)
+    if (!e || 2 <= e.now.length) return e
+    return super.without(i, [...idx].filter(k => k != was.length - 1), was)
+  }
 
 
   clampC(v) {return clamp(v, 0, 1)}
@@ -661,7 +639,8 @@ export class CurveEdit extends ItemEdit {
   // one moves in value alone
   timeBy(d, m, t, e) {
     const k = d.k
-    return !k || k == d.orig.length - 1 ? 0 : super.timeBy(d, m, t, e)
+    return !k || !this.open && k == d.orig.length - 1 ? 0
+      : super.timeBy(d, m, t, e)
   }
 
 
@@ -715,7 +694,7 @@ export class CurveEdit extends ItemEdit {
 
     d.origs ??= new Map([...this.picked.keys()].map(i => [i, this.now(i)]))
     for (const [i, set] of this.picked) {
-      const b = groupBounds(d.origs.get(i), set)
+      const b = groupBounds(d.origs.get(i), set, this.open)
       lo = Math.max(lo, b.lo * px(i))
       hi = Math.min(hi, b.hi * px(i))
       dv = clamp(dv, b.vlo, b.vhi)
@@ -748,7 +727,7 @@ export class CurveEdit extends ItemEdit {
     let dx = this.timeBy(d, m, o[d.k].t + m.tOf(x) - m.tOf(this.x0), e) * px(d.i)
 
     for (const i of ents) {
-      const b = copyBounds(d.origs.get(i), this.picks(i))
+      const b = copyBounds(d.origs.get(i), this.picks(i), this.open)
       lo = Math.max(lo, b.lo * px(i))
       hi = Math.min(hi, b.hi * px(i))
     }
@@ -788,7 +767,7 @@ export class CurveEdit extends ItemEdit {
     else if (d.mode == 'create') {
       const at = insertPoint(w, {t: d.t, v: d.v})
       movePoint(w, at, this.host.mapOf(d.i).snapT(L.tOf(x), e),
-        this.snapV(L.vOf(y), e))
+        this.snapV(L.vOf(y), e), this.open)
       d.made = new Set([at])
     }
   }
@@ -813,7 +792,7 @@ export class CurveEdit extends ItemEdit {
     const L = this.host.laneOf(i)
     const t = this.host.mapOf(i).snapT(L.tOf(x), e)
     const o = this.now(i)
-    if (t <= 0 || 1 <= t) return
+    if (!this.inside(t)) return
     if (MAX_POINTS <= o.length) return this.tooMany()
 
     this.picked = new Map
@@ -837,8 +816,9 @@ export class CurveEdit extends ItemEdit {
     if (d.mode != 'cut') return super.strike(hit?.part == 'point' ||
       hit?.part == 'handle' ? hit : null, x, e)
 
+    // ...on the curve: past an open end there is nothing to cut
     d.at = clamp(this.host.mapOf(d.i).snapT(this.host.laneOf(d.i).tOf(x), e),
-      EPS, 1 - EPS)
+      EPS, d.orig[d.orig.length - 1].t - EPS)
     d.hit = new Map([[0, d.at]])
   }
 
@@ -881,9 +861,9 @@ export class CurveEdit extends ItemEdit {
 
     // Off the ends of the curve itself: the endpoints are already there and
     // are permanent, so there is nothing to add -- dragging one is how either
-    // end moves
+    // end moves.  Past an open end is room, and a point there is the new end.
     const t = this.host.mapOf(i).snapT(L.tOf(x), e)
-    if (t <= 0 || 1 <= t) return
+    if (!this.inside(t)) return
     if (MAX_POINTS <= o.length) return this.tooMany()
 
     const w = clonePoints(o)
@@ -911,17 +891,25 @@ export class CurveEdit extends ItemEdit {
   }
 
 
+  // Whether a point may be written at `t`: not on the first, and not on or
+  // past the last unless that is an open end
+  inside(t) {return 0 < t && (this.open ? t <= 1 : t < 1)}
+
+
   // Why a gesture that would pass the format's point cap did nothing
   tooMany() {this.host.message(`A curve holds at most ${MAX_POINTS} points`)}
 
 
-  // The points a Lane draws for entry `i`: selected, focused and lit
+  // The points a Lane draws for entry `i`: selected, focused and lit.  Focused
+  // only while it is still selected -- a point clicked off, Ctrl-clicked out or
+  // left out of a band stayed lit as if it were (Joseph, 2026-10-04).
   drawn(i) {
-    const f = this.focus?.i === i && this.focus
+    const f = this.focus
     const h = this.hot?.i === i && this.hot
 
     return {points: this.shown(i), picked: this.pickedIn(i),
-      selected: f ? f.k : null, hotPoint: h ? h.point : null,
+      selected: f && f.i === i && this.pickedIn(i).has(f.k) ? f.k : null,
+      hotPoint: h ? h.point : null,
       hotBend:  h ? h.bend : null}
   }
 }

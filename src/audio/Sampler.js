@@ -5,7 +5,7 @@ import STFTStretch  from '../algo/STFTStretch.js'
 import PSOLA        from '../algo/PSOLA.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import RingBuffer   from '../engine/RingBuffer.js'
-import {FREQ, GATE, laneOr} from '../engine/note.js'
+import {FREQ, GATE} from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 import {HEAD, BLOCK, blockLen} from '../engine/sampleBlock.js'
 
@@ -78,6 +78,12 @@ const WIN_SIZE = 1 << WIN_BITS
 const WIN      = Float32Array.from({length: WIN_SIZE + 2},
   (_, i) => 0.5 * (1 - Math.cos(2 * Math.PI * i / WIN_SIZE)))
 
+// A component's document as one string: everything in its data but what the
+// engine hands over beside it (`_window`, `_take`, ...), which is the audio
+// and not what is done with it
+const docKey = data =>
+  JSON.stringify(data, (k, v) => k[0] == '_' ? undefined : v)
+
 
 export default class Sampler {
   constructor(ctx) {
@@ -93,6 +99,7 @@ export default class Sampler {
     this.desc    = null      // ...as a window descriptor, held or paged
     this.samples = null      // ...and its channels, where it is all here
     this.src     = null      // ...and what it plays out of that: its document
+    this.doc     = null      // ...which, as docKey has it
     this.take    = null      // the flush to disk, while recording
 
     // Scratch for the grain loop: one read out of the window, and the block's
@@ -188,11 +195,28 @@ export default class Sampler {
     const data = config.data ?? {}
 
     if (data._take !== this.taken) this.setTake(data._take ?? null)
-    if (data._window === this.desc) return
+
+    // ...and the DOCUMENT over the same audio: an edit to its regions, its
+    // loop or its fades arrives with the window it already had, and returning
+    // on the window alone left every one of them drawn on the face and never
+    // heard (Joseph, 2026-10-06)
+    const doc = docKey(data)
+
+    if (data._window === this.desc) {
+      if (doc == this.doc) return
+      this.bag = data
+      this.doc = doc
+      if (this.recording) return
+
+      this.source()
+      if (!this.envOff) this.envDraw()
+      return
+    }
 
     this.desc    = data._window ?? null
     this.samples = chansOf(this.desc)
     this.bag     = data
+    this.doc     = doc
     this.reset()
   }
 
@@ -208,20 +232,11 @@ export default class Sampler {
     if (!this.win) return
 
     this.win.length = desc.length
-
-    // ...and what it PLAYS out of that window, which is what its document says:
-    // which stretches of the file, in what order, with what done to each.  A
-    // component that says nothing a window does not plays the window itself
-    // (see engine/SampleSource.js).
-    this.src     = sourceFor(this.bag, this.win, this.rate,
-      this.bag?._frozen)
-    // ...and how long one time round of it is, in bars: nothing where there is
-    // no loop, and it plays all of it (see loopLen)
-    this.bars    = playOf(this.bag).bars
     this.recHead = this.flushed = this.win.length
 
     // Twelve hours is not scanned (see update); what is all here is, once
     this.envOff = !this.win.held
+    this.source()
 
     // The head of a paged clip, asked for straight away rather than on the
     // first block that reads it -- a hardware sampler's preload.  So a note
@@ -695,6 +710,21 @@ export default class Sampler {
     if (hi < lo) return pos
 
     return pos < lo ? lo : hi < pos ? hi : pos
+  }
+
+
+  // What it PLAYS out of its window, which is what its document says: which
+  // stretches of the file, in what order, with what done to each.  A component
+  // that says nothing a window does not plays the window itself (see
+  // engine/SampleSource.js).  Again on every edit of the document, the window
+  // staying (see onEdit).
+  source() {
+    if (!this.win) return
+
+    this.src  = sourceFor(this.bag, this.win, this.rate, this.bag?._frozen)
+    // ...and how long one time round of it is, in bars: nothing where there is
+    // no loop, and it plays all of it (see loopLen)
+    this.bars = playOf(this.bag).bars
   }
 
 
@@ -1258,13 +1288,12 @@ export default class Sampler {
       const head     = voice.head
       const outs     = outputs.audio[vo]
       const gate     = inputs.note[vo][GATE]
-      // Frozen, a voice sounds with a note under it or not, and one with no
-      // note has no pitch -- which is the root, not the `freq` knob a note at
-      // rest falls back to.  It fell back, so a Voice Stack on the position's
-      // side left seven voices of eight playing nine semitones up (Joseph,
-      // 2026-09-24).
-      const freq     = frozen && gateConn ? inputs.note[vo][FREQ]
-        : laneOr(inputs, FREQ, 'freq', vo)
+      // A note with no pitch -- a sequence's, or a voice with no note under it
+      // -- plays at the root, not at the `freq` knob a lane at rest falls back
+      // to elsewhere (see note.laneOr).  It fell back: a Voice Stack on the
+      // position's side left seven voices of eight nine semitones up (Joseph,
+      // 2026-09-24), and a sequence played every hit there (2026-10-06).
+      const freq     = gateConn ? inputs.note[vo][FREQ] : inputs.freq[vo]
       const speed    = inputs.speed[vo]
       const pos      = inputs.position[vo]
       const grsize   = inputs.grsize[vo]
@@ -1277,7 +1306,7 @@ export default class Sampler {
       // Sample's root pitch, which `freq` shifts from
       const root = 440 * Math.pow(2, (inputs.root[vo] - 69) / 12)
       // ...and the ratio a pitch is to it
-      const ratioOf = f => shift && (0 < f || !frozen) ? f / root : 1
+      const ratioOf = f => shift && 0 < f ? f / root : 1
 
       for (let s = 0; s < _BLOCK_; s++) {
         // Playback, over the loop

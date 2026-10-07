@@ -37,18 +37,18 @@ FFT.attach(await WebAssembly.compile(readFileSync(join(WORK, 'algo/pffft.wasm'))
 
 // A Sampler with its note plugged in wherever a test holds a gate: a finite
 // mode waits for one, now that an unwired note no longer stands in (see
-// Sampler.process).  At the sample's own root, since a real note carries its
-// pitch with its gate and a gate alone would fall back to the `freq` knob --
-// A440 where the test names no root, the one pitch a float32 lane holds
-// exactly, so unity is exactly unity.  Not where the test plays a `freq` of
-// its own, which is the pitch it asked for.
-const {FREQ} = await import(join(WORK, 'engine/note.js'))
+// Sampler.process).  At the sample's own root, as a real note carries its
+// pitch with its gate -- A440 where the test names no root, the one pitch a
+// float32 lane holds exactly, so unity is exactly unity.  A test that plays a
+// `freq` of its own has its note carry that, which is the pitch it asked for:
+// a note with none plays at the root, whatever the knob says (2026-10-06).
+const {FREQ, GATE} = await import(join(WORK, 'engine/note.js'))
 const sampler = async (values, opts) => {
   const d = await driver('Sampler', values, opts)
-  if (!d.inputs.note.connected || values.freq) return d
+  if (!d.inputs.note.connected) return d
 
   if (values.root == undefined) d.inputs.root.fill(69)
-  const hz = 440 * 2 ** (((values.root ?? 69) - 69) / 12)
+  const hz = values.freq ?? 440 * 2 ** (((values.root ?? 69) - 69) / 12)
   for (const v of d.inputs.note) v[FREQ].fill(hz)
 
   return d
@@ -406,7 +406,6 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
       {play: 'loop', gate: 1, root: 60, ...values}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
-    if (values.freq) d.inputs.freq.connected = true
 
     return d.run(blocks, () => 0, b => d.ctx.frame = b * BLOCK)
   }
@@ -478,7 +477,6 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
         ...values}, {rate: RATE})
 
     d.comp.onEdit({data: {_window: sampleWindow([src, src])}})
-    if (values.freq) d.inputs.freq.connected = true
 
     return d.run(500, () => 0, b => d.ctx.frame = b * BLOCK)
   }
@@ -688,7 +686,6 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
         gate: 1, root: 60, ...values}, {rate: RATE})
 
       d.comp.onEdit({data: {_window: sampleWindow([saw, saw])}})
-      if (values.freq) d.inputs.freq.connected = true
 
       return d.run(900, () => 0, b => d.ctx.frame = b * BLOCK)
     }
@@ -1095,6 +1092,55 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
   }
 
   check('...with the end marker down the ring', marker)
+}
+
+
+
+// --- A note with no pitch, and a document edited in place --------------------
+// Both from a sequence clip driving a Sampler (Joseph, 2026-10-06): its events
+// carry no pitch, and the knob a lane at rest fell back to put every hit nine
+// semitones up; and a trim made in the sample editor was drawn on the face and
+// never heard, the worker taking an edit with the same audio as no edit at all.
+{
+  const N   = 6000
+  const src = tone(N)
+  const win = sampleWindow([src, src])
+  const d   = await driver('Sampler', {mode: 'repitch', play: 'trigger',
+    speed: 1, start: 0, end: 1}, {rate: RATE})
+
+  d.inputs.note.connected = true
+  d.comp.onEdit({data: {_window: win}})
+
+  // A gate and nothing on the freq lane, at the default root
+  const play = () => {
+    const out = []
+    for (let b = 0; b < Math.ceil(N / BLOCK) + 4; b++) {
+      for (let s = 0; s < BLOCK; s++) {
+        d.inputs.note[0][GATE][s] = 0 < b * BLOCK + s ? 1 : 0
+        d.inputs.note[0][FREQ][s] = 0
+      }
+      d.ctx.frame = b * BLOCK
+      d.comp.process(d.inputs, d.outputs, d.ctx)
+      out.push(...d.outputs.audio[0][0])
+    }
+    return out
+  }
+
+  const out = play()
+  let worst = 0
+  for (let i = 2; i < N - 3; i++)            // the gate rises on sample 1
+    worst = Math.max(worst, Math.abs(out[i + 1] - src[i]))
+  check('a note with no pitch plays the sample at its root', worst < 1e-6,
+    worst.toExponential(2))
+
+  // ...and the same audio, its document trimmed to half of it
+  d.comp.onEdit({data: {_window: win, slip: 0, seq: 2,
+    regions: [{id: 1, at: 0, from: 0, to: N / 2 / RATE}]}})
+  const cut  = play()
+  const last = cut.reduce((a, v, i) => 1e-6 < Math.abs(v) ? i : a, -1)
+
+  check('a document edited over the same audio is what plays',
+    d.comp.src.length == N / 2 && last <= N / 2 + 1, `${last}`)
 }
 
 

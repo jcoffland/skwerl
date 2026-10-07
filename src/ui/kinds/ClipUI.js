@@ -66,6 +66,10 @@ export class ClipUI {
   // working list, and what is selected
   static drawn(edit, i) {return {}}
 
+  // ...and a list they committed, as the clip stores it: as drawn, but for a
+  // curve, drawn over 0..1 of a length it keeps in bars (see CurveUI.view)
+  static stored(clip, items) {return items}
+
   // The fields `body`, `overlay` and `handles` read, as a flat bag.  `ctx` is
   // what the clip cannot say for itself: `beats` is how many beats a bar is,
   // which is the song's and not the clip's.

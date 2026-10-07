@@ -2218,6 +2218,85 @@ takes the last covering clip in it, so a press takes what is seen.  Playback
 is unchanged -- the later start still plays where a selected earlier clip is
 drawn over it.
 
+## 2026-10-04 -- curve clips: selection, undo, edge dots
+
+- Ctrl-click, a plain band and a click on nothing all did what the grid does
+  to the SELECTION already; what looked wrong was the FOCUSED point (the one
+  whose handles are drawn) staying lit after it left it.  `CurveEdit.drawn`
+  focuses a point only while it is selected.
+- Undo did not redraw the curve editor: a lean undo puts back what differed
+  INSIDE the same points array, and CurveCanvas watched for a new one.  The
+  `points` watch is deep, as LaneStack's and the roll's are.  Delete did
+  redraw (key, right button, eraser).
+- A band no longer stays after it is let go, in every ItemEdit editor (curve,
+  roll, the lanes in place), what it took left selected; a Time range stays,
+  its menu acting on it.  `ItemEdit.up`.
+- On the lanes a point on 0 was half covered by the clip frame's bottom line,
+  drawn after it.  The points are drawn after the frame now, clipped to the
+  clip across and to the row down.
+
+Browser: each by real input on bass-grinder's first curve clip; the lanes at
+3x.
+
+## 2026-10-04 -- a curve clip in bars, its loop its own
+
+Joseph: no length dialog; zoom out as the roll does; "there shouldn't be any
+need to store the length in the curve data".  Stored in BARS (notes stay in
+beats: a time-signature change would move them).  First cut computed the loop
+from the points where no region was set, so deleting the last point moved it;
+his call then: "the loop should then gain a fixed position" -- the NOTE model.
+
+- A curve clip is `{at, len, off?, points, play: {from, bars}}`: points in
+  bars from the curve's start, `play` its loop in bars, exactly as a pattern
+  holds one (NoteKind).  `contentBars` is `play.bars`, so the points never
+  move the loop.  `off` is a trim's phase inside the loop, as on every kind.
+  `CurveKind.extent` (furthest point, or the loop's end) is only the editor's
+  room; past the last point a curve holds.  `sampleCurve` holds outside its
+  first and last point rather than 0 and 1 (the same for every 0..1 shape).
+- No clip has a window of its own now: clip `span`, `clips.spanOf`,
+  `regionOf`/`regionTo`, `ClipKind.units` and `storesBars`/`storedBars` are
+  gone; `clampClip` drops any `span`; `phaseOf` is `mod(off + x - at, bars)`;
+  `fitClip` zeroes `off`; the worker entry lost `span` (SeqKind uses `bars`).
+  `ClipKind.load(payload, bars)` turns a file into clip fields -- a
+  `.skwerl-curve` is still 0..1 plus `bars`, laid over that many, looping all
+  of it; a clip saves as one (`CurveKind.file`).
+- Views draw and edit 0..1 of the loop (`CurveKind.shape`, via
+  `CurveUI.view`); `ClipUI.stored` (`CurveKind.unshape`) turns a committed
+  in-place edit, its inverse and previews back into bars in LanesEditor.  An
+  untouched point gets back its stored time exactly (71/90*90 was
+  71.00000000000001, rewriting every point on every edit).
+- CurveEditor edits over a ROOM twice the extent (`openEnd`, `extent` on
+  CurveCanvas): Fit fits the curve, the room past it is shaded, the last
+  point moves, goes (never below two points), or is passed by a point written
+  past it; the loop is dragged in the ruler and stays put otherwise.  The
+  length dialog, `resize`, `resizeCurve` and LanesEditor's dead `setBars` are
+  deleted.  `2x` copies the curve at its extent and takes the loop with it
+  only where the loop was the whole curve; the time menu works in bars.
+- Upgrade `curveInBars` (upgrade.js; also on a `.skwerl-lanes` load and a
+  clipboard paste), before any `clampClip`, keyed on a curve with no `play`:
+  times x `bars`, a last point short of the end held to it; no region or a
+  whole-curve one -> loop of the curve, `off` kept as its phase; a region
+  inside the curve -> the loop; one that WRAPPED -> the curve laid down twice
+  to read on into, so a bend comes over whole (3 such clips in the repo's
+  saves).  The in-bars shape of the afternoon in between converts too.
+
+Tests: automation (old shapes upgraded play what they played, 0 error; the
+loop; exact round trip), itemedit (open end), lanes/lanescomp/upgrade/curvedoc
+on the new shape.  Suite 109/110 -- the 2 lanes.js failures are the
+uncommitted `handles` removal in Lane.js.  Browser on bass-grinder: deleting
+the last point leaves the loop where it was; extend by a point past the end;
+loop past the last point; Fit; undo; 2x; an in-place drag on a 90-bar clip
+committed in bars and undone exactly; the lanes drawn as before.
+
+## 2026-10-06 -- Draw did nothing on a new Lanes
+
+No pencil and no clip until a clip existed somewhere: LaneStack asked
+`hasClips()` -- whether any entry had a span -- before taking a tool's press,
+showing a tool's cursor, Cut's mark, and painting gaps instead of a hold.  A
+relic of the curve views the stack once drew; LanesEditor is its only host and
+every row is a clip row, so it is gone and those always apply.  Browser: a
+fresh empty Lanes, Draw, the pencil shows and a drag makes a clip ('add clip').
+
 ### Open, as of 2026-09-29
 
  - (2026-10-01) A lane's SLOT is reused by the next lane added after one is

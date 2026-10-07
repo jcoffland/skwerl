@@ -33,11 +33,6 @@ export class SampleKind extends ClipKind {
   // cannot come back and win.
   static contentBars(clip) {return 0 < clip?.play?.bars ? clip.play.bars : 0}
 
-  // No `units`.  That is how a clip's own `off`/`span` are turned into an
-  // editor's units and back, and a sample clip has neither: its loop is its
-  // document's, and the wave editor is already showing that document (see
-  // clips.regionOf, ui/kinds/sample/SampleClipEditor.loopRange).
-
 
   // How much BAR a stretch of audio covers at a given tempo.  Used to decide
   // how long one time round of a NEW clip should be -- the file, once -- and

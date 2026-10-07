@@ -75,7 +75,7 @@ export default {
 
   button.snap(v-help="'tool.snap'", @click="$emit('action', 'snap')",
     title="Zoom to fit (Ctrl-0)")
-    .fa.fa-plus-square-o
+    ScanSquareIcon(:size="20")
 
   button.profile(v-help="'tool.toggle-profile'",
     @click="$emit('action', 'toggle-profile')",

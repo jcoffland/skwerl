@@ -229,7 +229,7 @@ export class NoteEdit extends ItemEdit {
     if (d.mode == 'resize') {
       if (!d.moved) return
       d.dDur = m.tOf(x) - m.tOf(this.x0)
-      d.snap = v => m.snapT(v, e, Math.round)
+      d.snap = (v, round = Math.round) => m.snapT(v, e, round)
 
       const set = new Set(this.picks(d.i))
       d.work = d.orig.map((n, k) =>
@@ -256,17 +256,26 @@ export class NoteEdit extends ItemEdit {
   // New start and duration for a note under a resize: the END BEING DRAGGED
   // snaps as a move does -- the map's grid, Alt free, and none where the
   // host's snap is off; it rounded to the grid whatever the lane's lock said
-  // (Joseph, 2026-10-01) -- the other one holds, and the note never shrinks
-  // past MINDUR
+  // (Joseph, 2026-10-01) -- the other one holds.
+  //
+  // Never shorter than to the grid line nearest the other end, where there is
+  // a grid: snapping onto the other end itself left a note MINDUR long, which
+  // reads as none (Joseph, 2026-10-06).  MINDUR where there is no grid, and a
+  // note already inside one cell is never stretched by it.
   resized(n, d) {
     if (!d.dDur) return {t: n.t, dur: n.dur}     // not dragged yet
     const end  = n.t + n.dur
     const snap = d.snap
 
-    if (d.edge != 'l')
-      return {t: n.t, dur: Math.max(MINDUR, snap(end + d.dDur) - n.t)}
+    if (d.edge != 'l') {
+      const least = Math.min(snap(n.t + MINDUR, Math.ceil),
+        Math.max(end, n.t + MINDUR))
+      return {t: n.t, dur: Math.max(least, snap(end + d.dDur)) - n.t}
+    }
 
-    const t = clamp(snap(n.t + d.dDur), 0, end - MINDUR)
+    const most = Math.max(snap(end - MINDUR, Math.floor),
+      Math.min(n.t, end - MINDUR))
+    const t = clamp(snap(n.t + d.dDur), 0, most)
     return {t, dur: end - t}
   }
 

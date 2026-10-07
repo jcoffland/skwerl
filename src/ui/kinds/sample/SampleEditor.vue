@@ -142,10 +142,7 @@ export default {
     // it back through `loop-range`, so the selection in this editor and the
     // repeat lines on the lane are one thing (see SampleClipEditor).
     //
-    // Frames, because that is what a selection in here IS.  The host converts
-    // through the one pair that does it for every kind of clip, against the
-    // number its kind gives for its own content -- frames here, beats in a
-    // piano roll, steps in a step editor (see clips.regionOf, ClipKind.units).
+    // Frames, because that is what a selection in here IS.
     //
     // Not `play` or `region`: this editor already has a `play()` and a
     // `region()`, and either would have quietly shadowed one of them.
@@ -2957,8 +2954,8 @@ export default {
 
     //- What the sample is CALLED, in a space of its own on the right, with the
     //- readout after it (Joseph, 2026-09-22)
-    span.we-name(:title="name") {{name}}
-    span.info(:class="{dirty}") {{busy || selInfo}}
+    label.we-name(:title="name") {{name}}
+    label.info(:class="{dirty}") {{busy || selInfo}}
 
   //- ...and a second row for what is DONE: the tool's own commands, chopping,
   //- and how the view is laid out -- one row ran off the side of a panel
@@ -3089,7 +3086,7 @@ export default {
     button(v-help="'tool.fit'", @click="zoomAll",
       :disabled="!ready || fitted()",
       title="Fit the view to the whole sample")
-      .fa.fa-plus-square-o
+      ScanSquareIcon(:size="14")
     button(v-help="'tool.layout'",
       @click="layout = layout == 'stack' ? 'overlap' : 'stack'",
       :disabled="!ready || mono", title="Stack or overlap the channels")

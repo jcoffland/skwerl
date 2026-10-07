@@ -11,7 +11,7 @@ import {elPort}    from '../../../components/uiElement.js'
 import noteDraw, {KEYW, EXPRH, clamp, pc} from './noteDraw.js'
 import {NoteEdit}   from './noteEdit.js'
 import {ItemEdit}   from '../../editor/ItemEdit.js'
-import {TIME_MENU}  from '../../editor/tools.js'
+import {TIME_TOOLS} from '../../editor/tools.js'
 import {ctrlKey, isRemove, freeform, fine} from '../../pointer.js'
 import {typing} from '../../keys.js'
 import {deleteTime, insertTime, duplicateTime} from '../../../algo/timeRange.js'
@@ -25,7 +25,6 @@ import editorBase, {RULER_H} from '../../editor/editorBase.js'
 import Patch        from '../../../engine/Patch.js'
 import T            from '../../theme.js'
 import {MINDUR, SCALES} from '../../../engine/note.js'
-import PopupMenu    from '../../../components/PopupMenu.vue'
 import Select       from '../../../components/Select.vue'
 import EditorBar    from '../../editor/EditorBar.vue'
 
@@ -57,7 +56,7 @@ const WHEEL_MS = 500
 // everything a thumbnail has no use for.
 export default {
   name: 'NoteEditor',
-  components: {PopupMenu, Select, EditorBar},
+  components: {Select, EditorBar},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in.
   // The view is the editor base's, over noteDraw's picture of it.
   mixins:    [mediaHolder, elBox, elemLeaf, noteDraw, editorBase, editorKeys,
@@ -93,6 +92,7 @@ export default {
       topNote:   84,                         // MIDI note at top edge
       tip:       '',                         // tooltip for what is hovered
       hoverBeat: null,                       // where the pointer last was
+      hoverAt:   null,                       // ...while it is over the roll
       foldTop:   0,                          // first folded row on show
       // How many notes are selected, for the tooltips that name it: the
       // selection itself is NoteEdit's and not reactive (see redraw)
@@ -107,7 +107,7 @@ export default {
       // What the left button does (see ui/kinds/note/noteTools.js).  NOT a pref: a
       // pattern that reopened in Erase is a trap, so every open is Pointer.
       tool:      'point',
-      menuOn:    false,                      // the time range's menu, laid down once
+      timeSel:   null,                       // what the time buttons act on
     }
   },
 
@@ -166,12 +166,21 @@ export default {
     mode()       {return MODES.find(m => m.id == this.tool) ?? MODES[0]},
     toolCursor() {return this.mode.cursor},
     toolTip()    {return `${this.mode.name} — ${this.mode.hint} (1-5)`},
-    timeMenu()   {return TIME_MENU},
+    timeTools()  {return TIME_TOOLS},
 
     // The other two dropdowns that are down to a glyph on the bar.  A tooltip
     // each, because what they are is no longer written beside them.
     exprSel()   {return EXPR_SEL},
     exprTip()   {return `Expression row: ${EXPR_SEL.labels[this.expr]}`},
+
+    // Where the pointer is, top right of the bar: bar:beat, and what is under
+    // it -- a pitch, a value (Joseph, 2026-10-06)
+    readout() {
+      const h = this.hoverAt
+      if (!h) return ''
+      const val = this.readoutValue(h.y)
+      return `${this.beatText(Math.max(0, h.beat))}${val ? '  ' + val : ''}`
+    },
 
     // Everything this writes is the COMPONENT's own -- the patterns, which one
     // is on show, the scale -- and not one element's subtree of config.data, so
@@ -196,7 +205,7 @@ export default {
     // What a command names in its tooltip: how far it reaches
     scope() {
       const n = this.nPicked
-      return n ? `${n} selected note${n == 1 ? '' : 's'}` : 'the whole pattern'
+      return n ? `${n} selected` : 'the whole pattern'
     },
 
 
@@ -237,7 +246,7 @@ export default {
     tool() {
       this.itemEdit.sel = null
       this.cursorTo(this.toolCursor)
-      this.draw()
+      this.redraw()
     },
 
 
@@ -361,6 +370,7 @@ export default {
 
     redraw() {
       this.nPicked = this.itemEdit.count()
+      this.timeSel = this.timeSpan()
       this.draw()
     },
 
@@ -412,7 +422,7 @@ export default {
       // ui/editor/editorBase.viewDown)
       if (this.viewDown(e, x, y)) return
 
-      if (this.expr && KEYW <= x && this.exprTop() <= y) {
+      if (this.inExpr(x, y)) {
         if (this.itemEdit.startExpr(0, x, y)) this.cursorTo('ns-resize')
         return this.draw()
       }
@@ -449,6 +459,8 @@ export default {
       const x = this.px(e)
       const y = this.py(e)
       const d = this.drag
+
+      this.hoverAt = KEYW <= x ? {beat: this.xToBeat(x), y} : null
 
       if (this.itemEdit.move(e, x, y)) {
         const s = this.itemEdit.drag
@@ -493,12 +505,6 @@ export default {
       const x = this.px(e)
       const y = this.py(e)
 
-      // Inside a time range the right button opens what can be done TO the
-      // range: the one place in a content editor where it is a menu and not a
-      // delete, because a span of time is a dozen things and removing it is
-      // only one of them (see docs/Mouse_Input.md)
-      if (this.itemEdit.inTimeSel(x, y)) return this.openTimeMenu(e)
-
       const hit = this.itemEdit.hit(0, x, y)
       if (!hit) return
       if (!this.itemEdit.pickedIn(0).has(hit.k))
@@ -508,24 +514,32 @@ export default {
 
 
     // --- Time range -----------------------------------------------------------
-    // The range is NoteEdit's, and the right button inside it opens this (see
-    // ui/editor/ItemEdit.inTimeSel).
-    //
-    // `menuOn` lays the popup down on first use, as a pad's does: Popup
-    // teleports to the body, and one hidden div per roll on screen is waste
-    openTimeMenu(e) {
-      if (this.menuOn) return this.$refs.menu.open(e)
-      this.menuOn = true
-      this.$nextTick(() => this.$refs.menu?.open(e))
+    // What the time buttons act on (see ui/editor/tools.TIME_TOOLS): the span
+    // the Select tool marked out, else from the first selected note's start to
+    // the last one's end -- the time the selection covers, rounded up to the
+    // grid, so a bar of short 1/16s duplicates into the next bar
+    timeSpan() {
+      const s = this.itemEdit.sel
+      if (s?.time) return {t0: s.t0, t1: s.t1}
+
+      const all   = this.notesNow()
+      const picks = this.itemEdit.picks(0).map(k => all[k])
+      if (!picks.length) return null
+
+      const t0 = Math.min(...picks.map(n => n.t))
+      const by = Math.max(...picks.map(n => n.t + n.dur)) - t0
+      const q  = this.snap
+      return 0 < by ? {t0, t1: t0 + (0 < q ? Math.ceil(by / q - 1e-9) * q : by)}
+        : null
     },
 
 
-    onTimeMenu(item) {if (item.fn) this[item.fn]()},
+    runTime(t) {this[t.fn]()},
 
 
     // The loop onto the range
     loopToSel() {
-      const s = this.itemEdit.sel
+      const s = this.timeSpan()
       if (s) this.setLoop({from: s.t0, to: s.t1}, 'set loop region')
     },
 
@@ -561,7 +575,7 @@ export default {
     // A loop edge moves as a note starting there would, so the loop keeps
     // playing the same notes -- less what was deleted, plus what was inserted.
     deleteTime() {
-      const s = this.itemEdit.sel
+      const s = this.timeSpan()
       if (!s) return
       const by  = s.t1 - s.t0
       const cut = b => b <= s.t0 ? b : b < s.t1 ? s.t0 : b - by
@@ -576,7 +590,7 @@ export default {
     // An insert AT the loop's start is inside it, and so is one at its end:
     // the time goes into the loop either way
     insertTime() {
-      const s = this.itemEdit.sel
+      const s = this.timeSpan()
       if (!s) return
       const by = s.t1 - s.t0
       const {from, to} = this.loopNow()
@@ -589,7 +603,7 @@ export default {
     // The range moves on to the copy, so running it again fills the bar.  The
     // loop reaches the copy if it did not already.
     duplicateTime() {
-      const s = this.itemEdit.sel
+      const s = this.timeSpan()
       if (!s) return
       const by  = s.t1 - s.t0
       const out = duplicateTime(this.notesNow(), s.t0, s.t1)
@@ -598,7 +612,8 @@ export default {
 
       this.setRange('duplicate time', out,
         {from, to: Math.max(to, s.t1 + by)})
-      this.itemEdit.sel = {...s, t0: s.t1, t1: s.t1 + by}
+      this.itemEdit.sel = {i: 0, c0: -Infinity, c1: Infinity, time: true,
+        t0: s.t1, t1: s.t1 + by}
     },
 
 
@@ -741,6 +756,11 @@ export default {
     // value is up the row, and the drawing.
     exprVal(y) {return clamp(1 - (y - this.exprTop() - 2) / (EXPRH - 4), 0, 1)},
 
+    // Whether a press here writes the expression: anywhere in its row
+    inExpr(x, y) {return !!this.expr && KEYW <= x && this.exprTop() <= y},
+
+    setExpr(id) {this.setPref('lane', id)},
+
 
     // Double-click: the ruler fits the view, a key selects its whole row, a
     // bar in the expression row resets the param to its default
@@ -755,10 +775,10 @@ export default {
       if (x < KEYW && y < this.exprTop())
         return this.pitched && this.selectPitch(this.yToNote(y))
 
-      // On the roll, the Pointer tool writes a note (see NoteEdit.dbl)
-      if (y < this.exprTop()) return this.itemEdit.dbl(e, x, y, 0)
+      if (this.inExpr(x, y)) return this.itemEdit.resetExpr(0, x)
 
-      if (this.expr) this.itemEdit.resetExpr(0, x)
+      // On the roll, the Pointer tool writes a note (see NoteEdit.dbl)
+      if (y < this.exprTop()) this.itemEdit.dbl(e, x, y, 0)
     },
 
 
@@ -1038,53 +1058,36 @@ export default {
     },
 
 
-    // The selection again, directly after itself -- Live's Ctrl-D.  Its span
-      // is what it moves by, so a bar of notes duplicates into the next bar.
-    duplicate() {
-      const notes = this.notesNow()
-      const idx   = this.targets()
-      if (!idx.length) return
-
-      let lo = Infinity
-      let hi = 0
-      for (const i of idx) {
-        lo = Math.min(lo, notes[i].t)
-        hi = Math.max(hi, notes[i].t + notes[i].dur)
-      }
-      // Snapped up to the grid, so duplicating a bar of 1/16s lands on the bar
-      const by = Math.max(this.snap,
-        Math.ceil((hi - lo) / this.snap) * this.snap)
-
-      this.itemEdit.setPicks(0, this.append(
-        idx.map(i => ({...notes[i], t: notes[i].t + by})), 'duplicate notes'))
-    },
-
-
     // Notes of one pitch that touch or overlap become one, keeping the first
     // note's expression -- the inverse of chop
+    //
+    // In TIME order, which the list is not once anything has been moved or
+    // copied: walked as stored, an earlier note met after a later one read as
+    // overlapping it, joined into nothing and was gone (Joseph, 2026-10-06).
+    // A sequence's events have no pitch, so they are all one.
     join() {
       const notes = this.notesNow()
-      const idx   = new Set(this.targets())
-      const keep  = []
-      const open  = new Map()                // pitch -> index into `keep`
+      const out   = notes.map(n => ({...n}))
+      const gone  = new Set
+      const open  = new Map()                // pitch -> index of its run
 
-      notes.forEach((n, i) => {
-        if (!idx.has(i)) return keep.push({...n})
-
+      for (const i of this.targets()) {
+        const n    = out[i]
         const at   = open.get(n.note)
-        const prev = at == undefined ? null : keep[at]
+        const prev = at == undefined ? null : out[at]
 
         // Only a run: a gap means the next note starts a new one
         if (prev && n.t <= prev.t + prev.dur + 1e-9) {
           prev.dur = Math.max(prev.dur, n.t + n.dur - prev.t)
-          return
+          gone.add(i)
+          continue
         }
 
-        open.set(n.note, keep.length)
-        keep.push({...n})
-      })
+        open.set(n.note, i)
+      }
 
-      if (keep.length != notes.length) this.replace('join notes', keep)
+      if (gone.size)
+        this.replace('join notes', out.filter((_, i) => !gone.has(i)))
     },
 
 
@@ -1239,8 +1242,11 @@ export default {
 
 
     // Twice as long: the loop's notes copied in after it, and anything past the
-    // loop moved on to make room
+    // loop moved on to make room -- or the selected time, where there is one,
+    // which is Duplicate time over it (Joseph, 2026-10-06)
     double() {
+      if (this.timeSpan()) return this.duplicateTime()
+
       const path = this.notesPath
       const {from, to} = this.loopNow()
       const by    = to - from
@@ -1257,7 +1263,10 @@ export default {
     },
 
 
+    // ...and the selection, where there is one
     clearPattern() {
+      if (this.itemEdit.count()) return this.deleteSelected()
+
       const notes = this.notesNow()
       if (!notes.length) return
       const path = this.notesPath
@@ -1378,17 +1387,34 @@ export default {
       const grab = hit && (this.tool == 'point' || this.tool == 'draw')
       const edge = keys ? null : this.itemEdit.selEdge(0, x, y)
 
-      this.cursorTo(keys ? 'pointer'
+      // ...after what writes the expression, which the press takes first
+      this.cursorTo(keys ? 'pointer' : this.inExpr(x, y) ? 'ns-resize'
         : edge ? ItemEdit.edgeCursor(edge)
           : grab ? (hit.edge ? 'ew-resize' : 'move') : this.toolCursor)
     },
 
 
+    // A time as bar:beat, both from one
+    beatText(t) {
+      const bb = this.barBeats
+      return `${Math.floor(t / bb) + 1}:` +
+        `${(t % bb + 1).toFixed(2).replace(/\.00$/, '')}`
+    },
+
+
+    // What the corner of the bar reads for the pointer at `y`: the pitch of
+    // its row, or in the expression row that row's value
+    readoutValue(y) {
+      if (y < this.rulerH) return ''
+      if (this.exprTop() <= y)
+        return this.expr ? `${this.expr} ${this.exprVal(y).toFixed(2)}` : ''
+      return this.pitched ? this.noteName(this.yToNote(y)) : ''
+    },
+
+
     noteTip(i) {
       const n  = this.noteNow(i)
-      const bb = this.barBeats
-      const at = `${Math.floor(n.t / bb) + 1}:` +
-        `${(n.t % bb + 1).toFixed(2).replace(/\.00$/, '')}`
+      const at = this.beatText(n.t)
       return `${this.pitched ? this.noteName(n.note) + ' ' : ''}@ ${at} · ` +
         `${+n.dur.toFixed(3)} beats · vel ${Math.round((n.vel ?? 0.8) * 100)}%`
     },
@@ -1674,7 +1700,7 @@ export default {
     //- The eraser acts on the whole pattern, so it comes before anything inside
     //- it
     button(v-help="'tool.clear'", @click="clearPattern",
-      title="Clear the pattern")
+      title="Delete the selection, else clear the pattern")
       .fa.fa-eraser
     .pb-rule
 
@@ -1687,7 +1713,7 @@ export default {
         .fa.fa-step-forward
       .pb-rule
 
-      span Scale:
+      label Scale:
       select(v-help="'part.scale'", :value="scaleRoot",
         @change="setRoot(+$event.target.value)", title="Scale root")
         option(v-for="(nm, i) in noteNames", :value="i") {{nm}}
@@ -1720,10 +1746,8 @@ export default {
       :class="{on: snapOn}", title="Snap to the grid (hold Alt to ignore it)")
       .fa.fa-lock
 
-    //- What the gestures are, at the far end of the row that holds the
-    //- settings they modify
-    .pr-hint(v-help="'part.gestures'", title="1-5 pick a tool · Ctrl-drag copies · Shift locks the axis · Alt ignores the snap · Alt-wheel sets velocity · right-click deletes")
-      | ctrl = copy, shift = lock
+    label.pr-at(title="Where the pointer is: bar:beat, and what is under it")
+      | {{readout}}
 
   .pr-bar.panel-bar(v-help)
     //- The commands, all of which act on the selection else the whole pattern
@@ -1732,9 +1756,16 @@ export default {
       //- Each command's own name is what its help is written under (noteTools)
       button(v-else, v-help="`tool.${t.fn}`", @click="runTool(t)",
         :title="`${t.name} — ${t.hint} (${t.key ? 'Ctrl-' + t.key.toUpperCase() + ', ' : ''}${scope})`")
-        | {{t.label}}
-    button(v-help="'tool.double'", @click="double",
-      title="Double the pattern") ×2
+        component(v-if="t.icon", :is="`${t.icon}Icon`", :size="14")
+        template(v-else) {{t.label}}
+    .pb-rule
+
+    //- What a span of time can be done to: the Select span, else the time the
+    //- selection covers (ui/editor/tools.TIME_TOOLS)
+    button(v-for="t in timeTools", :key="t.fn", v-help="`tool.${t.fn}`",
+      :disabled="!timeSel", :title="t.title", @click="runTime(t)")
+      component(v-if="t.icon", :is="`${t.icon}Icon`", :size="14")
+      template(v-else) {{t.label}}
     .pb-rule
 
     button(v-if="pitched", v-help="'tool.fold'", @click="toggleFold",
@@ -1742,8 +1773,8 @@ export default {
       .fa.fa-compress
     //- The same icon the graph's own zoom-to-fit wears (see MenuBar.snap)
     button(v-help="'tool.fit'", @click="fitToNotes",
-      title="Fit the view to the notes")
-      .fa.fa-plus-square-o
+      title="Fit the view to the events and the loop")
+      ScanSquareIcon(:size="14")
     button(v-help="'tool.zoom'", @click="zoom(1 / 1.25)",
       title="Zoom out (Ctrl-wheel)")
       .fa.fa-search-minus
@@ -1770,7 +1801,7 @@ export default {
       button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
       button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
 
-    span.pr-loop(v-help="'part.loop'",
+    label.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag its edges in the ruler")
       | ⟲ {{loopText}}
 
@@ -1781,19 +1812,17 @@ export default {
     @pointercancel="onPointerUp",
     @lostpointercapture="onLostCapture",
     @dblclick="onDblClick",
+    @pointerleave="hoverAt = null",
     @contextmenu="onContextMenu",
     @keydown="onKeyDown")
     canvas(ref="canvas")
 
-    //- Which expression row is open, down in the corner where the row is
+    //- Which expression row is open, down in the corner where the row is --
+    //- or, with no pitch, what a drag on an event does (see SeqEditor)
     Select.pr-expr-sel(v-help="'part.expr'", :modelValue="expr",
       :title="exprTip", :choices="exprSel.choices", :labels="exprSel.labels",
       :icons="exprSel.icons", iconOnly, @contextmenu.stop, @dblclick.stop,
-      @update:modelValue="setPref('lane', $event)")
-
-  //- What a time range can be done to, on the right button inside it
-  PopupMenu(v-if="menuOn", ref="menu", label="Time", :menu="timeMenu",
-    @select="onTimeMenu")
+      @update:modelValue="setExpr")
 
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
@@ -1847,14 +1876,17 @@ export default {
 
     // One of these ends each row, pushed right by the slack: the gestures on
     // the settings row, the loop range on the one that acts on the notes
-    .pr-hint, .pr-loop
+    .pr-at, .pr-loop
       margin-left auto
       padding-left 12px
       white-space nowrap
 
-    .pr-hint
-      color var(--bar-dim)
-      font-size 10px
+    .pr-at
+      padding-left 10px
+      color var(--bar-ink)
+      font-family monospace
+      font-size 11px
+      white-space nowrap
 
     .pr-loop
       color var(--bar-dim)

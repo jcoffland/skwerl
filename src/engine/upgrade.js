@@ -28,11 +28,12 @@
 
 import {fixLaneBars, LANE_BARS} from './transport.js'
 import {clampClip, idClips} from './clips.js'
+import {kindOf, CURVE} from './kinds/index.js'
 import {groupOrder}  from './laneGroups.js'
 import {BLANK_STEPS, nearestDiv, stepBeats, isSteps, stepsToEvents}
   from './seqSteps.js'
 import {docPoints}   from './frameDoc.js'
-import {pointsOf}    from '../algo/CurveShape.js'
+import {pointsOf, scaleTimes} from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf, layoutFor} from './layout.js'
@@ -147,7 +148,8 @@ function toLanes(config) {
   const lanes = []
   for (let i = 0; i < n; i++)
     lanes.push({name: d.labels?.[i] ?? '',
-      clips: (d.clips?.[i] ?? []).map(clampClip).filter(Boolean)})
+      clips: (d.clips?.[i] ?? []).map(c => clampClip(curveInBars(c)))
+        .filter(Boolean)})
 
   return {lanes, order: lanes.map((_, i) => i),
     snap: d.snap ?? true, laneH: d.laneH ?? 60}
@@ -637,7 +639,62 @@ function fixLaneClips(config) {
   // (see clips.clampClip).
   if (Array.isArray(d?.clips))
     d.clips = d.clips.map(list => Array.isArray(list)
-      ? list.map(clampClip).filter(Boolean) : [])
+      ? list.map(c => clampClip(curveInBars(c))).filter(Boolean) : [])
+}
+
+
+// A curve clip's points were 0..1 of a `bars` it carried, and what it played
+// was a region of that, `off` and `span`.  The points are in bars now and the
+// loop is the clip's own, `play` (see CurveKind), so `play` is what marks the
+// new shape.  Before any `clampClip`, which reads the loop.
+//
+// Exactly what it played: a last point short of the end held to it; a region
+// of the whole curve no loop of its own, its `off` the phase it was; a region
+// inside the curve a loop starting where it did; and one that WRAPPED -- off
+// the end of the curve and round to its start -- given the curve again to
+// read on into, so nothing is cut and a bend comes over whole (Joseph,
+// 2026-10-04).
+export function curveInBars(c) {
+  if (!c || kindOf(c) !== CURVE || c.play) return c
+
+  const {bars: b, span, ...out} = c
+  const pts = c.points ?? []
+
+  // ...and the shape it had for an afternoon, already in bars, its length
+  // the furthest point or the region's end
+  if (!('bars' in c)) {
+    if (!(0 < span)) return {...out, play: {from: 0,
+      bars: pts[pts.length - 1]?.t || c.len || 1}}
+
+    delete out.off
+    return {...out, play: {from: c.off || 0, bars: span}}
+  }
+
+  const bars = 0 < b ? b : 0 < c.len ? c.len : 1
+  const laid  = scaleTimes(pts, bars)
+  const last = laid[laid.length - 1]
+  if (last && last.t < bars - 1e-9) laid.push({t: bars, v: last.v})
+
+  const off = ((c.off || 0) % bars + bars) % bars
+  out.points = laid
+  delete out.off
+
+  if (!(0 < span) || bars - 1e-9 <= span)
+    return {...out, ...(off ? {off} : {}), play: {from: 0, bars}}
+
+  if (off + span <= bars + 1e-9) return {...out, play: {from: off, bars: span}}
+
+  const again = laid.map(p => ({...p, t: p.t + bars}))
+  return {...out, points: [...laid, ...again], play: {from: off, bars: span}}
+}
+
+
+// ...over every curve clip of a Lanes
+function fixCurveClips(config) {
+  if (config?.type != 'Lanes') return
+
+  for (const lane of config.data?.lanes ?? [])
+    if (Array.isArray(lane?.clips)) lane.clips = lane.clips.map(curveInBars)
 }
 
 
@@ -942,6 +999,7 @@ export function upgradeConfig(config, song) {
   fixLaneOrder(config)
   fixRollLoops(config, song?.beats)
   fixSeqClips(config, song?.beats)
+  fixCurveClips(config)
   fixEditorPrefs(config)
   fixMoogModes(config)
   renamePorts(config)

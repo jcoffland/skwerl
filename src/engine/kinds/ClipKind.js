@@ -59,32 +59,21 @@ export class ClipKind {
   // How long a loaded payload is, in bars
   static barsOf(payload, beats = 4) {return 1}
 
+  // ...and the payload as a clip holds it, `bars` long: as it is, but for a
+  // curve, whose file is 0..1 of a length and whose clip is in bars
+  static load(payload, bars) {return payload}
 
-  // How long ONE TIME ROUND of a clip's content is, in bars.  Stored on the
-  // clip, for a kind whose content is AUTHORED: a curve is as long as it was
-  // drawn and only the drawing says so.  A kind whose content says it ITSELF
-  // overrides this and answers from the payload, so there is no second copy to
-  // drift (see SampleKind, SeqKind, and clips.barsOf, which is what asks).
+
+  // How long ONE TIME ROUND of a clip's content is, in bars, ASKED of what the
+  // clip holds: a curve's points and region, a sample document's loop, a
+  // pattern's.  Never stored beside it, so there is no second copy to drift
+  // (see clips.barsOf, which is what asks).  Nothing, for a kind with no
+  // content of its own: the clip is as long as it runs.
   //
   // `beats` is the song's beats to a bar, for a kind whose content is measured
   // in beats and not bars.
-  static contentBars(clip, beats = 4) {return 0 < clip?.bars ? clip.bars : 0}
+  static contentBars(clip, beats = 4) {return 0}
 
-
-  // ...and how long the CONTENT is in the units it is authored in: a curve is
-  // one (it IS 0..1 of itself), a pattern or a sequence is beats, a sample is
-  // frames.
-  //
-  // This is the whole of what a kind has to say about its PLAY REGION.  The
-  // region lives on the clip as `off` and `span`, in bars, and every editor
-  // marks one out in its own units instead -- so the conversion is written once
-  // against this number and no editor does arithmetic of its own (see
-  // clips.regionOf / regionTo).  Before that each of them converted for itself,
-  // and the sample's was wrong (Joseph, 2026-09-20).
-  //
-  // `ctx` is what the clip cannot say: `beats` is the song's beats to a bar,
-  // `frames` how many samples the audio a clip names turned out to be.
-  static units(clip, ctx) {return 1}
 
   // Reading a library FILE is not here: it is I/O, and this module is imported
   // by the worker to play a lane.  A kind's other half does it (see
@@ -131,8 +120,8 @@ export class ClipKind {
 
   // ONE sample of one clip, `at` 0..1 through its content, into `out` at `s`.
   // `e` is the lane's entry for the clip: `clip`, its `prep`, and what the
-  // placement worked out -- `bars` one time round, `span` of lane it repeats
-  // over, `end` the value it ends on.  `c` is the block's: `voices`, `beats`,
+  // placement worked out -- `bars` one time round, `end` the value it ends
+  // on.  `c` is the block's: `voices`, `beats`,
   // `rate`, `rand`, the lane's `pool`, and per sample `x` (bars), `pass`,
   // `bps`, `bpm`.
   static play(e, at, out, s, st, c) {}

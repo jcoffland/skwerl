@@ -494,15 +494,17 @@ export default {
 
 
     // ...or an EVENT, which has no pitch: its whole column dim, and as much of it
-    // lit as it is struck hard (see ui/kinds/seq/SeqUI.paintEvent)
+    // lit as it is struck hard (see ui/kinds/seq/SeqUI.paintEvent) -- or, in
+    // the editor, as the value its mode sets, in that mode's color
+    // (`level`, `hue`: see SeqEditor.noteRect)
     drawEvent(ctx, w, rowH, ppb, r) {
       const x = this.beatToX(r.t), nw = r.dur * ppb
       if (x + nw < this.keyW || w < x) return
       const xx = Math.max(this.keyW, x)
 
       paintEvent(ctx, {x: xx, y: this.rulerH + 1, w: x + nw - xx,
-        h: Math.max(1, rowH - 2)}, r.vel ?? 0.8, {hue: PHOSPHOR.cyan,
-        on: r.sel, may: (r.chance ?? 1) < 1})
+        h: Math.max(1, rowH - 2)}, r.level ?? r.vel ?? 0.8,
+      {hue: r.hue ?? PHOSPHOR.cyan, on: r.sel, may: (r.chance ?? 1) < 1})
     },
 
 

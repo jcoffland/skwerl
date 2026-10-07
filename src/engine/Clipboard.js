@@ -3,6 +3,7 @@
 // project and crosses browser tabs -- and reads as text if pasted anywhere else.
 
 import {layoutOf} from './layout.js'
+import {curveInBars} from './upgrade.js'
 
 export const CLIP = 'skwerl-clip'
 
@@ -79,10 +80,12 @@ export function extractClips(picked) {
 export const isClips = o => !!o?.[CLIPS] && Array.isArray(o.clips)
 
 
+// ...as clips in today's shape: the clipboard outlives a session, and a copy
+// made by an older one carries curves the way they were then
 export function parseClips(text) {
   try {
     const clip = JSON.parse(text)
-    return isClips(clip) ? clip : null
+    return isClips(clip) ? {...clip, clips: clip.clips.map(curveInBars)} : null
 
   } catch (e) {return null}
 }

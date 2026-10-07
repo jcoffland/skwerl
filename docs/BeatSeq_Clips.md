@@ -169,3 +169,135 @@ it); `clip.mode` (the badge) is stored on the clip, not undoable.
   sent before the first one's echo (two quick pastes) is built on stale state.
 - Lanes has no `gate`/`phase`/`play` inputs yet, so a converted Beat Seq's
   wires into them are dropped; it also ignores the groove a Beat Seq followed.
+
+
+## 2026-10-06 -- the sequence editor's modes, and a readout
+
+Joseph: a drag set velocity AND moved the event, so an off-grid one could not
+be given a velocity without snapping it; pressure, chance and range were a
+second row of bars under the first; and no readout of where the pointer is.
+His picks: one mode menu with Move; keep Range; the readout in both editors.
+
+- SeqEditor's mode menu (on the toolbar, `pr-mode`): **Move**, **Vel**,
+  **Press**, **Chance**, **Range**.  Not a pref -- every open is Move (local
+  `valueMode`, which is the editor's `expr`).  Move: a drag moves events in
+  time alone (`SeqEdit.moved` takes no value from the vertical).  The others:
+  the bars ARE that value, each in its own hue (cyan, green, gold, 300), and a
+  press on an event sets it and moves nothing -- the selection where the press
+  is in it, else a SWEEP: every event the pointer crosses, each at the value
+  where it crossed, interpolated between moves so a quick stroke misses none.
+  Arrows up/down step the mode's value; Draw writes velocity from the click
+  height only in Vel.  The roll's strip is gone from it (`exprOn` false).
+- NoteEditor grew the hooks: `inExpr(x, y)` (the roll: its expression row;
+  a sequence: an event, in a value mode), `setExpr`, `readoutValue`.
+  `noteDraw.drawEvent` takes a `level` and `hue` where the editor gives them;
+  the face is unchanged (velocity, cyan).
+- Readout, top right of both editors' first bar: `bar:beat`, then the pitch of
+  the row (roll) or the mode's value at the pointer (sequence).  Sized to its
+  text: a reserved width overflowed the roll's bar at 940px.
+
+Browser, real input on a seq clip with an event at 1.13: Vel set it to 0.90
+and it stayed at 1.13; Move took it to 1.25 with its velocity untouched; a
+Press stroke across four events set all four; the readout reads `1:2.09  press
+0.60`.  The roll: its corner select and row as before, readout `1:2.10  D1`.
+
+
+## 2026-10-06 -- Select, and the time actions on the bar
+
+Joseph: the Time tool seemed only to draw a box -- its actions were a menu on
+the right button inside the span, which nothing on screen said.  His picks:
+call it Select with the I-beam; the actions on the toolbar; the selection
+drives every tool; the same in the curve clip editor.
+
+- `tools.toolModes`: the `time` mode (id kept, a stored tool) is **Select**,
+  `fa-i-cursor`, the `text` cursor -- the roll, a sequence and CurveCanvas.
+  The Lanes view's own Time tool (a clip's phase) is a different list and is
+  unchanged.
+- `TIME_MENU` is `TIME_TOOLS`: Set loop, Delete time, Insert time, Duplicate
+  time as lucide buttons (Repeat, FoldHorizontal, UnfoldHorizontal, CopyPlus)
+  after x2, disabled with nothing to act on.  They act on the Select span,
+  else on the time the selection covers (`NoteEditor.timeSpan`,
+  `CurveCanvas.timeSpan`, which the canvas reports with a `span` event from
+  `redraw`).  The menu, `ItemEdit.inTimeSel`, CurveCanvas `timeOps`/`time` are
+  gone; the right button inside a span deletes what is under it, as anywhere.
+- Clear deletes the selection where there is one; x2 is Duplicate time over
+  the selected time where there is some -- in the roll, the sequence and the
+  curve editor.  (The roll's Duplicate time lands over what is there, as it
+  always did; the curve's pushes what follows along.)
+- docs/Mouse_Input.md and the help say so.
+
+Browser: a sequence of eight events -- the buttons off, a Select drag over
+beats 2-4 turns them on, Delete time takes 2 and 3 out and the loop to 6;
+two picked events make the span 0..1.5, Clear deletes just them, x2
+duplicates their time.  The curve editor: two picked points enable the
+buttons, Delete time takes 13.75 bars out of a 90-bar curve.
+
+Open: the help test fails on `part.gestures` -- the roll's gestures hint was
+removed from the template (not in this change); its help sections remain.
+
+
+## 2026-10-06 -- one Duplicate, Ctrl-G, the mode menu back in its corner
+
+- Deleting a selection (Delete, Ctrl-X, Clear) clears the Select span with
+  it: `ItemEdit.deleteSelected` drops `sel`, in every editor on it.
+- Legato is Ctrl-G: Chrome keeps Ctrl-T (and N, W, Tab) and never hands it
+  to the page.
+- One Duplicate: x2 is the command on Ctrl-D among the others, the selected
+  time again after itself (over what is there in the roll), else the pattern
+  and its loop doubled.  The old Duplicate (selected notes after themselves)
+  and the Duplicate time button are gone.  The time a selection of notes
+  covers rounds up to the grid, as the old Duplicate's step did, so a bar of
+  short 1/16s copies into the next bar.  The curve editor's 2x is its one
+  doubler likewise.
+- The sequence's mode menu is back in the bottom left corner, the roll's
+  expression select (icon only until opened); Move wears `fa-arrows`; Range
+  is "Velocity Range".
+
+Browser: the corner menu with the move icon, no menu on the bar; Ctrl-G
+legatos the two picked events; Ctrl-D over them duplicates their time
+(0..1.25 at a 1/16 snap); a Select span over beats 4-6 and Delete removes the
+two events and the span.
+
+
+## 2026-10-06 -- a resize stops a grid step short
+
+An end dragged onto the other snapped to it and left the note MINDUR (a 64th)
+long.  With a grid, `NoteEdit.resized` now holds each end to the grid line
+nearest the other one (`snap(.., Math.ceil)` from the start, `Math.floor`
+from the end); MINDUR without one, and a note already inside one cell is not
+stretched by the rule.  Notes, sequence events, and both on a lane.
+itemedit.js: pulled onto the other end, from either side, it stops a step
+(0.25) short -- a 64th on the old code.
+
+
+## 2026-10-06 -- Delete time keeps what runs past the range
+
+A range over the front of an event deleted the whole event, the loop still
+shrinking by the range: `timeRange.deleteTime` dropped every note that BEGAN
+inside, by design until now (test/timerange.js asserted it).  Now one that
+runs past the range's end keeps that part, moved to where the range began;
+a remnant under MINDUR goes.  Roll and sequence alike.  Browser: a span
+1.75-2.25 over an event 2-2.5 leaves it at 1.75 for 0.25, the next one back
+from 3 to 2.5, the loop 4 -> 3.5.
+
+
+## 2026-10-06 -- Join walked the list as stored
+
+Join sometimes joined neighbours and sometimes deleted them: it walked the
+notes in STORED order, which a move or a copy leaves out of time order, so an
+earlier event met after a later one read as overlapping it, merged into
+nothing and was dropped.  Now in time order (`targets()`), only the notes it
+actually joins removed.  A sequence's tooltip says "events that touch or
+overlap into one" rather than notes of one pitch.  Browser: an out-of-order
+list [2, 0-1, 1-1.5, 3] joins to 0-1.5, 2, 3 with Ctrl-J.
+
+
+## 2026-10-07 -- the shared tools in words for both, and two icons
+
+The roll's tools and commands are the sequence's too, and their tooltips said
+"note".  Now: Quantize "starts onto the snap grid", Legato "each runs to the
+next", Join "events that touch or overlap into one", Pointer/Draw "writes an
+event", the scope "N selected", Fit "to the events and the loop".  The
+pitch-only ones (step, scale lock, fold, invert) are the roll's alone and
+keep theirs.  A command may name a lucide `icon`, drawn in place of its
+glyph: Join is Merge, Humanize PersonStanding.

@@ -39,8 +39,7 @@ export const kindTag = k => k.kind == 'curve' ? {} : {kind: k.kind}
 export function blankClip(kind, at, len, opts) {
   const k = KINDS[kind] ?? CurveKind
 
-  return {at, len, ...storedBars(k, len),
-    ...kindTag(k), ...k.blank({...opts, bars: len})}
+  return {at, len, ...kindTag(k), ...k.blank({...opts, bars: len})}
 }
 
 
@@ -57,20 +56,5 @@ export function clipFrom(kind, load, bars) {
   const k   = KINDS[kind] ?? CurveKind
   const len = 0 < bars ? bars : 1
 
-  return {at: 0, len, ...storedBars(k, bars),
-    ...kindTag(k), ...load}
+  return {at: 0, len, ...kindTag(k), ...k.load(load, len)}
 }
-
-
-// Whether a kind keeps its content length ON THE CLIP, or works it out from
-// what the clip holds.  ASKED rather than declared, so there is no second thing
-// to say and no way for the two to disagree: offer the kind a stored length and
-// see whether it takes it.
-export const storesBars = kind => 0 < kind.contentBars({bars: 1})
-
-
-// ...and a content length to WRITE DOWN, or nothing.  Storing a second copy
-// beside what a kind derives its length from is the whole of what went wrong
-// with sample clips (see SampleKind.contentBars).
-export const storedBars = (kind, bars) =>
-  0 < bars && storesBars(kind) ? {bars} : {}

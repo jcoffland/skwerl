@@ -18,8 +18,8 @@ import {markRaw}        from 'vue'
 // never switches on a kind itself.
 const EDITORS = {
   CurveEditor:      markRaw(CurveEditor),
-  SeqEditor:   markRaw(SeqEditor),
-  NoteEditor: markRaw(NoteEditor),
+  SeqEditor:        markRaw(SeqEditor),
+  NoteEditor:       markRaw(NoteEditor),
   SampleClipEditor: markRaw(SampleClipEditor),
 }
 

@@ -23,7 +23,9 @@ export const selTables = (list, hint) => ({
 export const toolModes = hint => [
   {id: 'point', name: 'Pointer', cursor: 'default', icon: 'mouse-pointer',
     hint: hint.point},
-  {id: 'time',  name: 'Time',    cursor: 'col-resize', icon: 'arrows-h',
+  // `time` still, the id a stored tool is: SELECT is what it is called, a span
+  // of time being what it selects (Joseph, 2026-10-06)
+  {id: 'time',  name: 'Select',  cursor: 'text', icon: 'i-cursor',
     hint: hint.time},
   {id: 'draw',  name: 'Draw',    cursor: 'crosshair', icon: 'pencil',
     hint: hint.draw},
@@ -35,12 +37,17 @@ export const toolModes = hint => [
 
 
 // What a span of TIME can be done to, as against what the items in it can be:
-// these move time itself, which nothing else in an editor does.  The right
-// button opens it inside a time range (see ui/editor/ItemEdit.inTimeSel).
-export const TIME_MENU = [
-  {label: 'Set loop region (Ctrl-L)', fn: 'loopToSel'},
-  {type: 'separator'},
-  {label: 'Delete time',    fn: 'deleteTime'},
-  {label: 'Insert time',    fn: 'insertTime'},
-  {label: 'Duplicate time', fn: 'duplicateTime'},
+// these move time itself, which nothing else in an editor does.  On the
+// toolbar, acting on the Select span, else on the time the selection covers
+// -- they were a menu on the right button inside a span, and nothing on
+// screen said so (Joseph, 2026-10-06).  `icon` is a lucide name, else `label`
+// a glyph, as the commands have it (see noteTools).  Duplicating
+// it is the editor's one Duplicate (see noteTools, CurveEditor.double).
+export const TIME_TOOLS = [
+  {fn: 'loopToSel',     label: '↔',
+    title: 'Set the loop to the selected time (Ctrl-L)'},
+  {fn: 'deleteTime',    icon: 'FoldHorizontal',
+    title: 'Delete the selected time, closing the gap'},
+  {fn: 'insertTime',    icon: 'UnfoldHorizontal',
+    title: 'Insert as much time as is selected, at its start'},
 ]

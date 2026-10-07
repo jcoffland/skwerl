@@ -19,7 +19,7 @@
 // gives %2523, which is not a colour and leaves no cursor at all (Joseph,
 // 2026-09-19).
 // Lucide's own 24x24 geometry, drawn into a 20px cursor.  Copied from the
-// icons the toolbar renders (node_modules/lucide-vue-next) rather than drawn by
+// icons the toolbar renders (node_modules/@lucide/vue) rather than drawn by
 // hand: the pointer and the button it came from have to be the same picture, and
 // an approximation of a glyph reads as a different glyph (Joseph, 2026-09-19).
 const svg = body =>

@@ -1,5 +1,5 @@
 import {KINDS} from '../../engine/kinds/index.js'
-import {barsOf, offOf, spanOf} from '../../engine/clips.js'
+import {barsOf, offOf} from '../../engine/clips.js'
 import {Lane, sampleBuf} from './Lane.js'
 import {CurveUI}    from './curve/CurveUI.js'
 import {NoteUI}    from './note/NoteUI.js'
@@ -72,33 +72,31 @@ const FULL = {t0: 0, t1: 1, v0: 0, v1: 1}
 export function clipSpec(c, {key, beats = 4, bpm = 120, rate = 48000} = {}) {
   const paint = uiOf(c.kind)
   // How long ONE TIME ROUND of the content is, asked of the kind: a sample's
-  // is its document's loop and is not on the clip, a pattern's its own loop
-  // (see clips.barsOf)
+  // is its document's loop and is not on the clip, a pattern's or a curve's
+  // its own loop (see clips.barsOf).  What repeats is that loop, so the axis
+  // runs in its units and the view folds into it (see Lane.fold).
   const bars  = barsOf(c, beats)
   const o     = offOf(c, beats) / bars   // INTO the content -- see clips.offOf
-  // What repeats is the REGION -- a window into the content -- so the axis
-  // runs in those units and the view folds into it (see Lane.fold).
-  // A pattern has none: its loop is its region.
-  const reg   = spanOf(c, beats) / bars
 
   return {
     // What it HOLDS, which is what draws it and what opens it.  Absent on a
     // curve, as the format has it.
     kind:   c.kind,
+    // A flat line, for a kind with no points: what the gap after it holds
+    points: FLAT,
     // ...and exactly the fields its painter reads.  ONE answer, shared with
     // the ghost, so a clip looks the same being dragged as it does once dropped
     ...paint.view(c, {beats, key, bpm, rate}),
     name:   c.name,
     bars,
-    points: c.points ?? FLAT,
-    loop:   {from: o, to: o + reg},
+    loop:   {from: o, to: o + 1},
     axis:   {start: o, end: o + c.len / bars},
     // It repeats when the slice it shows CROSSES a boundary, not merely when it
     // is longer than its content: a clip started part-way into one (`off`)
     // reaches the next boundary before it is a whole content long, and drew
     // neither the line nor the points past it until it was (Joseph,
     // 2026-09-19).
-    repeat: reg + 1e-9 < c.len / bars,
+    repeat: 1 + 1e-9 < c.len / bars,
   }
 }
 

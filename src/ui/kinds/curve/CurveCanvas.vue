@@ -17,6 +17,7 @@ import {PHOSPHOR}  from '../../voiceColor.js'
 import {barBeats}  from '../../../engine/transport.js'
 import {freeform, isRemove, ctrlKey} from '../../pointer.js'
 import {typing}    from '../../keys.js'
+import T           from '../../theme.js'
 
 // How close together a grid line and a LABEL may be drawn.  A line is a line at
 // any spacing; a label has to clear the text either side of it, so the two pick
@@ -33,7 +34,7 @@ const LABELS_H = 14      // ...or the time labels under the plot, where not
 
 const TOOLS = toolModes({
   point: 'drag selects, double-click writes a point',
-  time:  'drag a span of time',
+  time:  'drag selects a span of time',
   draw:  'click writes a point, drag places it',
   cut:   'click writes a point on the curve, the shape unchanged',
 })
@@ -109,9 +110,12 @@ export default {
     // The play region, in the curve's t: the loop strip, taken by its edges in
     // the ruler (see `region` events)
     region:     {type: Object,  default: null},
-    // Whether a Time range has a menu -- what can be done to a span of time,
-    // which changes the curve's length and is the host's to do (see `time`)
-    timeOps:    {type: Boolean, default: false},
+    // Whether the last point is only the FURTHEST, with room past it to draw
+    // into -- a clip's curve, as long as it reaches (see CurveEdit.open) --
+    // and how much of the axis the curve covers: what Fit shows, the rest
+    // shaded as room
+    openEnd:    {type: Boolean, default: false},
+    extent:     {type: Number,  default: 1},
     // The value labels' column
     gutter:     {type: Number,  default: 34},
     // Editor prefs; the host owns them (persists per component)
@@ -126,7 +130,7 @@ export default {
   },
 
 
-  emits: ['preview', 'change', 'cancel', 'region', 'time', 'update:logTime',
+  emits: ['preview', 'change', 'cancel', 'region', 'span', 'update:logTime',
     'update:snap', 'update:gridDiv'],
 
 
@@ -155,20 +159,23 @@ export default {
     startV() {this.wantDraw()},
 
     // The echo, which is what a commit was being held for (see
-    // ui/editor/echo.js): a new shape is always a new array
-    points() {
+    // ui/editor/echo.js).  Deep: an undo puts back only what differed, inside
+    // the same array (see Patch.lean), and was never drawn (Joseph,
+    // 2026-10-04).
+    points: {handler() {
       this.itemEdit.echoed(0)
       this.wantDraw()
-    },
+    }, deep: true},
 
     // A region belongs to the tool that made it
     tool() {
       this.itemEdit.sel = null
       this.cursorTo(this.toolCursor)
-      this.wantDraw()
+      this.redraw()
     },
 
     bipolar()    {this.wantDraw()},
+    extent()     {this.wantDraw()},
     logTime()    {this.wantDraw()},
     hue()        {this.wantDraw()},
     scaleLabel() {this.wantDraw()},
@@ -264,7 +271,7 @@ export default {
           value: () => this.gridDiv,
           act: v => this.$emit('update:gridDiv', +v)},
         {sep: true},
-        {key: 'fit', icon: 'plus-square-o', title: 'Fit the whole shape',
+        {key: 'fit', icon: 'ScanSquare', title: 'Fit the whole shape',
           act: () => this.fit()},
         {key: 'zoom', icon: 'search-minus', title: 'Zoom out (Ctrl-wheel)',
           act: () => this.zoom(1 / 1.25)},
@@ -350,7 +357,8 @@ export default {
       if (gw <= 0 || gh <= 0) return
 
       const [t0, t1] = this.timeRoom(), [c0, c1] = this.crossRoom()
-      this.setTime(new Axis(1).fit(t0, t1, gw, PAD, ...this.timeBounds(gw)))
+      const end = this.extent < 1 ? this.extent * this.units : t1
+      this.setTime(new Axis(1).fit(t0, end, gw, PAD, ...this.timeBounds(gw)))
       this.setCross(new Axis(1).fit(c0, c1, gh, this.vpad(gh)))
     },
 
@@ -408,9 +416,34 @@ export default {
     preview([e])      {this.$emit('preview', clonePoints(e.now))},
 
 
+    // ...and what a host's time buttons act on, which changes with it (see
+    // timeSpan)
     redraw() {
       this.nPicked = this.itemEdit.count()
+      this.$emit('span', this.timeSpan())
       this.wantDraw()
+    },
+
+
+    // The span the Select tool marked out, else from the first selected point
+    // to the last -- in the curve's t, as the region is
+    timeSpan() {
+      const ie = this.itemEdit, s = ie.sel
+      if (s?.time) return {t0: s.t0, t1: s.t1}
+
+      const ts = ie.picks(0).map(k => ie.now(0)[k].t)
+      if (!ts.length) return null
+
+      const t0 = Math.min(...ts), t1 = Math.max(...ts)
+      return t0 < t1 ? {t0, t1} : null
+    },
+
+
+    // The span and the selection gone, after a host's edit has moved the time
+    // they named
+    clearSpan() {
+      this.itemEdit.sel = null
+      this.itemEdit.clearPicks()
     },
 
 
@@ -480,8 +513,8 @@ export default {
       if (ie.hover(this.tool == 'point' ? 0 : -1, x, y)) this.wantDraw()
 
       const edge = ie.selEdge(0, x, y)
-      this.cursorTo(edge ? ItemEdit.edgeCursor(edge)
-        : ie.hot && this.tool == 'point' ? 'move' : this.toolCursor)
+      this.cursorTo(edge ? ItemEdit.edgeCursor(edge) :
+        ie.hot && this.toolCursor)
       this.wantPaint()
     },
 
@@ -525,16 +558,13 @@ export default {
 
 
     // The right button REMOVES what is under it: the point, or the one a
-    // handle belongs to -- and the selection with it, where it is in one.
-    // Inside a time range it is the menu of what can be done TO the range,
-    // where the host has one (see `timeOps`).
+    // handle belongs to -- and the selection with it, where it is in one
     onContext(e) {
       e.preventDefault()
       e.stopPropagation()
 
       const ie  = this.itemEdit
       const x   = this.px(e), y = this.py(e)
-      if (this.timeOps && ie.inTimeSel(x, y)) return this.$emit('time', e, ie.sel)
 
       const hit = ie.hit(0, x, y)
       if (!hit || hit.part == 'bend') return
@@ -563,8 +593,8 @@ export default {
         return this.cancel()
       }
 
-      // The play region onto the time range, as the roll's loop
-      const s = this.itemEdit.sel
+      // The play region onto the selected time, as the roll's loop
+      const s = this.timeSpan()
       if (ctrlKey(e) && (e.key == 'l' || e.key == 'L') && this.region) {
         e.preventDefault()
         e.stopPropagation()
@@ -651,8 +681,14 @@ export default {
       ctx.clip()
 
       // Past either end of the curve it holds its last value, which is what
-      // the DSP does -- shaded, since nothing there can be edited
+      // the DSP does -- shaded, since nothing there can be edited.  Past an
+      // open end is room, shaded the same: what is drawn there is new length.
       paintHold(ctx, L, r)
+      if (this.extent < 1) {
+        const x = Math.max(r.x, L.xOf(this.extent))
+        ctx.fillStyle = T.hold
+        ctx.fillRect(x, r.y, r.x + r.w - x, r.h)
+      }
 
       const ys = this.hLines.map(g => ({y: L.yOf(g.v), major: g.major}))
 

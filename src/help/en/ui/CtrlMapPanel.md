@@ -3,8 +3,7 @@ the gamepad down the right: in each, every control that side has heard on the
 left, every knob it drives on the right, and a wire between the pairs.
 
 Move a control, or use **Learn control** on a knob's own menu, to create a
-mapping.  Drag a dot to one on the other side to wire it up, or use the row's
-**+** to pick a target from a menu.
+mapping.  A control's **+** picks a target from a menu.
 
 A gamepad mapping carries how its position is read:
 
