@@ -13,6 +13,10 @@
 //    and a `rel` mapping integrates it all day.
 //  - A mapping's MODE decides how a position becomes a 0..1, and `rel` is what
 //    lets a spring-return stick leave a knob where it was put.
+//  - A POSITION is news only when it moves.  Re-read every poll, a pad at rest
+//    took a port back from the mouse or a MIDI control a poll after either one
+//    committed.  And a port's other source follows a move at once, or a
+//    relative control turned meanwhile carries on from where the port was.
 //
 //   test/build.sh && node test/gamepad.js
 import {join} from 'path'
@@ -21,7 +25,12 @@ import {cond as check, done} from './lib/check.js'
 
 await installGlobals()
 
+// MIDIHandler binds a page unload handler in its constructor
+globalThis.window ??= {addEventListener() {}}
+
 const {default: GamepadHandler} = await import(join(WORK, 'engine/GamepadHandler.js'))
+const {default: MIDIHandler}    = await import(join(WORK, 'engine/MIDIHandler.js'))
+const {default: CtrlMap}        = await import(join(WORK, 'engine/CtrlMap.js'))
 
 const near = (a, b, tol = 1e-4) => Math.abs(a - b) < tol
 
@@ -141,10 +150,12 @@ console.log('\na mapping mode is how a position becomes a value')
     return out
   }
 
-  check(near(drive('bi', [0]), 0.5), 'bipolar puts an axis centre at half',
-    `${drive('bi', [0])}`)
-  check(near(drive('bi', [1]), 1), '...and full over at the top', '')
-  check(near(drive('abs', [0.75]), 0.75), 'absolute is the position itself', '')
+  // A position is read from where the pad first rests, so each moves off it
+  check(near(drive('bi', [1, 0]), 0.5), 'bipolar puts an axis centre at half',
+    `${drive('bi', [1, 0])}`)
+  check(near(drive('bi', [0, 1]), 1), '...and full over at the top', '')
+  check(near(drive('abs', [0, 0.75]), 0.75), 'absolute is the position itself',
+    '')
 
   // Held over, a relative mapping keeps climbing; let go, it stays put -- which
   // is the whole point of it on a stick that springs back
@@ -154,6 +165,62 @@ console.log('\na mapping mode is how a position becomes a value')
   const held = drive('rel', [...new Array(20).fill(1), ...new Array(50).fill(0)],
     0.01)
   check(near(held, 0.2), '...and stays where it was left', `${held}`)
+}
+
+
+console.log('\na pad at rest leaves the port to whatever set it last')
+{
+  const h = new GamepadHandler
+
+  for (const mode of ['abs', 'bi']) {
+    const out = []
+    const m   = h.map({id: `${DEV}-ax-0`, mode}, v => out.push(v))
+
+    m.update(0)
+    check(!out.length, `${mode}: a newly bound pad sets nothing`, `${out}`)
+
+    // What CtrlMap does when the mouse or a MIDI control commits a value
+    m.set(0.7)
+    for (let i = 0; i < 3; i++) m.update(0)
+    check(!out.length, '  nor takes the port back, untouched', `${out}`)
+
+    m.update(0.5)
+    check(out.length == 1, '  and moved, it does', `${out}`)
+    m.unmap()
+  }
+}
+
+
+console.log("\na port's other source follows a move at once")
+{
+  // One port mapped twice: an absolute CC and a relative stick
+  const cfg = {value: 0, min: 0, max: 1, _index: 3,
+    midi: {id: 'dev-0-7', mode: 'abs', sens: 0.0025},
+    pad:  {id: `${DEV}-ax-0`, mode: 'rel', sens: 0.01}}
+
+  const midi   = new MIDIHandler()
+  const pad    = new GamepadHandler
+  const engine = {
+    mapMIDI: (state, cb) => midi.map(state, cb),
+    mapPad:  (state, cb) => pad.map(state, cb),
+    sendMsg() {},
+  }
+  const map = new CtrlMap(engine, {graph: {components: {c: {inputs: {freq: cfg}}}},
+    addListener() {}}, () => {})
+
+  plug()
+  pad.poll()
+  midi.handle('dev', [0xb0, 7, 64])
+
+  // Inside the second before the CC's move commits, which is when the stick
+  // used to hear of it
+  plug([1, 0, 0, 0])
+  pad.poll()
+  const want = 64 / 127 + 0.01
+  check(near(cfg.value, want), 'the stick carries on from the CC',
+    `${cfg.value.toFixed(4)} want ${want.toFixed(4)}`)
+
+  map.destroy()
 }
 
 

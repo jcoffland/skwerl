@@ -7,7 +7,7 @@ import {parseControl as parsePad, controlLabel as padLabel, PAD_LABELS,
 import {dismissOn} from '../ui/dismiss.js'
 
 
-const ROWH = 28                             // px, MUST match .mm-row below
+const ROWH = 20                             // px, MUST match .mm-row below
 
 
 // What tells one control source from another here: where a mapping is kept on
@@ -80,7 +80,13 @@ export default {
   },
 
 
-  mounted() {this.handler?.on('control', this.onControl)},
+  // Not on mount: a reload restores this tab before App.init has an engine
+  watch: {
+    handler: {immediate: true, handler(h, old) {
+      old?.off('control', this.onControl)
+      h?.on('control', this.onControl)
+    }},
+  },
 
 
   unmounted() {
@@ -372,7 +378,8 @@ export default {
           .mm-vbar(:title="valTitle(c.id)")
             .mm-vfill(:style="{width: value(c.id) * 100 + '%'}")
           button.mm-add(@click="openMenu('create', c, null, $event)",
-            title="Map this control to a knob…") +
+            title="Map this control to a knob…")
+            PlusIcon(:size="14")
 
       .mm-gap
         svg.mm-wires
@@ -388,7 +395,7 @@ export default {
             @change="setMode(t, $event.target.value)")
             option(v-for="(name, id) in S.modes", :value="id") {{name}}
           button.mm-x(@click="clearMap(t)", title="Unmap")
-            .fa.fa-trash
+            XIcon(:size="14")
 
   .mm-menu(v-if="menu", ref="menu",
     :style="{left: menu.x + 'px', top: menu.y + 'px'}")
@@ -442,31 +449,30 @@ export default {
   .mm-cols
     display flex
 
-    .mm-col
-      flex 1
-      min-width 120px
-
     .mm-gap
       position relative
-      flex none
-      width 80px
+      flex 1
+      min-width 8px
+      margin 0 2px
 
+    // The name as wide as it needs and no wider, down to 40px before the
+    // column stops shrinking; everything after it its own width
     .mm-row
       box-sizing border-box
-      display flex
+      display grid
+      grid-template-columns minmax(40px, 1fr)
+      grid-auto-flow column
       align-items center
-      height 28px
-      padding 0 6px
+      padding 2px 0
       gap 4px
       font-size 11px
       color #ddd
-      border-bottom 1px solid #333
+      height 20px
 
       &.active
         background rgba(#4a9eff, 0.18)
 
       .mm-name
-        flex 1
         min-width 0
         white-space nowrap
         overflow hidden
@@ -478,7 +484,6 @@ export default {
         color #7a9ac9
 
       .mm-mode
-        flex none
         font-size 9px
         padding 1px 2px
         color #ccc
@@ -487,7 +492,6 @@ export default {
         border-radius 3px
 
       .mm-vbar
-        flex none
         width 40px
         height 6px
         border-radius 3px
@@ -503,15 +507,16 @@ export default {
         align-items center
         font-size 11px
         line-height 1
-        padding 2px 5px
+        padding 0
         color #ccc
-        background #333
-        border 1px solid #555
+        background transparent
+        border 1px solid transparent
         border-radius 3px
         cursor pointer
 
         &:hover
-          background #444
+          border-color #fff
+          color #fff
 
     .mm-right .mm-name
       cursor pointer

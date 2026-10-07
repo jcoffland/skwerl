@@ -22,6 +22,7 @@ class PadMapping {
     this.handler = handler
     this.value   = 0
     this.sens    = 0.01
+    this.raw     = undefined    // position last acted on, abs and bi
   }
 
 
@@ -32,6 +33,14 @@ class PadMapping {
   // a stick held over goes on turning the knob while nothing new arrives.
   update(raw) {
     let value = this.value
+
+    // A position is news only when it moves.  Re-read every poll, a pad at rest
+    // would take the port back from anything else that set it.
+    if (this.mode != 'rel') {
+      if (this.raw == undefined) this.raw = raw
+      if (Math.abs(raw - this.raw) < EPS) return
+      this.raw = raw
+    }
 
     switch (this.mode) {
     case 'abs': value = clamp01(raw);            break

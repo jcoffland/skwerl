@@ -137,6 +137,11 @@ export default class CtrlMap {
     if (cfg._index != undefined)
       this.engine.sendMsg(MsgType.VALUE, cfg._index, val)
 
+    // The port's other source follows now, not at the commit: a relative
+    // control turned meanwhile would carry on from where the port was
+    for (const e of this.mapped.values())
+      if (e.cfg == cfg) e.mapping.set(value)
+
     entry.timer = setTimeout(() => {
       entry.timer = undefined
       if (entry.start != cfg.value)
