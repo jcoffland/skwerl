@@ -309,7 +309,8 @@ wired to a note lane.
 
 **DECIDED: every lane roots its own voice domain.**  A lane with no note clips
 is mono; one with note clips is as wide as its own `voices` setting, which
-defaults to the context's.
+defaults to 8 as a Piano Roll's does (2026-10-08: it was the context's, and the
+DSP read the mono pool's 1 instead -- see the log).
 
 Which the engine cannot do today, and this is the one piece of real engine work
 in the plan.  `VoiceDomains.analyze` reads
@@ -337,7 +338,8 @@ other end of it before.
 
     a lane with no note clips   roots no pool -- it is mono, and a mono note
                                 port is what an empty lane should cost
-    a lane with note clips      `lane.voices ?? ctx.nVoices`, its own setting
+    a lane with note clips      `lane.voices ?? 8`, its own setting
+                                (Lanes.laneVoices; a lane of sequences is 1)
 
 The "no clips, no pool" half is not a shortcut -- it is the same rule as the
 rest of this document.  An empty lane allocates nothing: no pool, no voice
@@ -2296,6 +2298,74 @@ showing a tool's cursor, Cut's mark, and painting gaps instead of a hold.  A
 relic of the curve views the stack once drew; LanesEditor is its only host and
 every row is a clip row, so it is gone and those always apply.  Browser: a
 fresh empty Lanes, Draw, the pencil shows and a drag makes a clip ('add clip').
+
+## 2026-10-08 -- A lane's voices
+
+Two bugs behind "Lanes cost too much", neither of them the cost:
+
+ - The pool a note lane roots took its width from `lane.voices ?? ctx.nVoices`
+   and the DSP from `lane.voices ?? this.nVoices` -- the ctx the Lanes was BUILT
+   with, which is the mono pool's, so 1.  Nothing set `lane.voices`, so every
+   note lane laid its notes onto one voice of a pool 8 wide: a chord played one
+   note.  Now one answer, `Lanes.laneVoices`, read by both: the lane's
+   `voices` (default 8, max 16, as a Piano Roll's) where it holds a NOTE clip
+   -- `ClipKind.poly`, true for notes only -- and 1 otherwise, since a sequence
+   sounds on voice 0 alone.  The Beat Seq upgrade no longer writes `voices: 1`,
+   which a note clip added to that lane later would have been held to.
+ - An edit that moved a lane's width changed no port, and only a port change
+   re-ran the analysis (AudioGraph.onEdit): the first note clip drawn on an
+   empty lane had no pool and was silent until a wire or a reload.  onEdit now
+   also re-runs it when the class's `polyPorts` answer changes.
+
+Set from **Edit lane…** (one lane): a Voices slider, 1-16.  Tests: voices.js
+"a lane's voices"; lanescomp's tests that passed `nVoices` to the constructor
+put it on the lane instead.
+
+Then the cost, in the profiler's Lanes row.  Measured in Node (8 lanes, each
+into its own small synth), per lane per block of 128: every kind ~9us, the
+same for a curve as for a sample, because over half was PLACEMENT asked per
+sample -- `phaseOf` -> `barsOf` -> `kindOf` -> `contentBars`, and two float
+`%` (a call to fmod each).  Now:
+
+ - `playPort` narrows its region cache to the time round of the clip's
+   content the head is in (`clips.repOf`); inside it the phase is
+   `(x - rep) / bars`.  `phaseOf` is written on `repOf` too, so there is one
+   statement of it.  Against the old one: 26 of 42.9M samples differ, by one
+   float32 ulp.
+ - A note voice's lookup is cached with the stretch it holds over
+   (`noteSched.activeIn`): ~25% off a 512-note pattern, nothing on a short one.
+ - A voice in a gap at the start of a block is written for the whole block
+   by `NoteKind.begin` (`emitGap`) and skipped by `play` until a note comes.
+   Bit-identical over 5000 blocks of chords, glides, chance and clip changes.
+
+    per lane     before   after
+    curve          9.0     3.2
+    sample        10.0     4.7
+    seq            9.8     5.1
+    note (8v)     26       14
+
+The voice loop is ONE class now, `noteSched.NoteVoices` (begin + sample), and
+the Piano Roll plays through it too: it had none of the above and ran every
+SLOT of its pool, twice its polyphony, each sample -- ~52us a block for 8
+voices, now ~18.  Bit-identical to the committed roll at 8 and 3 voices,
+auditions included.
+
+Then the components that ARE a clip kind play through it.  The Piano Roll
+plays through the note port (`NoteKind.lane`/`begin`/`end`): its own voice
+claiming and audition are gone, and the long account of the `live` bug moved
+to `NoteKind.end`.  Beat Seq runs a one-voice `NoteVoices`, and the rule that
+each pass round a sequence's loop is an onset -- written in BeatSeq and in
+SeqKind -- is `NoteVoices.repass`, once.  Both bit-identical to HEAD (the
+roll at 8 and 3 voices with auditions; Beat Seq in loop, bounce and gated
+trigger).  The note port now runs every slot of its pool rather than its
+polyphony, as the roll always did: the spares cost a fill a block, and an
+audition from a lane's clip editor plays on one of them instead of a voice
+the pattern may be using.  Curve and Sampler share what they should already
+(`sampleCurve`; SampleWindow + sourceFor + the document) and differ for real.
+
+Left: a note lane still asks each voice every sample.  Handing a kind RUNS of
+samples rather than one at a time would take that and the per-sample dispatch
+for every kind, and changes the kind API -- not done.
 
 ### Open, as of 2026-09-29
 

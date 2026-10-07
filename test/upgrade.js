@@ -18,6 +18,7 @@ await installGlobals()
 
 const {upgradeProject, upgradeGraph, upgradeConfig} =
   await import(join(WORK, 'engine/upgrade.js'))
+const {laneVoices} = await import(join(WORK, 'audio/Lanes.js'))
 
 const same = (name, got, want) =>
   check(name, JSON.stringify(got) == JSON.stringify(want),
@@ -385,8 +386,11 @@ console.log('\na Beat Seq of many lanes is a Lanes')
   check('...with no play region', d.lanes.every(l =>
     !['off', 'span', 'bars'].some(k => k in l.clips[0])))
 
-  // A sequence sounds on voice 0 alone, and a Beat Seq was voiceless
-  check('every lane one voice wide', d.lanes.every(l => l.voices == 1))
+  // A sequence sounds on voice 0 alone, and a Beat Seq was voiceless -- which
+  // a lane of sequences is without being told, so no setting is written that a
+  // note clip added later would be held to
+  check('every lane one voice wide', d.lanes.every(l => laneVoices(l) == 1))
+  check('...with no setting of its own', d.lanes.every(l => !('voices' in l)))
   check('nothing of the Beat Seq is left in its data',
     !['labels', 'div', 'bank', 'banks'].some(k => k in d))
   check('...nor its inputs, which a Lanes has none of', !c.inputs)
@@ -778,6 +782,22 @@ console.log('\nthe EQ mid/side that became a basis and a domain per band')
     inputs: {basis: {value: 'lr'}, dom0: {value: 'b'}}})
   check('an EQ saved since is untouched',
     fresh.inputs.basis.value == 'lr' && fresh.inputs.dom0.value == 'b')
+}
+
+
+console.log('\na MIDI In`s channel')
+{
+  const old = upgradeConfig({type: 'MIDIIn',
+    inputs: {channel: {value: 3}, voices: {value: 4}}})
+  check('the port moves into data',
+    old.data.channel == 3 && !('channel' in old.inputs) &&
+    old.inputs.voices.value == 4)
+
+  const omni = upgradeConfig({type: 'MIDIIn', inputs: {channel: {}}})
+  check('a port left at its default is omni', omni.data.channel == 0)
+
+  const now = upgradeConfig({type: 'MIDIIn', inputs: {}, data: {channel: 5}})
+  check('one saved since is untouched', now.data.channel == 5)
 }
 
 

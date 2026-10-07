@@ -164,7 +164,7 @@ export function encoder(fmt, rate, chs) {
 // these takes the packets one at a time and hands them to a sink; what differs
 // is only how much each container has to be told before the audio (see
 // wav.js, mp4.js, webm.js).
-function streamer(fmt, sink, rate, channels, frames) {
+export function streamer(fmt, sink, rate, channels, frames) {
   if (!fmt.codec) return wavStream(sink, rate, channels, frames)
   if (fmt.mux == muxWebM) return webmStream(sink, rate, channels)
 

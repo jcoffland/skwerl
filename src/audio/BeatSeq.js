@@ -1,6 +1,6 @@
 import {GATE, FREQ, VEL, PRES} from '../engine/note.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
-import {activeAt, emit, newHold} from '../algo/noteSched.js'
+import {NoteVoices} from '../algo/noteSched.js'
 import Random  from '../algo/Random.js'
 import {SeqKind} from '../engine/kinds/SeqKind.js'
 import {NoteKind} from '../engine/kinds/NoteKind.js'
@@ -70,9 +70,8 @@ export default class BeatSeq {
   reset() {
     this.head.reset()
     this.clock.reset()
-    this.hold      = newHold()
-    this.pos       = 0          // beats into the loop
-    this.pass      = -1         // which time round the loop the head is on
+    this.voices    = new NoteVoices(1)  // one, as a seq clip's (see SeqKind)
+    this.pos       = 0                  // beats into the loop
   }
 
 
@@ -89,9 +88,9 @@ export default class BeatSeq {
   layout(beats) {
     const prep = SeqKind.prepare(this.pat, {beats})
 
-    this.slot = prep.slots[0] ?? []
-    this.len  = prep.len
-    this.from = NoteKind.loop(this.pat, beats).from
+    this.slots = prep.slots
+    this.len   = prep.len
+    this.from  = NoteKind.loop(this.pat, beats).from
   }
 
 
@@ -104,14 +103,17 @@ export default class BeatSeq {
   process(inputs, outputs, ctx) {
     if (ctx.barBeats != this.bar) this.layout(this.bar = ctx.barBeats)
 
-    const phase = inputs.phase
-    const len   = this.len
-    const head  = this.head
-    const play  = inputs.play
-    const trig  = inputs.gate
-    const gated = trig.connected
-    const one   = this.out
-    let beat    = ctx.beat
+    const phase  = inputs.phase
+    const len    = this.len
+    const head   = this.head
+    const play   = inputs.play
+    const trig   = inputs.gate
+    const gated  = trig.connected
+    const one    = this.out
+    const voices = this.voices
+    let beat     = ctx.beat
+
+    voices.begin(one, 1)
 
     // The clock -- a wired phase, else the song's beat with the groove in it --
     // and the head on it, gated or free-running (see algo/PlayHead.step)
@@ -121,7 +123,7 @@ export default class BeatSeq {
         beat + ctx.grooveOut[s])
 
       if (!len) {
-        emit(one, 0, s, null, this.hold, ctx.bps[s], this.rand)
+        voices.sample(one, s, 1, null, 0, ctx.bps[s], this.rand)
         continue
       }
 
@@ -131,14 +133,9 @@ export default class BeatSeq {
       // A new pass is a new onset: `e` is the head UNWRAPPED, so its count of
       // loops is what catches a wrap or a bounce turnaround coming back to the
       // event it was already on
-      const pass = Math.floor(head.e / len)
-      if (pass != this.pass) {
-        this.pass = pass
-        this.hold.curT = null
-      }
-
-      const on = head.playing ? activeAt(this.slot, this.pos) : null
-      emit(one, 0, s, on, this.hold, ctx.bps[s], this.rand)
+      voices.repass(Math.floor(head.e / len))
+      voices.sample(one, s, 1, head.playing ? this.slots : null, this.pos,
+        ctx.bps[s], this.rand)
     }
 
     // The one voice's lanes onto every voice sounding, freq at 0 and all: what

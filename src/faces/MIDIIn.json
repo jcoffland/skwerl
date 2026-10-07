@@ -4,8 +4,8 @@
   "width": 1,
   "height": 1,
   "resize": null,
+  "controls": [{"path":["channel"],"label":"MIDI channel","ui":"select","choices":["<channels>"]}],
   "ui": [
-    {"input":"channel","ui":"knob","units":"px","w":57,"h":62},
     {"output":"note","ui":"port","color":"#f0abfc","units":"px","t":4,"r":-10,"w":8,"h":8}
   ]
 }

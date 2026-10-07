@@ -18,7 +18,8 @@ import WaveKernel from '../algo/WaveKernel.js'
 import FFT               from '../algo/FFT.js'
 
 
-const FADE = 0.08   // s, either side of the transport
+const FADE = 0.08   // s, either side of the transport (see AudioProcessor.ramp)
+const REC  = 1 << 20  // floats in the record ring: ~10s of stereo at 48k
 
 // A message index the audio thread could have handed out (see MsgIndexMap: they
 // start at 1).  Everything the UI addresses a port by is a `_index` off a config,
@@ -57,7 +58,8 @@ export default class AudioEngine {
   constructor() {
     this.ctx          = null
     this.node         = null
-    this.transport    = 0      // bumped by every play/stop, to drop stale ones
+    this.halts        = new Map()  // tag -> done, for a pending halt()
+    this.haltTag      = 0
     this.initialized  = false
     this.msgs         = {}
     this.components   = []
@@ -105,6 +107,10 @@ export default class AudioEngine {
     this.readQ     = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ    = new MsgQueue(new RingBuffer(writeBuf), false)
 
+    // What was played, unfaded, for the recorder to take (see AudioRecorder)
+    const recBuf   = RingBuffer.allocate(REC, Float32Array)
+    this.recQ      = new RingBuffer(recBuf, Float32Array)
+
     // Load WASM
     const fftWASM  = await FFT.load()
     const wtWASM   = await WaveKernel.load()
@@ -117,18 +123,12 @@ export default class AudioEngine {
       numberOfInputs:     1,
       numberOfOutputs:    1,
       outputChannelCount: [2],
-      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, fftWASM,
-        wtWASM}
+      processorOptions:   {readBuf: writeBuf, writeBuf: readBuf, recBuf, fftWASM,
+        wtWASM, fade: FADE}
     }
 
-    // Everything leaves through `out`, so the transport can fade rather than
-    // cut: the worker halts wherever the waveform happens to be, and a jump
-    // straight to silence is a click.  Recording taps here too, so a clip
-    // matches what was heard.
     this.node = new AudioWorkletNode(this.ctx, 'audio-processor', opts)
-    this.out  = this.ctx.createGain()
-    this.node.connect(this.out)
-    this.out.connect(this.ctx.destination)
+    this.node.connect(this.ctx.destination)
     this.node.port.onmessage = e => this.onPortMessage(e)
 
     // Get audio access and connect
@@ -229,7 +229,6 @@ export default class AudioEngine {
     this.padHandler.close()
     this.node?.port.close()
     this.node?.disconnect()
-    this.out?.disconnect()
 
     try {await this.ctx?.close()}
     catch (e) {console.log('Closing audio context:', e.message)}
@@ -353,6 +352,7 @@ export default class AudioEngine {
   onWarn(msg) {}
   onHalt(msg) {}
   onEnded() {}
+  onRecLost(frames) {}
   onVoiceStats(rows) {}
   // A component's media being paged in, 0..1: decoding twelve hours takes long
   // enough to say so (see MediaResolve, samplePages.openPaged)
@@ -420,6 +420,20 @@ export default class AudioEngine {
       this.onHalt(data)
       break
 
+    // A stop or a kill has faded out and landed, or a play overtook it
+    case 'halted':
+      for (const tag of data.tags) {
+        this.halts.get(tag)?.(data.done)
+        this.halts.delete(tag)
+      }
+      break
+
+    // Audio the recorder was too slow to take: the ring filled, and these
+    // frames are missing from the take
+    case 'rec-lost':
+      this.onRecLost(data)
+      break
+
     // The transport reached the song's end.  It has already gone silent; the UI
     // runs the rest of the stop, the same one the button does.
     case 'ended':
@@ -473,37 +487,19 @@ export default class AudioEngine {
   }
 
 
-  // Ramp the output and resolve once it has arrived.  cancelAndHoldAtTime keeps
-  // the curve continuous when a stop lands in the middle of a start's ramp.
-  fade(to) {
-    const gain = this.out.gain
-    const now  = this.ctx.currentTime
-
-    if (gain.cancelAndHoldAtTime) gain.cancelAndHoldAtTime(now)
-    else {
-      gain.cancelScheduledValues(now)
-      gain.setValueAtTime(gain.value, now)
-    }
-
-    gain.linearRampToValueAtTime(to, now + FADE)
-
-    return new Promise(done => setTimeout(done, FADE * 1000))
-  }
-
-
-  // A halt only lands if nothing else moved the transport during its fade:
-  // hitting play again inside those 80ms must not be undone by a stop that was
-  // already on its way out.
+  // The audio thread ramps what is heard up from wherever a fade left it: the
+  // fade is timed there, on the samples, where a timer on this thread could
+  // only guess when the ramp had arrived -- and halted early, mid-ramp, with a
+  // click (see AudioProcessor.ramp).
   play() {
-    this.transport++
     if (this.ctx.state == 'suspended') this.ctx.resume()
     this.post('play')
-    this.fade(1)
   }
 
 
   // Faded before halting, so the caller can wait for silence before tearing
-  // anything else down -- the recording included
+  // anything else down -- the recording included.  Resolves false where a play
+  // overtook it inside its fade, which leaves the transport running.
   async kill() {return this.halt('kill')}
   async stop() {return this.halt('stop')}
 
@@ -514,12 +510,14 @@ export default class AudioEngine {
   // left after the stop is what nobody is going to send -- a pause never runs
   // the component again, and a kill rebuilds it with no memory of the note.
   async halt(what) {
-    const mine = ++this.transport
-    await this.fade(0)
-    if (mine != this.transport) return
+    const tag  = ++this.haltTag
+    const done = await new Promise(resolve => {
+      this.halts.set(tag, resolve)
+      this.post(what, tag)
+    })
 
-    this.post(what)
-    this.midiHandler.allNotesOff()
+    if (done) this.midiHandler.allNotesOff()
+    return done
   }
 
 

@@ -42,24 +42,22 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
 // host that did not happen to pass one.
 {
   const bare = new Lane({rect: RECT, points: RAMP, axis: undefined,
-    view: undefined, snapTo: undefined, gridDiv: undefined, handles: undefined,
-    selected: undefined})
+    view: undefined, snapTo: undefined, gridDiv: undefined, selected: undefined})
 
   check('a field handed over as undefined takes its default',
     bare.axis?.start === 0 && bare.axis?.end === 1 &&
-    bare.view?.t0 === 0 && bare.gridDiv === 16 && bare.handles === 1)
+    bare.view?.t0 === 0 && bare.gridDiv === 16)
   check('...so the mapping still works',
     near(bare.xOf(0), RECT.x) && near(bare.xOf(1), RECT.x + RECT.w))
 
   // Every field a host names, against the defaults it would otherwise get
   const spec = new Lane({rect: RECT, points: RAMP, axis: {start: 0, end: 2},
     view: {t0: 0.1, t1: 0.9, v0: 0, v1: 1}, logTime: true, snap: true,
-    free: true, snapTo: t => t, gridDiv: 8, handles: 0.5, bezier: true,
-    selected: 1})
+    free: true, snapTo: t => t, gridDiv: 8, bezier: true, selected: 1})
 
   check('...and one that is given is kept',
     spec.axis.end === 2 && spec.view.t0 === 0.1 && spec.gridDiv === 8 &&
-    spec.handles === 0.5 && spec.bezier && spec.selected === 1 &&
+    spec.bezier && spec.selected === 1 &&
     spec.logTime && spec.snap && spec.free)
 }
 
@@ -595,9 +593,9 @@ const lane  = spec => new Lane({rect: RECT, points: RAMP, ...spec})
 
   // A curve holds its points a dot's radius clear of its rect's top and bottom
   // instead, so a point at v 0 or v 1 touches the edge of the clip that clips it
-  const C = new Lane({rect: p0, handles: 0.5, inset: true})
+  const C = new Lane({rect: p0, inset: true})
   check('an inset curve keeps a point whole at either end of its values',
-    C.yOf(1) - p0.y === HR / 2 && p0.y + p0.h - C.yOf(0) === HR / 2)
+    C.yOf(1) - p0.y === HR && p0.y + p0.h - C.yOf(0) === HR)
   check('...and reads back what it draws', Math.abs(C.rawV(C.yOf(0.3)) - 0.3) < 1e-9)
   check('...while one without the inset runs edge to edge',
     new Lane({rect: p0}).yOf(1) === p0.y)

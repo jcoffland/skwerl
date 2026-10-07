@@ -17,6 +17,7 @@ export class SeqKind extends NoteKind {
   static kind  = 'seq'
   static media = 'seq'
   static label = 'Sequence'
+  static poly  = false        // voice 0 alone, see prepare
 
   // Its voices, its rests and its audition are the note port's, whichever of
   // the two kinds a clip on that lane is
@@ -37,17 +38,12 @@ export class SeqKind extends NoteKind {
 
 
   // As a note pattern, but a pass over the loop is an ONSET whatever the event
-  // under the head: an event that fills the whole loop would otherwise run
-  // straight on into itself and never retrigger, which a step pattern always
-  // did.  The pass counts the lane's own time round as well, or a clip played
-  // once a time round would come back at the same one.
+  // under the head (see noteSched.NoteVoices.repass).  The pass counts the
+  // lane's own time round as well, or a clip played once a time round would
+  // come back at the same one.
   static play(e, at, out, s, st, c) {
-    const pass = c.pass[s] * 65536 + Math.floor((c.x[s] - e.clip.at) / e.bars)
-
-    if (pass != st.pass) {
-      st.pass = pass
-      st.hold[0].curT = null
-    }
+    st.voices.repass(c.pass[s] * 65536 +
+      Math.floor((c.x[s] - e.clip.at) / e.bars))
 
     NoteKind.play(e, at, out, s, st, c)
   }

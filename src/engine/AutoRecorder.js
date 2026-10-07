@@ -1,5 +1,5 @@
-import RecordingStore, {MIN_SECONDS}      from './RecordingStore.js'
-import AudioRecorder, {autoMime, mimeExt} from './AudioRecorder.js'
+import RecordingStore, {MIN_SECONDS}     from './RecordingStore.js'
+import AudioRecorder, {recordFormat}    from './AudioRecorder.js'
 
 // Records the whole time the engine runs, so nothing played is ever lost.  The
 // capture itself is AudioRecorder's job; what lives here is the policy:
@@ -15,7 +15,7 @@ import AudioRecorder, {autoMime, mimeExt} from './AudioRecorder.js'
 //    recordings go first, and only if there is nothing left to drop does
 //    recording stop.
 
-const SLICE   = 5000     // ms of audio per stored chunk
+const SLICE   = 5        // s of audio per stored chunk
 const CAP     = 3600     // stop after this long, once input has gone quiet
 const IDLE    = 60       // ...which means no input for this many seconds
 const WAKE    = 1000     // ms of input before an idle stop takes up again
@@ -36,13 +36,18 @@ export const stamp = () => {
 
 
 export default class AutoRecorder {
-  constructor(ctx, node) {
-    this.ctx       = ctx
-    this.node      = node
-    this.mime      = autoMime()
+  constructor(engine) {
+    this.engine    = engine
+    this.format    = recordFormat(engine.ctx.sampleRate)
     this.lastInput = 0
     this.listen    = () => this.input()
     this.onMessage = () => {}
+
+    // A take with a hole in it is worth knowing about: the page was too busy
+    // to keep up, for longer than the ring holds (see AudioProcessor.record)
+    engine.onRecLost = frames => this.onMessage(
+      `Recording lost ${(frames / engine.ctx.sampleRate).toFixed(2)}s of ` +
+      'audio: the page was too busy')
   }
 
 
@@ -69,8 +74,9 @@ export default class AutoRecorder {
   }
 
 
+  // Before the transport starts, so the take has its first block
   async start(project) {
-    if (!this.mime || this.rec) return
+    if (this.rec) return
     this.project = project
 
     for (const type of EVENTS)
@@ -113,42 +119,37 @@ export default class AutoRecorder {
   }
 
 
-  pause()  {this.rec?.pause()}
-  resume() {
-    this.input()          // resuming is input; don't rotate on the way back
-    this.rec?.resume()
-  }
+  // Nothing to hold: a halted transport puts nothing in the take.  Resuming is
+  // input, though, so a resume does not rotate on the way back.
+  resume() {this.input()}
 
 
   async open() {
-    this.seq     = 0
     this.id      = null
     this.pending = []
 
     // Capture first, database second.  Creating the row means an IndexedDB
     // round trip, and waiting for that here would cost the head of the take,
     // so chunks arriving before the row exists wait in memory.
-    this.rec = new AudioRecorder(this.ctx, this.node, {
-      write: blob => this.pending
-        ? this.pending.push(blob)
-        : RecordingStore.append(this.id, this.seq++, blob),
-      close: () => {},
-    })
+    this.rec = new AudioRecorder(this.engine, (seq, blob) => this.pending
+      ? this.pending.push([seq, blob])
+      : RecordingStore.append(this.id, seq, blob))
 
-    this.rec.start({mime: this.mime, slice: SLICE,
+    this.rec.start(this.format, {slice: SLICE,
       onChunk: (bytes, sec, chunks) => this.onChunk(bytes, sec, chunks)})
 
-    const id = await RecordingStore.create({
+    const fmt = await this.format
+    const id  = await RecordingStore.create({
       name:    `${this.project} ${stamp()}`,
       project: this.project,
-      mime:    this.mime,
-      ext:     mimeExt(this.mime),
-      slice:   SLICE / 1000,
+      mime:    fmt.mime,
+      ext:     fmt.ext,
+      slice:   SLICE,
     })
 
     // Drain with shift(), since a chunk can still arrive while this runs
     while (this.pending.length)
-      await RecordingStore.append(id, this.seq++, this.pending.shift())
+      await RecordingStore.append(id, ...this.pending.shift())
 
     this.pending = null
     this.id      = id
@@ -190,7 +191,7 @@ export default class AutoRecorder {
         await this.close()
         this.onMessage('Auto-recording stopped — nothing played for a while')
 
-      } else if (!(this.seq % GUARD)) await this.guard()
+      } else if (!(chunks % GUARD)) await this.guard()
 
     } finally {this.busy = false}
   }

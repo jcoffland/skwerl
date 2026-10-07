@@ -1,6 +1,3 @@
-import {ACTIVE}                        from '../engine/VoicePool.js'
-import {activeAt, emit, newHold}       from '../algo/noteSched.js'
-import Audition                        from '../engine/Audition.js'
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
 import {NoteKind}                      from '../engine/kinds/NoteKind.js'
@@ -23,12 +20,11 @@ for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 // transport's grid.
 export default class PianoRoll {
   constructor(ctx) {
-    // Notes it may sound at once, and the slots the pool carries for them --
-    // twice as many, so a note's release rings on while its replacement starts
-    // (see VoicePool).  The coloring stops at the notes; the rest is that
-    // headroom, and the preview auditions on what is left over.
+    // Notes it may sound at once.  The pool carries twice as many slots, so a
+    // note's release rings on while its replacement starts (see VoicePool):
+    // the coloring stops at the notes, the rest is that headroom, and the
+    // preview auditions on what is left over (see NoteKind.lane).
     this.maxVoices = ctx.nVoices || ctx.voices.length
-    this.nSlots    = ctx.voices.length
     this.head      = new PlayHead
     this.clock     = new PlayClock       // beats, from a wired phase input
     // A stream of this roll's own, from the engine's seed source -- not
@@ -110,13 +106,10 @@ export default class PianoRoll {
     this.from         = 0           // ...and where it starts
     this.pos          = 0           // beats into the loop
     this.clock.reset()
-    this.audition     = new Audition  // notes held from the editor
-    // Per SLOT, not per note: `process` walks every voice the pool carries,
-    // the release headroom and the preview's spares included
-    this.playing     = new Array(this.nSlots).fill(false)
-    // `live` and `rvel` are rolled once per onset: whether this occurrence of
-    // the note sounds, and the velocity it sounds at (see process)
-    this.hold        = Array.from({length: this.nSlots}, newHold)
+    // Its voices and the notes held from the editor: a note clip's port, which
+    // is what this plays through (see NoteKind.lane)
+    this.st           = NoteKind.lane()
+    this.c            = {pool: {voices: null}}
   }
 
 
@@ -186,8 +179,10 @@ export default class PianoRoll {
     const head      = this.head
     const clockConn = phase.connected
     const gateConn  = gateIn.connected
-    const playing   = this.playing
-    playing.fill(false)
+    const st        = this.st
+    const c         = this.c
+    c.pool.voices   = ctx.voices
+    NoteKind.begin(note, st, c)
 
     let beat = ctx.beat
 
@@ -201,17 +196,11 @@ export default class PianoRoll {
       head.step(gateConn ? gateIn[0][s] : null, play, now, 1, len)
       this.pos = head.pos
 
-      for (let v = 0; v < nv; v++) {
-        const slot = this.slots[v]
-        const on   = head.playing && slot ? activeAt(slot, this.pos) : null
-
-        if (emit(note, v, s, on, this.hold[v], ctx.bps[s], this.rand))
-          playing[v] = true
-      }
+      st.voices.sample(note, s, st.n, head.playing ? this.slots : null,
+        this.pos, ctx.bps[s], this.rand)
     }
 
-    this.updateVoices(ctx, nv, playing)
-    this.audition.write(outputs.note, ctx.voices, nv, playing)
+    NoteKind.end(note, st, c)
   }
 
 
@@ -220,32 +209,6 @@ export default class PianoRoll {
   // (n >= 0 = note on, negative = all notes off).
   onNote(v) {
     if (typeof v == 'number') v = {n: v, on: v >= 0}
-    this.audition.push(v)
-  }
-
-
-  // Mark a voice ACTIVE while the sequencer is sounding it, and claim it live so
-  // the pool cannot retire one mid-note.
-  //
-  // What happens AFTER the note is the pool's, not this component's: it holds a
-  // voice through ACTIVE -> GRACE -> IDLE for as long as anything downstream
-  // keeps it live -- an envelope in its release, a string still ringing -- and
-  // gives it 50ms of grace besides (see VoicePool.processInputs).
-  //
-  // This used to retire the voice here instead, reading `voice.live` to decide
-  // whether anything still wanted it.  That read is ALWAYS false: the pool runs
-  // before the components and resets `live` to `voice.on`, which a roll-rooted
-  // pool never sets -- so the envelope's claim from the previous block was
-  // already gone by the time this looked.  Every voice was cut on the last
-  // sample of its note, taking its release and any tail after it, and the one
-  // voice that escaped was voice 0, which is `keep` and so was exempt.  Which
-  // is exactly what it sounded like: the first note rang on and every other one
-  // stopped dead.
-  updateVoices(ctx, nv, playing) {
-    for (let v = 0; v < nv; v++)
-      if (playing[v]) {
-        ctx.voices[v].state = ACTIVE
-        ctx.voices[v].live  = true
-      }
+    this.st.audition.push(v)
   }
 }

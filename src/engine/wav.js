@@ -54,19 +54,25 @@ export function wavHeader(bytes, channels = 2, rate = 48000) {
 // the header goes out first and complete, and nothing has to be seeked back to
 // (see sink.js).  That is what lets a twelve hour export go straight into the
 // user's library, which is written in chunks and cannot seek at all.
+//
+// A live recording cannot know its length, so `frames` is a guess there, and
+// the header is put right at the end by a sink that can go back for it.
 export function wavStream(sink, rate, channels, frames) {
-  const bytes = frames * channels * 2
+  const header = n =>
+    new Uint8Array(wavHeader(n * channels * 2, channels, rate))
+  let written = 0
 
   return {
-    start: () => sink.write(new Uint8Array(wavHeader(bytes, channels, rate))),
+    start: () => sink.write(header(frames)),
 
     // planar floats: `from`..`from + len` of each channel
     write(chans, from, len) {
+      written += len
       return sink.write(new Uint8Array(
         floatTo16(chans, from, from + len).buffer))
     },
 
-    finish: () => {},
+    finish: () => written != frames && sink.patch?.(0, header(written)),
   }
 }
 

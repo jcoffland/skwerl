@@ -155,17 +155,19 @@ export function paintLoopTint(ctx, box, x0, x1) {
 // BOX: the pad at either end of the row has no t in it, so no vertical line
 // lands there, but it is at the same v as the rest of the lane -- a value line
 // stopping short of it would draw the pad as something other than the lane.
+// The vertical ones on the pixel the ruler's are (see Canvas.paintVLine): a
+// stroke at the raw x lit floor(x) where the ruler lit round(x), one px apart on
+// every other line (Joseph, 2026-10-07).
 export function paintGrid(ctx, box, xs, ys) {
   for (const major of [false, true]) {
-    ctx.strokeStyle = major ? T.gridMajor : T.grid
-    ctx.lineWidth   = 1
-    ctx.beginPath()
+    const color = major ? T.gridMajor : T.grid
 
     for (const g of xs)
-      if (!!g.major == major) {
-        ctx.moveTo(g.x, box.y)
-        ctx.lineTo(g.x, box.y + box.h)
-      }
+      if (!!g.major == major) paintVLine(ctx, g.x, box.y, box.y + box.h, color)
+
+    ctx.strokeStyle = color
+    ctx.lineWidth   = 1
+    ctx.beginPath()
 
     for (const g of ys)
       if (!!g.major == major) {
@@ -374,38 +376,27 @@ export function paintTicks(ctx, r) {
   const pulses = r.pulses || r.bar
   const {step, bars, beats} = tickStep(r.xOf(r.bar) - r.xOf(0), pulses)
   const first = Math.floor(r.start / r.bar), last = Math.ceil(r.end / r.bar)
-  const line  = (x, y0) => {
-    ctx.moveTo(x, y0)
-    ctx.lineTo(x, r.bot)
-  }
 
   ctx.save()
   ctx.beginPath()
   ctx.rect(r.x0, r.top, r.x1 - r.x0, r.bot - r.top)
   ctx.clip()
-  ctx.lineWidth = 1
 
-  if (beats) {
-    ctx.strokeStyle = T.rulerBeat
-    ctx.beginPath()
+  if (beats)
     for (let k = first; k <= last; k++)
       for (let i = 1; i < pulses; i++)
-        line(Math.round(r.xOf((k + i / pulses) * r.bar)) + 0.5, r.top)
-    ctx.stroke()
-  }
+        paintVLine(ctx, r.xOf((k + i / pulses) * r.bar), r.top, r.bot,
+          T.rulerBeat)
 
   ctx.font      = '10px sans-serif'
   ctx.textAlign = 'left'
 
   for (let k = first; k <= last; k++) {
-    const x     = Math.round(r.xOf(k * r.bar)) + 0.5
     const major = !(k % step)
     if (!major && !bars) continue
 
-    ctx.strokeStyle = major ? T.rulerBar : T.rulerBarDim
-    ctx.beginPath()
-    line(x, major ? r.top : r.bot - 5)
-    ctx.stroke()
+    const x = paintVLine(ctx, r.xOf(k * r.bar), major ? r.top : r.bot - 5,
+      r.bot, major ? T.rulerBar : T.rulerBarDim)
 
     if (major && 0 <= k) {
       ctx.fillStyle = T.rulerText

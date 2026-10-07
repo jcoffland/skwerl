@@ -17,11 +17,12 @@ import {isPrimary} from '../ui/pointer.js'
 import {layoutOf} from '../engine/layout.js'
 
 
-// The tail of every component menu.  All three act on the SELECTION, which by
-// the time a menu is open includes this component (see onContextMenu), so they
-// read the same whether one component was picked or twenty.
+// The tail of every component menu.  All of them act on the SELECTION, which
+// by the time a menu is open includes this component (see onContextMenu), so
+// they read the same whether one component was picked or twenty.
 const CLIP_ITEMS = [
   {type: 'separator'},
+  {name: 'group',  label: 'Create Compound', key: 'Ctrl-G', icon: 'Group'},
   {name: 'copy',   label: 'Copy',   icon: 'Copy'},
   {name: 'cut',    label: 'Cut',    icon: 'Scissors'},
   {name: 'delete', label: 'Delete', icon: 'Trash2'},
@@ -143,17 +144,6 @@ export default {
           label: `Delete ${this.comp.grow.noun ?? 'strip'} ` +
             `${this.menuStrip + 1}`})
 
-      // Only where it means anything: a component that renders differently in
-      // every voice, or a compound that may contain one.  Pinned, it runs once
-      // and every voice hears the same thing.
-      if (this.comp.perVoice || this.comp.type == 'compound')
-        items.push({
-          name:   'shared',
-          label:  'Shared across voices',
-          type:   'check',
-          active: !!this.comp.shared,
-        })
-
       // Laying out this component's face, wherever its face lives -- the same
       // thing the inspector's Edit button does, offered by the same rule, so a
       // component that can be edited says so in both places (see
@@ -267,12 +257,6 @@ export default {
         .map((el, i) => ({el, i, dim: growDim(this.comp, el, this.wired)}))
         .filter(({el}) => growShown(this.comp, el, this.wired))
     },
-
-
-    modulation() {
-      for (let port of Object.values(this.comp.inputs))
-        if (port.type != 'audio') return true
-    },
   },
 
 
@@ -368,19 +352,13 @@ export default {
         break
       }
 
-      case 'shared': {
-        const was = !!this.comp.shared
-        this.$parent.command('set-value',
-          {id: this.id, key: 'shared', start: was, end: !was})
-        break
-      }
-
       case 'del-strip':
         this.$emit('del-strip', {id: this.id, at: this.menuStrip})
         break
 
       // Whatever is picked, which by here includes this component: the press
       // put it in the selection if it was not already there (see onContextMenu)
+      case 'group':  this.$parent.groupSelection(); break
       case 'copy':   this.$parent.copySelection?.(); break
       case 'cut':    this.$parent.copySelection?.(true); break
       case 'delete': this.$parent.deleteSelection(); break
@@ -394,10 +372,6 @@ export default {
         this.$emit('edit-face', {id: this.id, comp: this.comp}); break
       case 'save-lib':  this.$emit('save-lib',  this.id); break
       }
-    },
-
-
-    onModulation() {
     },
   }
 }
@@ -416,8 +390,6 @@ export default {
   //- help/panel.js)
   .component-wrapper(v-help="helpOf", :inert="comp.disabled")
     .component-header
-      AudioWaveformIcon.component-modulation(
-        v-if="modulation", @click.stop="onModulation")
       .component-title {{comp.name ?? comp.type}}
 
     .component-body
@@ -461,21 +433,6 @@ export default {
       display flex
       height 16px
       padding 0 2px
-
-      .component-modulation
-        width 16px
-        height 16px
-        color #888
-        cursor pointer
-        opacity 0.7
-
-        &:hover
-          opacity 1
-
-        &.active
-          opacity 1
-          background #ffd700
-          box-shadow 0 0 8px #ffd700
 
       .component-title
         flex 1

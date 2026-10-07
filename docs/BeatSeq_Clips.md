@@ -234,6 +234,7 @@ buttons, Delete time takes 13.75 bars out of a 90-bar curve.
 
 Open: the help test fails on `part.gestures` -- the roll's gestures hint was
 removed from the template (not in this change); its help sections remain.
+(2026-10-08: the two sections removed, the suite green.)
 
 
 ## 2026-10-06 -- one Duplicate, Ctrl-G, the mode menu back in its corner

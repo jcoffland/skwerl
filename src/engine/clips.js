@@ -205,9 +205,20 @@ export function clampClip(c) {
 // always did -- which is what keeps it anchored in time (see trimTo).
 export function phaseOf(c, x, beats) {
   const bars = barsOf(c, beats)
-  if (!(0 < bars)) return 0
+  return 0 < bars ? (x - repOf(c, x, bars)) / bars : 0
+}
 
-  return mod(offRaw(c) + x - c.at, bars) / bars
+
+// ...and where the time round `x` is in STARTED, in bars, `bars` being one
+// time round (see barsOf).  Until the next one the phase is a straight line,
+// which is what lets a lane work it out once per time round rather than once
+// a sample (see audio/Lanes.playPort).  Never past `x`: a quotient a hair
+// under a whole number can round up to it.
+export function repOf(c, x, bars) {
+  const o = c.at - offRaw(c)
+  const r = o + Math.floor((x - o) / bars) * bars
+
+  return r <= x ? r : r - bars
 }
 
 

@@ -9,12 +9,9 @@ while the transport is stopped.
 
 Two of these share nothing, so a split keyboard is two of them.
 
-## input.channel
-
-Channel to listen on, **1**-**16**, or **0** for any.
-
-A held note is keyed by the channel it came in on, so moving this
-cannot strand it.
+**MIDI channel**, in the inspector, is the channel to listen on:
+**Omni** for any, or **Ch1**-**Ch16**.  A held note is keyed by the
+channel it came in on, so changing this cannot strand it.
 
 ## input.voices
 

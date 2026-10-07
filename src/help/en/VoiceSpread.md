@@ -5,8 +5,8 @@ filter cutoff.
 It spreads across the stack it sits in: with no Voice Stack there is one
 bar and every voice reads it.  It has no inputs, so it takes the width
 of what it FEEDS -- patching one into a plain LFO turns that LFO
-per-voice.  **Shared across voices**, from its menu, pins it back to one
-voice and one value.
+per-voice.  **One voice**, in the Inspector, pins it back to one voice
+and one value.
 
 ## output.signal
 

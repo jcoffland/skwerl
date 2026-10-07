@@ -33,8 +33,8 @@ class AudioProcessor extends AudioWorkletProcessor {
   constructor(options) {
     super(options)
 
-    const {readBuf, writeBuf, fftWASM, wtWASM, nVoices = 4, bpm = 120} =
-      options.processorOptions
+    const {readBuf, writeBuf, recBuf, fftWASM, wtWASM, nVoices = 4, bpm = 120,
+      fade = 0} = options.processorOptions
 
     this.ctx = {
       // Scans every port buffer for NaN and throws -- a development aid.  Costs
@@ -123,6 +123,22 @@ class AudioProcessor extends AudioWorkletProcessor {
     this.frames   = 0   // Frames the transport has run, for a length in time
     this.headroom = dBToGain(DEFAULT_HEADROOM)
     this.softClip = DEFAULT_SOFT_CLIP
+
+    // The transport's fade, in seconds: play ramps what is heard up and a halt
+    // waits for it to ramp down, so neither clicks.  Live playback only -- a
+    // render and the tests leave it at 0 and start and stop on the sample.
+    this.fadeLen  = Math.round(fade * sampleRate)   // ...in samples
+    this.level    = 0       // where the ramp is, 0 to fadeLen: a count, so
+                            // arriving at either end is exact
+    this.halting  = null    // 'stop' or 'kill', owed once it reaches 0
+    this.halts    = []      // the tags of whoever is waiting on that
+
+    // What was played, unfaded, for the recorder (see AudioRecorder): stereo
+    // interleaved, whole blocks only, and only while it asks
+    this.rec       = recBuf && new RingBuffer(recBuf, Float32Array)
+    this.recording = false
+    this.recBlock  = new Float32Array(2 * _BLOCK_)
+    this.recLost   = 0      // frames the ring had no room for
     this.readQ   = new MsgQueue(new RingBuffer(readBuf),  true)
     this.writeQ  = new MsgQueue(new RingBuffer(writeBuf), false)
 
@@ -205,6 +221,32 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // Stop or kill, once the ramp has taken what is heard down to nothing.  A kill
+  // asked for during a stop's fade wins: it is the stronger of the two.
+  halt(what, tag) {
+    if (tag != undefined) this.halts.push(tag)
+    this.halting = what == 'kill' || this.halting == 'kill' ? 'kill' : 'stop'
+
+    if (!this.playing || !this.fadeLen) this.halted(true)
+  }
+
+
+  // The halt done, or overtaken by a play inside its fade -- and whoever asked
+  // for it told which
+  halted(done) {
+    if (done) {
+      this.playing = false
+      this.level   = 0
+      if (this.halting == 'kill') this.kill()
+    }
+
+    this.halting = null
+    if (this.halts.length)
+      this.postPortMessage('halted', {tags: this.halts, done})
+    this.halts = []
+  }
+
+
   // ctx.update from a component.  An index it never got -- a state port that is
   // not in its config -- would be refused by the queue and vanish, so it is said
   // out loud here instead: this is the one place the audio thread itself can send
@@ -226,9 +268,12 @@ class AudioProcessor extends AudioWorkletProcessor {
     const {type, data} = e.data
 
     switch (type) {
-    case 'play': return this.playing = true
-    case 'stop': return this.playing = false
-    case 'kill': return this.kill()
+    case 'play':
+      this.playing = true
+      return this.halting && this.halted(false)
+    case 'stop':
+    case 'kill': return this.halt(type, data)
+    case 'record': return this.recording = !!(data && this.rec)
     // A key held while the engine is off is not a note waiting to sound: the
     // pool would keep the gate raised and the note would arrive the moment the
     // transport started, with its key-up already long gone.  Dropped rather
@@ -346,15 +391,19 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // The MEAN of the block times, not their RMS.  Date.now() moves in whole
+  // milliseconds against a 2.67ms block, so a block reads 0 or 1 -- right on
+  // average, but its square is not: the RMS read sqrt(t) for t, a graph using
+  // 4% showed 12% (2026-08-13, fixed 2026-10-08).
   computeStats(start, end) {
     const delta   = end - start
-    this.totalMs += delta * delta
+    this.totalMs += delta
     if (this.peakMs < delta) this.peakMs = delta
 
     if (++this.timings == 256) {
-      const rmsMs  = this.playing ? Math.sqrt(this.totalMs / 256) : 0
+      const meanMs = this.playing ? this.totalMs / 256 : 0
       const peakMs = this.playing ? this.peakMs : 0
-      const usage  = rmsMs * sampleRate / _BLOCK_ / 1000
+      const usage  = meanMs * sampleRate / _BLOCK_ / 1000
       this.timings = 0
       this.totalMs = 0
       this.peakMs  = 0
@@ -521,6 +570,53 @@ class AudioProcessor extends AudioWorkletProcessor {
   }
 
 
+  // The block as played, before the transport's ramp: a fade is how the
+  // speakers are spared a click, and a pause is no part of the take.  Whole
+  // blocks or nothing, so the channels stay interleaved in step; what is lost
+  // to a full ring is said once room comes back.
+  record([l, r]) {
+    if (!this.recording) return
+
+    if (this.rec.space() < this.recBlock.length) {
+      this.recLost += _BLOCK_
+      return
+    }
+
+    const buf = this.recBlock
+    for (let i = 0; i < _BLOCK_; i++) {
+      buf[2 * i]     = l[i]
+      buf[2 * i + 1] = r[i]
+    }
+
+    this.rec.push(buf)
+
+    if (this.recLost) {
+      this.postPortMessage('rec-lost', this.recLost)
+      this.recLost = 0
+    }
+  }
+
+
+  // Toward silence while a halt is owed, full level otherwise, a sample at a
+  // time.  The halt lands at the end of the block that arrives.
+  ramp(chans) {
+    const len = this.fadeLen
+    const up  = !this.halting
+    if (up && this.level == len) return
+
+    let n = this.level
+
+    for (let i = 0; i < _BLOCK_; i++) {
+      n = up ? Math.min(len, n + 1) : Math.max(0, n - 1)
+      const g = n / len
+      for (const ch of chans) ch[i] *= g
+    }
+
+    this.level = n
+    if (!n && this.halting) this.halted(true)
+  }
+
+
   process(inputs, outputs) {
     const start = Date.now()
     if (this.resetOwed) this.resetOwed = !this.writeQ.push(MsgType.RESET, 0, 0)
@@ -541,6 +637,9 @@ class AudioProcessor extends AudioWorkletProcessor {
         if (!this.wrap) this.fadeOut(outputs[0])
         if (0 <= this.endAt) this.songEnd()
       }
+
+      this.record(outputs[0])
+      if (this.fadeLen) this.ramp(outputs[0])
 
       this.bpmUpdater.update(this.ctx)
       this.reportPos()

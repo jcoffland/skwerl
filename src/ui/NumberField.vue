@@ -1,7 +1,7 @@
 <script>
 import Input from '../components/Input.vue'
 import {isPrimary} from './pointer.js'
-import {toPercent, fromPercent} from '../engine/portScale.js'
+import {clamp, toPercent, fromPercent} from '../engine/portScale.js'
 
 
 // A number you can drag as well as type.
@@ -18,7 +18,8 @@ import {toPercent, fromPercent} from '../engine/portScale.js'
 //
 // `input` is live and uncommitted, as a drag is; `change` is the edit, which is
 // what the caller makes undoable.  Typing emits only the second: there is
-// nothing to hear between keystrokes.
+// nothing to hear between keystrokes.  Either way the value stays inside the
+// spec's range, as the knob's does.
 export default {
   name:       'NumberField',
   components: {Input},
@@ -39,6 +40,9 @@ export default {
 
 
   methods: {
+    limit(value) {return clamp(this.spec, value)},
+
+
     at(percent) {
       return fromPercent(this.spec, Math.max(0, Math.min(1, percent)))
     },
@@ -89,7 +93,7 @@ export default {
 <template lang="pug">
 .number-field(@pointerdown="onPointerDown", @pointermove="onPointerMove",
   @pointerup="onPointerUp", @pointercancel="onPointerUp")
-  Input(ref="input", :modelValue="modelValue", :format="format",
+  Input(ref="input", :modelValue="modelValue", :format="format", :limit="limit",
     @change="$emit('change', $event)")
 </template>
 

@@ -47,8 +47,16 @@ export function fileSink(handle) {
 // crash leaves an item marked unfinished rather than half a file pretending to
 // be whole.  Chunked writing is why this talks to the store rather than to
 // registry.put -- there is no Blob to hand over (see docs/File_Access.md).
+//
+// It cannot seek, but it can patch a header: each write is a chunk of its own,
+// and putting a chunk again replaces it (see UserMedia.append).  So the chunks
+// at the head of the file are kept, which is where every container keeps the
+// length it only learns at the end -- an mdat's, a RIFF's.
+const HEAD = 4096     // bytes from the start of a file that can be patched
+
 export function mediaSink(kind, path, meta = {}, source) {
   const store = registry.store(source)
+  const head  = []    // {at, bytes} of each chunk starting inside HEAD
   let seq = 0
   let at  = 0
 
@@ -61,8 +69,18 @@ export function mediaSink(kind, path, meta = {}, source) {
     },
 
     async write(bytes) {
+      if (at < HEAD) head.push({at, bytes: bytes.slice()})
       await store.append(kind, path, seq++, new Blob([bytes]))
       at += bytes.byteLength ?? bytes.length
+    },
+
+    async patch(pos, bytes) {
+      const i = head.findIndex(c =>
+        c.at <= pos && pos + bytes.length <= c.at + c.bytes.length)
+      if (i < 0) throw new Error(`Cannot patch ${path} at ${pos}`)
+
+      head[i].bytes.set(bytes, pos - head[i].at)
+      await store.append(kind, path, i, new Blob([head[i].bytes]))
     },
 
     async close() {

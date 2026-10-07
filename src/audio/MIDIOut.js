@@ -37,7 +37,7 @@ export default class MIDIOut {
 
       inputs:  {
         note:    {type: 'note'},
-        channel: channelInput(false),
+        channel: channelInput(),
       },
 
     }

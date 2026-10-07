@@ -17,6 +17,9 @@ import Dialog from './Dialog.vue'
 // back: a '#rrggbb', or null for none.  '' asks with none chosen.  With a
 // `label` of '' as well, there is no text at all: a colour for several lanes
 // has no one name to ask for.
+//
+// One that passes `number` -- {label, value, min, max} -- gets a whole number
+// on a slider as well, and `number` in what comes back: a lane's voices.
 export default {
   name:       'PromptDialog',
   components: {Dialog},
@@ -28,7 +31,9 @@ export default {
       // those: its label, or '' for no box at all (see open)
       check: '', checked: false,
       // ...and a colour, for one that asks for that: null for no field at all
-      color: null, palette: []}
+      color: null, palette: [],
+      // ...and a whole number: its {label, min, max}, or null for none
+      number: null, count: 0}
   },
 
 
@@ -39,7 +44,7 @@ export default {
 
   methods: {
     async open({title, label = 'Name', value = '', placeholder = '',
-      check = '', checked = false, color = null, palette = []}) {
+      check = '', checked = false, color = null, palette = [], number = null}) {
       this.title       = title
       this.label       = label
       this.placeholder = placeholder
@@ -48,6 +53,8 @@ export default {
       this.checked     = checked
       this.color       = color
       this.palette     = palette
+      this.number      = number
+      this.count       = number?.value ?? 0
       this.accepted    = false
 
       // Focused after the dialog is up, and the text selected so typing
@@ -61,9 +68,10 @@ export default {
       // The text alone where there is nothing else, so every existing caller
       // reads the same as it always did
       const text = this.value.trim()
-      if (!this.check && this.color == null) return text
+      if (!this.check && this.color == null && !this.number) return text
 
-      return {value: text, checked: this.checked, color: this.color || null}
+      return {value: text, checked: this.checked, color: this.color || null,
+        number: this.count}
     },
 
 
@@ -87,6 +95,13 @@ Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
   .setting-group(v-if="check")
     label {{check}}
     input(type="checkbox", v-model="checked")
+
+  .setting-group(v-if="number")
+    label {{number.label}}
+    .prompt-number
+      input(type="range", v-model.number="count", :min="number.min",
+        :max="number.max", step="1")
+      span {{count}}
 
   template(v-if="color != null")
     .setting-group
@@ -149,6 +164,23 @@ Dialog.prompt-dialog(ref="dialog", icon="pencil", :title="title")
       padding 0
       border none
       accent-color #cf0f76
+
+  .prompt-number
+    display flex
+    align-items center
+    gap 8px
+
+    input
+      flex 1
+      padding 0
+      border none
+      background none
+      accent-color #cf0f76
+
+    span
+      min-width 2em
+      text-align right
+      color #e0e0e0
 
   // Under the chooser, the width of both columns
   .prompt-swatches

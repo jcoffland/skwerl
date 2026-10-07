@@ -13,6 +13,11 @@ import MsgType          from './MsgType.js'
 import {knobPort}       from './portConfig.js'
 
 
+// Which outputs a component roots a domain on, and how wide, as one comparable
+// value (see VoiceDomains.polyPortsOf)
+const polySig = comp => comp && JSON.stringify(VoiceDomains.polyPortsOf(comp))
+
+
 class AudioGraph extends ComponentGraph {
   constructor(msgIdx, ctx) {
     super()
@@ -223,11 +228,7 @@ class AudioGraph extends ComponentGraph {
 
       if (!on) {pool.noteOff(channel, note); continue}
 
-      // Read from the port rather than the config, so a wired channel works.
-      // Notes arrive between blocks, so this is last block's value -- and a
-      // per-voice channel means nothing here, since the filter decides whether
-      // there is a voice at all.
-      const ch = toChannel(comp.inputs.channel?.[0] ?? 0)
+      const ch = toChannel(comp.config.data?.channel ?? 0)
       if (ch < 0 || ch == channel) pool.noteOn(channel, note, velocity)
     }
   }
@@ -814,8 +815,14 @@ class AudioGraph extends ComponentGraph {
     // A strip created or deleted takes its ports with it, so this edit may be a
     // shape change where most are not (see strips.js).  The indices the UI
     // addresses the new ports by are handed out here, where the map lives.
+    //
+    // ...and so may one that moves which outputs root a domain, or how wide:
+    // the first note clip on a lane, or its voices.  No port comes or goes, so
+    // the lane went on without a pool -- silent until something else re-ran
+    // the analysis (Joseph, 2026-10-08).
+    const poly  = polySig(comp)
     const moved = comp?.onEdit(patch, this.ctx)
-    if (!moved) return
+    if (!moved) return poly != polySig(comp) && this._reanalyze()
 
     for (const port of moved.removed) comp.unmapPort(this.msgIdx, port, moved.was)
     for (const port of moved.added)   comp.mapPort(this.msgIdx, port)

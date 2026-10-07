@@ -223,6 +223,20 @@ export default {
     },
 
 
+    // Only where it means anything: a component that renders differently in
+    // every voice, or a compound that may contain one.  Pinned, it runs once
+    // and every voice hears the same thing.
+    canShare(comp) {return comp.perVoice || comp.type == 'compound'},
+
+
+    // `disabled` and `shared`, the flags every component carries
+    setFlag(id, key, end) {
+      const start = !!this.graph.components[id][key]
+      if (start != end)
+        this.$root.command('set-value', {id: this.compID(id), key, start, end})
+    },
+
+
     // By the path the worker knows it as, as every other control is
     compID(id) {return elCompID(id, this.compoundPath)},
 
@@ -263,11 +277,19 @@ export default {
         span.in-label Name
         Input.in-name(:key="`${s.id}:${resetKey}`", :modelValue="s.id",
           @change="rename(s.id, $event)")
+      .in-row(v-help="'part.active'")
+        span.in-label Active
+        input.in-check(type="checkbox", :checked="!s.comp.disabled",
+          @change="setFlag(s.id, 'disabled', !$event.target.checked)")
       .in-row(v-if="s.cost || polyPort(s.comp)", v-help="'part.voices'")
         span.in-label Voices
         SliderCtrl(v-if="polyPort(s.comp)", :compID="compID(s.id)",
           port="voices", :comp="s.comp", :config="polyPort(s.comp)")
         span.in-value(v-else) {{voiceText(s.cost)}}
+      .in-row(v-if="canShare(s.comp)", v-help="'part.one-voice'")
+        span.in-label One voice
+        input.in-check(type="checkbox", :checked="!!s.comp.shared",
+          @change="setFlag(s.id, 'shared', $event.target.checked)")
       .in-row(v-if="s.cost", v-help="'part.memory'")
         span.in-label Memory
         span.in-value {{byteText(s.cost.bytes)}}
@@ -362,6 +384,10 @@ export default {
         .in-value
           font-size 10pt
           color #ddd
+
+        .in-check
+          margin 0
+          accent-color #cf0f76
 
         .in-spike
           margin-left auto

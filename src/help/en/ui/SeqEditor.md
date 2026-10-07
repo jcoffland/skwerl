@@ -42,10 +42,6 @@ otherwise.
 The time buttons on the bar below act on a Select span, else on the time the
 selected events cover (see each one's help).
 
-## part.gestures
-
-The modifiers, in short.  They mean the same thing in every editor.
-
 ## tool.clear
 
 Deletes the selection, else empties the bank.  One undo step.

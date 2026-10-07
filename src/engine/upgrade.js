@@ -432,6 +432,18 @@ function fixWidenerFreq(config) {
 }
 
 
+// A MIDI In's channel was a port and is a setting in data, reached in the
+// inspector as a Piano Roll's is.  A wire into it fails to connect.
+function fixMIDIInChannel(config) {
+  const inputs = config?.type == 'MIDIIn' && config.inputs
+  if (!inputs?.channel) return
+
+  const data = config.data ??= {}
+  data.channel ??= Math.round(inputs.channel.value ?? 0)
+  delete inputs.channel
+}
+
+
 // The EQ's mid/side was one enum for the whole component -- `proc`, at
 // `stereo`, `mid` or `side` -- and is now a `basis` switch with a domain per
 // band.  A whole-EQ setting is every band assigned the same way, so that is
@@ -800,9 +812,8 @@ function seqMoves(config) {
 // More than one is a Lanes with a lane per lane, each named by its label and
 // holding ONE seq clip that spans the song -- a Beat Seq looped for ever, so
 // that is how it played.  Only the bank on show comes across.  Each lane is
-// held to one voice: a sequence sounds on voice 0 alone, and a Beat Seq was
-// voiceless, so a lane at the default width would run everything it drives
-// that many times over for nothing (see Lanes.polyPorts).
+// one voice wide, as a Beat Seq was, because a lane of sequences is (see
+// Lanes.laneVoices).
 const OPEN_BARS = 1024
 
 function fixBeatSeq(config, song) {
@@ -829,9 +840,8 @@ function fixBeatSeq(config, song) {
   const len = song?.open || !(0 < song?.bars) ? OPEN_BARS : Math.ceil(song.bars)
   const out = retire(config, {type: 'Lanes', data: () => ({
     lanes: Array.from({length: lanes}, (_, i) => ({
-      name:   d.labels?.[i] ?? '',
-      voices: 1,
-      clips:  [{kind: 'seq', at: 0, len,
+      name:  d.labels?.[i] ?? '',
+      clips: [{kind: 'seq', at: 0, len,
         seq: seqIn(banks[bank].seqs?.[i], div)}],
     })),
     order: Array.from({length: lanes}, (_, i) => i),
@@ -989,6 +999,7 @@ export function upgradeConfig(config, song) {
   fixPitchShift(config)
   fixSamplerGrains(config)
   fixWidenerFreq(config)
+  fixMIDIInChannel(config)
   fixEQProc(config)
   fixGrownFaces(config)
   fixFaceWrites(config)

@@ -51,7 +51,7 @@ lane names the wire that comes off it.
 - Dropped among a group's lanes, a lane joins the group.  Just below a group's last lane it joins when the pointer is over the indent and stays out of it left of that; over a group's band it goes above the group.
 - **Ctrl-drag** COPIES the lane instead, into the place it is shown: a new lane holding everything this one does, with ports of its own and no wires yet.
 - **Esc** cancels any of these.
-- **Right-click** it for the lane's menu -- every picked lane's, where it is one of them; a lane that is not is picked first.  **Edit lane…** renames and colors it (several lanes get a color only), **Group lanes…** makes a group of them, **Remove from group** takes them out of theirs, and **Active** and **Delete** do what they say, all as one step to undo.
+- **Right-click** it for the lane's menu -- every picked lane's, where it is one of them; a lane that is not is picked first.  **Edit lane…** renames and colors it and sets how many notes its note clips may sound at once (several lanes get a color only), **Group lanes…** makes a group of them, **Remove from group** takes them out of theirs, and **Active** and **Delete** do what they say, all as one step to undo.
 
 A lane's color tints this label and the name strip of every clip on it; **No
 color** leaves it grey.

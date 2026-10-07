@@ -104,6 +104,10 @@ export class ClipKind {
   // the value it stopped on, notes and audio fall silent
   static idle = false
 
+  // Whether it plays on more than one voice: a lane holding one is as wide as
+  // its `voices` setting, and one without is one voice (see Lanes.laneVoices)
+  static poly = false
+
   // Whether a clip has what it needs to be heard at all: a sample with no audio
   // handed over yet has nothing to read (see audio/Lanes.mediaBags)
   static ready(clip) {return true}

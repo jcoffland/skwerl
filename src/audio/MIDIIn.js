@@ -1,4 +1,4 @@
-import {channelInput, GATE, FREQ, VEL} from '../engine/note.js'
+import {GATE, FREQ, VEL} from '../engine/note.js'
 
 
 // Live MIDI notes as gate/freq/vel.  It owns a pool of `voices` voices and
@@ -7,15 +7,14 @@ import {channelInput, GATE, FREQ, VEL} from '../engine/note.js'
 //
 // Two of these no longer share anything: each has its own channel and its own
 // voice budget, so a split keyboard is two of them, and two on one channel are
-// duplicates that share their notes.
+// duplicates that share their notes.  The channel is a setting, reached in the
+// inspector: 0 is omni, 1-16 one channel (see AudioGraph.onMIDINote).
 export default class MIDIIn {
   static get config() {
     return {
       polySource: 'midi',
 
       inputs: {
-        channel: channelInput(true),
-
         // Structural: it decides how wide everything downstream is, and so what
         // all of it allocates.  A face value that re-analyzes the graph rather
         // than a wired input that could be modulated.
@@ -27,6 +26,7 @@ export default class MIDIIn {
       // A keyboard sends no aftertouch here, so `pres` rests at 0.
       outputs: {note: {type: 'note'}},
 
+      data: {channel: 0},
     }
   }
 

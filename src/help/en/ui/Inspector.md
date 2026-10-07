@@ -13,6 +13,12 @@ Which component this is.  The type is fixed; the name below it is not.
 What this instance is called.  Wires, MIDI mappings and modulation follow a
 rename, so it is safe at any time.  A name already in use is refused.
 
+## part.active
+
+Off, the component does no processing.  An effect passes its input straight
+through; anything else holds its outputs at their own values.  The same switch
+as **Active** on its menu.
+
 ## part.voices
 
 How many voices this component runs: one per held note, times any stacking above
@@ -23,6 +29,13 @@ reading, and it is where the patch's polyphony is decided: the notes this source
 can hold at once, and so how wide everything they reach runs.  Nothing else
 creates a voice, so a component no note source reaches is one voice however this
 is set.
+
+## part.one-voice
+
+Pins a component that differs in every voice -- a Noise, a Random LFO, a Voice
+Spread, or a compound holding one -- to a single voice.  Off, it takes the width
+of what it feeds, so a random source on a per-voice filter wobbles differently
+for every note.  On, the whole chord shares one wobble.
 
 ## part.memory
 

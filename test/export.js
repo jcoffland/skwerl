@@ -16,7 +16,8 @@ import {dirname, join} from 'path'
 import {writeCache}    from '../src/engine/SampleCache.js'
 import {streamPieces}  from '../src/engine/sampleStream.js'
 import {encodeStream}  from '../src/engine/encode.js'
-import {blobSink}      from '../src/engine/sink.js'
+import {blobSink, mediaSink} from '../src/engine/sink.js'
+import registry        from '../src/engine/MediaRegistry.js'
 import openSource      from '../src/engine/audioSource.js'
 import PagedDoc        from '../src/engine/PagedDoc.js'
 import WaveFile        from '../src/algo/WaveFile.js'
@@ -305,6 +306,32 @@ const same = (got, want, eps = 4e-5) => {
       audio < sink.size && sink.size < audio * 1.3,
       `${(sink.size / 1024).toFixed(1)}KB for ${(audio / 1024).toFixed(1)}KB`)
   }
+
+  // ...and into the library, which cannot seek: the mdat's size is patched
+  // into the chunk that holds it, put again (see sink.mediaSink)
+  const chunks = new Map()
+  registry.store = () => ({
+    remove: async () => {}, create: async () => {}, update: async () => {},
+    append: async (kind, path, seq, blob) => chunks.set(seq, blob),
+  })
+
+  const sink = mediaSink('recording', 'take')
+  const out  = mp4Stream(sink, RATE, 2, 'aac')
+
+  await sink.open()
+  await out.start()
+  for (const p of packets) await out.packet(p, makeASC(RATE, 2))
+  await out.finish()
+  await sink.close()
+
+  const file = new Blob([...chunks.keys()].sort((a, b) => a - b)
+    .map(s => chunks.get(s)))
+  const got  = await demux(file)
+  let n = 0
+  for await (const p of got.packets()) n++
+
+  check('a streamed mp4 written into the library reads back whole',
+    n == COUNT, `${n} of ${COUNT}`)
 }
 
 

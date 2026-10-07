@@ -19,6 +19,9 @@ export default {
     multiline:   {type: Boolean, default: false},
     format:      {type: String,  default: 'null'},
     placeholder: {type: String,  default: ''},
+    // What a typed value becomes before it is committed -- a number held to
+    // its range -- so the box shows what was actually set
+    limit:       {type: Function},
   },
 
 
@@ -88,7 +91,8 @@ export default {
 
       // Blank is "nothing entered": it clears rather than parsing to a value
       // (only where the formatter accepts it -- see valid() above)
-      const value = raw === '' ? undefined : this.parse(raw)
+      let value = raw === '' ? undefined : this.parse(raw)
+      if (value != undefined && this.limit) value = this.limit(value)
 
       // Committing compares against what was last sent, not against modelValue:
       // a change that round-trips through the graph comes back asynchronously,

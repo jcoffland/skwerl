@@ -1,5 +1,5 @@
 import {DIVISIONS}          from './MusicalTime.js'
-import {NOTE_LABELS, SCALES} from './note.js'
+import {NOTE_LABELS, SCALES, CHANNEL_LABELS} from './note.js'
 import {SVF_TYPES}          from '../algo/SVF.js'
 import {LADDER_TYPES, LADDER_MODES} from '../algo/Ladder.js'
 
@@ -23,6 +23,8 @@ export const ENUMS = {
   divisions: DIVISIONS,
   notes:     {values: Object.keys(NOTE_LABELS).map(Number),
     labels: NOTE_LABELS},
+  channels:  {values: Object.keys(CHANNEL_LABELS).map(Number),
+    labels: CHANNEL_LABELS},
   // The scales themselves.  A component that also offers a set of its own adds
   // it -- `['<scales>', CUSTOM]` -- which is why Custom is not in here
   scales:    Object.keys(SCALES),

@@ -408,10 +408,10 @@ export default {
     // Hand the audio hardware back.  In dev this runs on every edit, and an
     // engine left running would take its context and worklet with it.
     //
-    // The recorder goes first and the context waits for it: stopping the take
-    // means an IndexedDB round trip, and closing the context out from under a
-    // MediaRecorder still capturing from it takes the renderer down with it.
-    // Nothing can be awaited here, so the close is chained instead.
+    // The recorder goes first and the engine waits for it: stopping the take
+    // means an IndexedDB round trip, and the take is drained from the engine's
+    // ring and told to stop through its port.  Nothing can be awaited here, so
+    // the close is chained instead.
     const engine = this.engine
     Promise.resolve(this._autoRec?.stop())
       .catch(e => console.log('Stopping the recording:', e.message))
@@ -503,7 +503,7 @@ export default {
 
       // Records whenever the engine runs.  Anything a crash left half-written
       // is closed out first, so its clip still shows up in the dialog.
-      this._autoRec = new AutoRecorder(this.engine.ctx, this.engine.out)
+      this._autoRec = new AutoRecorder(this.engine)
       this._autoRec.onMessage = this.message
       this._autoRec.watchMIDI(this.engine.midiHandler)
       recordings.recover().catch(e => console.log('Recording recovery', e))
@@ -1988,16 +1988,13 @@ export default {
 
     // Play, or pause without giving up what the graph has built up.  A
     // recording spans the whole play..stop session: a pause holds the take
-    // open, so the clip resumes where it stopped with none of the pause in it.
+    // open, so the clip resumes where it stopped with none of the pause in it
+    // -- nothing reaches it while the transport is halted (see AudioRecorder).
     playPause() {
       if (this.playing) {
         this.state = 'paused'
         this.message('Audio paused')
-
-        // After the fade, so the clip ends on it rather than being cut -- and
-        // only if the transport is still where we left it
-        this.engine.stop().then(
-          () => {if (this.state == 'paused') this._autoRec.pause()})
+        this.engine.stop()
         return
       }
 
@@ -2006,12 +2003,13 @@ export default {
       // A fresh start plays from wherever the transport was left, which is what
       // makes scrubbing while stopped work.  A resume must not move it.
       if (!resuming && this.pos) this.engine.seek(this.pos)
+      // The take before the transport, so it has the first block
+      if (!resuming) this._autoRec.start(this.project)
       this.engine.play()
       this.message(resuming ? 'Audio resumed' : 'Audio started')
 
       if (resuming) return this._autoRec.resume()
 
-      this._autoRec.start(this.project)
       this.recSec  = 0
       // Recording can stop on its own while the engine plays on (an idle
       // session), so the timer follows the recorder rather than the transport
@@ -2039,8 +2037,9 @@ export default {
       this.seek(0)
       this.message('Audio stopped')
 
-      // Awaited: kill fades first, and the clip should end on that fade rather
-      // than on the last full-level block before it
+      // Awaited: what is heard fades before the kill lands, and the take runs
+      // to the kill, unfaded -- it ends with a few milliseconds' declick of its
+      // own rather than the transport's fade (see AudioRecorder.take)
       await this.engine.kill()
       await this._autoRec.stop()
       this.recSec = 0

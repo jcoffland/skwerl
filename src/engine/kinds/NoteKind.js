@@ -1,4 +1,4 @@
-import {slotsFor, activeAt, emit, newHold} from '../../algo/noteSched.js'
+import {slotsFor, NoteVoices} from '../../algo/noteSched.js'
 import {ACTIVE}          from '../VoicePool.js'
 import Audition          from '../Audition.js'
 import {EPS_T, ClipKind} from './ClipKind.js'
@@ -31,6 +31,7 @@ export class NoteKind extends ClipKind {
   static out   = 'note'
   static media = 'midi'
   static label = 'Notes'
+  static poly  = true
 
   static blank({bars = 1} = {}) {return {notes: [], play: {from: 0, bars}}}
 
@@ -66,21 +67,16 @@ export class NoteKind extends ClipKind {
 
   // `at` is how far into the loop this sample is, as 0..1 of it.  Each voice
   // reads its own slot list; a note that lost its chance roll holds the lane at
-  // rest and claims nothing.
+  // rest and claims nothing (see noteSched.NoteVoices).
   static play(e, at, out, s, st, c) {
-    const pos = at * (e.prep?.len ?? 0)
-
-    for (let v = 0; v < st.n; v++) {
-      const slot = e.prep?.slots?.[v]
-      const on   = slot ? activeAt(slot, pos) : null
-
-      if (emit(out, v, s, on, st.hold[v], c.bps[s], c.rand)) st.playing[v] = true
-    }
+    st.voices.sample(out, s, st.n, e.prep?.slots, at * (e.prep?.len ?? 0),
+      c.bps[s], c.rand)
   }
 
 
-  // The NOTE PORT, which a sequence shares (see SeqKind.port): the lane's own
-  // voices and what each is holding, carried across an edit.  Built fresh, a
+  // The NOTE PORT, which a sequence shares (see SeqKind.port) and a Piano Roll
+  // plays through (see audio/PianoRoll.js): the lane's own voices and what each
+  // is holding, carried across an edit.  Built fresh, a
   // note mid-way through read as a new one the next sample -- so every edit
   // anywhere in the stack, every frame of a drag, retriggered every note
   // sounding on every lane: a buzz at the rate the pointer moved (Joseph,
@@ -89,15 +85,13 @@ export class NoteKind extends ClipKind {
   //
   // Both halves are held per LANE rather than per clip: a glide and a step
   // onset run across a clip boundary exactly as they run across a repeat.
-  static lane({nv}, was) {
-    return {
-      nv,
-      hold: was?.hold.length == nv ? was.hold
-        : Array.from({length: nv}, newHold),
-      pass:     was?.pass ?? -1,    // a sequence's, see SeqKind.play
-      playing:  [],
-      audition: was?.audition ?? new Audition,
-    }
+  //
+  // The voices are as wide as the POOL, which `begin` is the first to know: its
+  // slots are twice the notes, the rest being where a release rings on and an
+  // audition plays without taking a voice the pattern is using.  None of them
+  // holds a note, so they cost a fill a block (see noteSched.NoteVoices).
+  static lane(ctx, was) {
+    return {voices: was?.voices ?? null, audition: was?.audition ?? new Audition}
   }
 
   static rest(out, s, st) {
@@ -108,20 +102,36 @@ export class NoteKind extends ClipKind {
   static begin(out, st, c) {
     if (!c.pool) return false
 
-    st.n = Math.min(st.nv, out.length)
-    st.playing.length = 0
+    st.n = out.length
+    if (st.voices?.hold.length != st.n)
+      st.voices = new NoteVoices(st.n, st.voices)
+
+    st.voices.begin(out, st.n)
   }
 
   // What was auditioned from the editor, then every voice that sounded
-  // claimed, so the pool cannot retire one mid-note.  What happens AFTER the
-  // note is the pool's: it holds a voice through ACTIVE -> GRACE -> IDLE for
-  // as long as anything downstream keeps it live (see
-  // audio/PianoRoll.updateVoices, which learnt this the hard way).
+  // claimed, so the pool cannot retire one mid-note.
+  //
+  // What happens AFTER the note is the pool's, not the port's: it holds a
+  // voice through ACTIVE -> GRACE -> IDLE for as long as anything downstream
+  // keeps it live -- an envelope in its release, a string still ringing -- and
+  // gives it 50ms of grace besides (see VoicePool.processInputs).
+  //
+  // The Piano Roll used to retire the voice itself instead, reading
+  // `voice.live` to decide whether anything still wanted it.  That read is
+  // ALWAYS false: the pool runs before the components and resets `live` to
+  // `voice.on`, which a source-rooted pool never sets -- so the envelope's
+  // claim from the previous block was already gone by the time it looked.
+  // Every voice was cut on the last sample of its note, taking its release and
+  // any tail after it, and the one voice that escaped was voice 0, which is
+  // `keep` and so was exempt.  Which is exactly what it sounded like: the first
+  // note rang on and every other one stopped dead.
   static end(out, st, c) {
-    st.audition.write(out, c.pool.voices, st.n, st.playing)
+    const playing = st.voices.playing
+    st.audition.write(out, c.pool.voices, st.n, playing)
 
     for (let v = 0; v < st.n; v++)
-      if (st.playing[v]) {
+      if (playing[v]) {
         c.pool.voices[v].state = ACTIVE
         c.pool.voices[v].live  = true
       }

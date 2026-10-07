@@ -1,4 +1,4 @@
-import {sortClips, clipAt, clipEnd, endValues, phaseOf, REST, clampClip,
+import {sortClips, clipAt, clipEnd, endValues, repOf, REST, clampClip,
   lanesEnd, layered, LAYER, barsOf as clipBars}
   from '../engine/clips.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
@@ -161,10 +161,21 @@ const LANE_UI = [
 ]
 
 
-// A lane as it is born: no name, no clips, and no `voices` until something on
-// it needs one (see P3 -- a lane with no note clips is mono, and mono is what
-// an absent setting means).
+// A lane as it is born: no name, no clips, and no `voices` -- absent is the
+// default (see laneVoices)
 const newLane = () => ({name: '', clips: []})
+
+
+// How many voices a lane plays on: its `voices` where it holds a note clip,
+// the Piano Roll's default and range, and one where it does not -- a sequence
+// sounds on voice 0 alone.  The one answer for the pool it roots and the DSP
+// that fills it.  They were two, and the DSP took its default from the mono
+// pool the component is built on, so a chord on a lane never given a setting
+// played one note on a pool eight wide (Joseph, 2026-10-08).
+export const VOICES = 8, MAX_VOICES = 16
+
+export const laneVoices = lane => lane?.clips?.some(c => c && kindOf(c).poly)
+  ? Math.max(1, Math.min(MAX_VOICES, Math.round(lane.voices ?? VOICES))) : 1
 
 
 // The slots in ROW order, which is what names this component's ports and how
@@ -204,7 +215,6 @@ export default class Lanes {
     // Which makes this component the one that HOLDS its audio, keyed by what
     // the clip asks for rather than by where the clip sits.
     this.got = new Map()
-    this.nVoices = ctx?.nVoices || 1
     // How long a bar is, in beats.  A note pattern is laid out in beats and a
     // clip is placed in bars, so this is what turns one into the other -- and
     // it is the SIGNATURE's, not four: a clip's placement already reads
@@ -380,8 +390,7 @@ export default class Lanes {
   // The pool appears when the first note clip lands and goes when the last one
   // leaves, which is an ordinary re-analysis on a shape change.
   //
-  // `voices` absent means the context's default, which is what a lane that has
-  // never been asked about polyphony should be.
+  // How wide is the lane's (see laneVoices).
   static polyPorts(config) {
     const data = config?.data ?? {}
     const out  = []
@@ -390,7 +399,7 @@ export default class Lanes {
       const lane = data.lanes[slot]
 
       if (lane.clips?.some(c => kindOf(c).out == 'note'))
-        out.push({port: `note${slot}`, voices: lane.voices})
+        out.push({port: `note${slot}`, voices: laneVoices(lane)})
     }
 
     return out
@@ -530,8 +539,7 @@ export default class Lanes {
 
     for (const slot of this.slots) {
       const lane = data.lanes[slot]
-      const ctx  = {nv: Math.max(1, Math.round(lane.voices ?? this.nVoices)),
-        beats: bar, rate: this.rate}
+      const ctx  = {nv: laneVoices(lane), beats: bar, rate: this.rate}
 
       // `heldAudio` before anything is filtered: the clip this edit carries may
       // be a UI copy with no samples on it at all, and what it plays is then
@@ -647,7 +655,7 @@ export default class Lanes {
       if (!out) continue
 
       c.pool = ctx.pools?.get(p.name)
-      this.playPort(p, out, c, ctx.barBeats)
+      this.playPort(p, out, c)
     }
   }
 
@@ -658,7 +666,7 @@ export default class Lanes {
   // repeats and wraps the same way and none of that is written twice (see
   // engine/clips.phaseOf).  What is played there is the clip's kind's, and
   // what is played where no clip is, the port's (see ClipKind.port).
-  playPort(p, out, c, bar) {
+  playPort(p, out, c) {
     const port = p.port, st = p.st, list = p.list, clips = p.clips
     if (port.begin(out, st, c) === false) return
 
@@ -667,8 +675,13 @@ export default class Lanes {
     // leaves it, which is a handful of times a block at most -- a clip boundary
     // is rare and the alternative is searching the lane 128 times for an
     // answer that did not change.  `lo` catches a seek backwards.
+    //
+    // In a clip, narrowed to the time round of its content the position is in,
+    // `rep` on: inside that the phase is a straight line.  Asked per sample, it
+    // was the kind, its loop and two float modulos, every sample of every lane
+    // -- half of what a lane cost (2026-10-08).
     let e = null, before = null
-    let lo = 0, hi = -1
+    let lo = 0, hi = -1, rep = 0
 
     for (let s = 0; s < _BLOCK_; s++) {
       if (!this.on[s] && !port.idle) {
@@ -686,8 +699,9 @@ export default class Lanes {
         if (0 <= j) {
           e      = clips[list[j][LAYER]]
           before = null
-          lo     = list[j].at
-          hi     = clipEnd(list[j])
+          rep    = repOf(e.clip, x, e.bars)
+          lo     = Math.max(list[j].at, rep)
+          hi     = Math.min(clipEnd(list[j]), rep + e.bars)
 
         } else {
           // A gap, or before the first clip: whatever the one before it left,
@@ -703,7 +717,7 @@ export default class Lanes {
         }
       }
 
-      if (e) e.kind.play(e, phaseOf(e.clip, x, bar), out, s, st, c)
+      if (e) e.kind.play(e, (x - rep) / e.bars, out, s, st, c)
       else port.rest(out, s, st, before, c)
     }
 

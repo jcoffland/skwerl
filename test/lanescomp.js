@@ -699,7 +699,7 @@ console.log('\na sample clip plays the audio it was handed')
 
   // A clip that names a file nothing has decoded yet is silent rather than
   // broken: the fetch lands as an edit, and until it does there is nothing
-  const quiet = new Lanes({nVoices: 1})
+  const quiet = new Lanes()
   quiet.onEdit({data: {order: [0], lanes: [lane([
     {kind: 'sample', at: 0, len: 4, bars: 4, src: 'x:y'}])]}})
   check('a clip whose audio has not arrived is not run',
@@ -874,9 +874,10 @@ console.log('\na note clip is as long as its own content says')
   const on = ph => {
     const out = [[new Float32Array(1), new Float32Array(1),
       new Float32Array(1), new Float32Array(1)]]
-    const st  = {...KINDS.note.lane({nv: 1}), n: 1}
-    const ctx = {bps: [0.01], rand: new Random(1)}
+    const st  = KINDS.note.lane()
+    const ctx = {bps: [0.01], rand: new Random(1), pool: {}}
 
+    KINDS.note.begin(out, st, ctx)
     KINDS.note.play({clip: two, prep}, ph, out, 0, st, ctx)
     KINDS.note.play({clip: two, prep}, ph, out, 0, st, ctx)
 
@@ -1193,7 +1194,7 @@ console.log('\na library file becomes a clip, placement and all')
   check('...and says what it is', made.kind == 'sample')
   check('...and carries the payload', made.src == 'x:y')
 
-  const on = new Lanes({nVoices: 1})
+  const on = new Lanes()
   on.onEdit({data: {order: [0], lanes: [lane([{...made, _window: sampleWindow([
     new Float32Array(8).fill(1)])}])]}})
   check('...so a lane runs it', portsOf(on, 'audio').length == 1)
@@ -1259,8 +1260,8 @@ console.log('\nONE lane, all three ports, all at once')
       gain: 1, rate: 1, _window: sampleWindow([tone])},                      // sample -> audio
   ]
 
-  const comp = new Lanes({nVoices: 4, nextSeed: () => 1})
-  comp.onEdit({data: {order: [0], lanes: [lane(mixed)]}})
+  const comp = new Lanes({nextSeed: () => 1})
+  comp.onEdit({data: {order: [0], lanes: [{...lane(mixed), voices: 4}]}})
 
   const [auto] = portsOf(comp, 'auto'), [note] = portsOf(comp, 'note')
   const [audio] = portsOf(comp, 'audio')
@@ -1353,10 +1354,11 @@ console.log('\nan edit does not retrigger a note that is sounding')
   const long = {kind: 'note', at: 0, len: 4, play: {from: 0, bars: 4},
     notes: [{t: 0, dur: 16, note: 60, vel: 0.8}]}
   const curve = curveInBars({at: 0, len: 4, bars: 4, points: RAMP})
-  const data  = () => ({order: [0, 1], lanes: [lane([long]), lane([{...curve}])]})
+  const data  = () => ({order: [0, 1], lanes: [{...lane([long]), voices: 1},
+    lane([{...curve}])]})
 
   const onsets = edit => {
-    const comp = new Lanes({nVoices: 1, nextSeed: () => 1})
+    const comp = new Lanes({nextSeed: () => 1})
     const ctx  = makeCtx(48000, 1)
     ctx.voices = [{active: true, on: true}]
     ctx.bps.fill(120 / 60 / 48000)
@@ -1501,7 +1503,7 @@ console.log('\noverlapping NOTE clips hand over the same way')
   const B = {id: 2, kind: 'note', at: 1, len: 1, play: {from: 0, bars: 1},
     notes: [n(0, 72)]}
 
-  const comp = new Lanes({nVoices: 1, nextSeed: () => 1})
+  const comp = new Lanes({nextSeed: () => 1})
   const ctx  = makeCtx(48000, 1)
   ctx.voices = [{active: true, on: true}]
   ctx.bps.fill(120 / 60 / 48000)
@@ -1513,7 +1515,7 @@ console.log('\noverlapping NOTE clips hand over the same way')
   const hits = []
   let was = 0
 
-  comp.onEdit({data: {order: [0], lanes: [lane([A, B])]}})
+  comp.onEdit({data: {order: [0], lanes: [{...lane([A, B]), voices: 1}]}})
   // 3 bars: 12 beats at 120
   for (let b = 0; b < 12 * 24000 / ctx.bps.length; b++) {
     comp.process(lanesInputs(), out, ctx)
@@ -1543,7 +1545,7 @@ console.log('\n...and so do SAMPLE clips, the earlier one picking up in its file
   const B = {id: 2, kind: 'sample', at: 0.5, len: 0.5, bars: 0.5, src: 'x:b',
     _window: sampleWindow([low])}
 
-  const comp = new Lanes({nVoices: 1, nextSeed: () => 1})
+  const comp = new Lanes({nextSeed: () => 1})
   const ctx  = makeCtx(R, 1)
   ctx.voices = [{active: true, on: true}]
   ctx.bps.fill(120 / 60 / R)
@@ -1577,7 +1579,7 @@ console.log('\na note held in a clip\'s editor sounds on that clip\'s lane')
   // (see NoteEditor.sendPreview, Lanes.onNote).  Stopped, so nothing else plays.
   const quiet = {kind: 'note', at: 0, len: 1, play: {from: 0, bars: 1},
     notes: []}
-  const comp  = new Lanes({nVoices: 2, nextSeed: () => 1})
+  const comp  = new Lanes({nextSeed: () => 1})
   const ctx   = makeCtx(48000, 2)
   ctx.voices = [{active: true, on: true}, {active: true, on: true}]
   ctx.pools  = new Map([['note0', {voices: [{}, {}]}], ['note1', {voices: [{}, {}]}]])
@@ -1585,7 +1587,8 @@ console.log('\na note held in a clip\'s editor sounds on that clip\'s lane')
   for (const p of ['note0', 'note1'])
     out[p] = [0, 1].map(() => [0, 1, 2, 3].map(() => new Float32Array(128)))
 
-  comp.onEdit({data: {order: [0, 1], lanes: [lane([quiet]), lane([{...quiet}])]}})
+  comp.onEdit({data: {order: [0, 1], lanes: [{...lane([quiet]), voices: 2},
+    {...lane([{...quiet}]), voices: 2}]}})
   comp.onNote({n: 60, on: true, path: ['data', 'lanes', 1, 'clips', 0]})
   comp.process(lanesInputs('trigger'), out, ctx)
 

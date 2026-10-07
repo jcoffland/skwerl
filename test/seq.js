@@ -290,7 +290,7 @@ console.log('\npatterns')
 
   const none = setup({patterns: [], pattern: 0})
   check('...and no patterns at all is a blank one',
-    none.bs.len == 4 && !none.bs.slot.length)
+    none.bs.len == 4 && !none.bs.slots.length)
 }
 
 

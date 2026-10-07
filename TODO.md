@@ -53,9 +53,6 @@
 # Wavetable Osc
 - Phase knob clicks.
 
-# MIDI In
-- MIDI In channel should be in Inspector only like Piano Roll.  Should also have Omni mode.
-
 # Reverb
 - Convolution reverb needs a default.
 
@@ -64,21 +61,18 @@
 - "os" resets on every reload.
 - The activation range only shows in single frame mode.
 
-# Components
-- "Shared across voices", why do we need it?  Move it to Inspector or drop it.
-- Add "Active" checkbox to Inspector
-- Icon in top-left does nothing.  Some comps have it other don't
-
 # Face editor
 - Allow coloring labels, icons, ctrls, frames in the face editor.  Color chooser offers a base color pallet but also color selection from a color space or explicit RGBA hex.
 
-# Piano Roll
-- Seems to use too much CPU
+# Seq Editor
+- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.
+- Add a randomize dialog that opens on the "random" button.  It has the following options:
+  - Mode:     Random, on/off, keep   (Default random)
+  - Length:   Random, grid   (Default grid)
+  "keep" only randomizes already existing events.
+  "on/off" randomly sets
 
 # Lanes
-- Too much CPU.
-
-- There's often a one pixel offset between timeline grid and the lane grid but it's not on every grid line.
 
 
 # Lanes & Clips Refactor Review
@@ -106,13 +100,6 @@
 ### Toolbar
 ### Mouse and keyboard
 # Map, Curve & Wavetable Frame editors
-
-- BeatSeq should also accept MIDI input for recording and set MIDI channel just like Piano Roll and MIDI In.
-- Add a randomize dialog that opens on the "random" button.  It has the following options:
-  - Mode:     Random, on/off, keep   (Default random)
-  - Length:   Random, grid   (Default grid)
-  "keep" only randomizes already existing events.
-  "on/off" randomly sets
 
 ## Sequence clips
 ### Lane View

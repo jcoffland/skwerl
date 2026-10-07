@@ -208,7 +208,7 @@ function inputOrder(components, inp) {
 // it can hold `polySource: true` but never a function.  The class is resolved
 // on both sides from the same registry, which is where every other question of
 // this shape is answered too (see engine/strips.stripKeys).
-const polyPortsOf = comp => comp.klass?.polyPorts?.(comp.config) ?? []
+export const polyPortsOf = comp => comp.klass?.polyPorts?.(comp.config) ?? []
 
 
 // One OUTPUT's pool, for a source that roots a domain per port rather than one

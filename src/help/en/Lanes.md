@@ -47,7 +47,9 @@ What the sequence and note clips on the lane play.  Silent while there are
 none.
 
 Each lane is a voice domain of its own, so two lanes playing notes do not share
-voices and one cannot steal from the other.
+voices and one cannot steal from the other.  A lane with note clips plays as
+many at once as its **Voices** says -- 8 unless set in **Edit lane…** -- and a
+lane of sequences plays one.
 
 ## output.audio
 

@@ -120,13 +120,13 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
 }
 
 
-// The channel port decides what a MIDI In ACCEPTS, and nothing else.  Matching
+// The channel decides what a MIDI In ACCEPTS, and nothing else.  Matching
 // a note-off against it too left every note held across a channel change gated
 // for ever: the off arrives on the channel the note started on, so it was
 // filtered out, and the voice never reached its release.
 {
   const g = poly()
-  g.components.midi.inputs = {channel: {value: 1}}    // wire channel 0
+  g.components.midi.data = {channel: 1}              // wire channel 0
 
   const e = await load(g)
   const pool = poolOf(e, 'midi')
@@ -136,9 +136,7 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
   e.run(4)
   check('a note on the listened channel is taken', holds(pool, 60))
 
-  // A block for the new value to reach the port buffer, which is where the
-  // filter reads it (a wired channel has no config value to read).
-  e.setValue('midi', 'channel', 2)                    // wire channel 1
+  e.edit('midi', [['set', ['data', 'channel'], 2]])  // wire channel 1
   e.run(2)
   e.noteOn(64)
   e.run(2)
@@ -982,9 +980,9 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   const g = {
     components: {
       m1: {type: 'MIDIIn', x: 0, y: 0,
-        inputs: {channel: {value: 1}, voices: {value: 2}}},
+        data: {channel: 1}, inputs: {voices: {value: 2}}},
       m2: {type: 'MIDIIn', x: 0, y: 8,
-        inputs: {channel: {value: 2}, voices: {value: 3}}},
+        data: {channel: 2}, inputs: {voices: {value: 3}}},
       p1: {type: 'PhaseGen', x: 4, y: 0},
       w1: {type: 'Waveshaper', x: 8, y: 0, inputs: {mode: {value: 'saw'}}},
       p2: {type: 'PhaseGen', x: 4, y: 8},
@@ -1014,7 +1012,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
     width(e, 'mix') === 6, `${width(e, 'mix')}`)
 
   // Channel decides whose notes these are.  Displayed 1-16, sent 0-15, so `1`
-  // on the face is channel 0 on the wire.
+  // in the inspector is channel 0 on the wire.
   const held = id => active(poolOf(e, id))
   e.run(2)
   e.graph.onMIDINote({channel: 5, note: 60, velocity: 0.8, on: true})
@@ -2091,6 +2089,71 @@ console.log('\na voice domain per note output')
 
     return false
   }
+}
+
+
+// --- a lane's voices ---------------------------------------------------------
+// One number for the pool a lane roots and the DSP that fills it.  They were
+// two: the DSP took its default from the mono pool the Lanes is built on, so a
+// chord on a lane never given a setting played one note on a pool eight wide.
+// And an edit that moved a lane's width -- its first note clip, its voices --
+// changed no port, so nothing re-ran the analysis and the lane stayed silent
+// (Joseph, 2026-10-08).
+console.log('\na lane\'s voices')
+{
+  const json  = JSON.stringify
+  const chord = [{kind: 'note', at: 0, len: 4, play: {from: 0, bars: 1},
+    notes: [0, 4, 7].map(d => ({t: 0, dur: 2, note: 60 + d, vel: 1}))}]
+  const seq = [{kind: 'seq', at: 0, len: 4, play: {from: 0, bars: 1},
+    notes: [{t: 0, dur: 2, vel: 1}]}]
+
+  const graph = lanes => ({
+    components: {
+      l: {type: 'Lanes', x: 0, y: 0, data: {order: lanes.map((_, i) => i), lanes}},
+      p: {type: 'PhaseGen', x: 4, y: 0},
+      w: {type: 'Waveshaper', x: 8, y: 0},
+      o: {type: 'AudioOut', x: 12, y: 0}},
+    connections: [{srcID: 'l', srcPort: 'note0', dstID: 'p', dstPort: 'note'},
+      {srcID: 'p', srcPort: 'phase', dstID: 'w', dstPort: 'phase'},
+      {srcID: 'w', srcPort: 'signal', dstID: 'o', dstPort: 'audio'}],
+  })
+
+  // The pool's polyphony, and the voices whose gate is open mid-chord
+  const state = e => {
+    e.run(50)
+    const comp = e.graph.components.get('l')
+    const buf  = comp.outputs.note0
+
+    return {n: comp.pools?.get('note0')?.nVoices,
+      gated: buf.map((v, i) => v[0][100] ? i : -1).filter(i => 0 <= i)}
+  }
+
+  let s = state(await load(graph([{name: '', clips: chord}])))
+  check('a lane with no setting is 8 voices', s.n == 8, `${s.n}`)
+  check('...and sounds every note of a chord', json(s.gated) == '[0,1,2]',
+    json(s.gated))
+
+  s = state(await load(graph([{name: '', voices: 2, clips: chord}])))
+  check('...or as many as it is given', s.n == 2 && json(s.gated) == '[0,1]',
+    `${s.n} ${json(s.gated)}`)
+
+  s = state(await load(graph([{name: '', voices: 4, clips: seq}])))
+  check('a lane of sequences is one voice, whatever its setting', s.n == 1,
+    `${s.n}`)
+
+  const e = await load(graph([{name: '', clips: []}]))
+  s = state(e)
+  check('an empty lane roots no pool', s.n == undefined, `${s.n}`)
+
+  e.edit('l', [['set', ['data', 'lanes', 0, 'clips'], chord]])
+  s = state(e)
+  check('...and its first note clip, drawn, roots one and sounds',
+    s.n == 8 && json(s.gated) == '[0,1,2]', `${s.n} ${json(s.gated)}`)
+
+  e.edit('l', [['set', ['data', 'lanes', 0, 'voices'], 2]])
+  s = state(e)
+  check('...and its voices, set, resize it', s.n == 2 && json(s.gated) == '[0,1]',
+    `${s.n} ${json(s.gated)}`)
 }
 
 done('voices')

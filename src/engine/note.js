@@ -92,14 +92,17 @@ export const velToMIDI = vel =>
 
 // A MIDI channel as a port: 1-16 on the face, 0-15 on the wire.  A scalar not
 // an enum so it can be wired -- on a MIDI Out a per-voice channel splits a poly
-// part across channels.  `omni` adds 0, meaning any channel, which only an
-// input has a use for.
-export const channelInput = omni => ({
-  type: 'scalar', min: omni ? 0 : 1, max: 16, step: 1, default: omni ? 0 : 1,
-  format: 'uint',
+// part across channels.
+export const channelInput = () => ({
+  type: 'scalar', min: 1, max: 16, step: 1, default: 1, format: 'uint',
 })
 
-// Port value to wire value.  Omni's 0 comes back as -1, which matches nothing.
+// A channel to listen on, as a setting: 0 is any of them (see engine/enums.js)
+export const CHANNEL_LABELS = {0: 'Omni'}
+for (let c = 1; c <= 16; c++) CHANNEL_LABELS[c] = 'Ch' + c
+
+// Port or setting value to wire value.  Omni's 0 comes back as -1, which
+// matches nothing.
 export const toChannel = v => (Math.round(v) | 0) - 1
 
 // Pitch classes.  Shared by the piano roll's keyboard and its scale controls,

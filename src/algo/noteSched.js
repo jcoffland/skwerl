@@ -112,21 +112,44 @@ export function slotsFor(notes, len, maxVoices, pitched = true) {
 }
 
 
-// The note a voice is on at `pos`, or null.  Binary search, which the
-// non-overlapping layout above is what makes possible.
-export function activeAt(slot, pos) {
-  let lo = 0
-  let hi = slot.length - 1
+// The first note of a voice's that ends after `pos`.  Binary search, which the
+// non-overlapping layout above is what makes possible: sorted by start, they
+// are sorted by end too.
+function nextAt(slot, pos) {
+  let lo = 0, hi = slot.length
 
-  while (lo <= hi) {
+  while (lo < hi) {
     const mid = (lo + hi) >> 1
-    const ev  = slot[mid]
-    if (pos < ev.t) hi = mid - 1
-    else if (ev.end <= pos) lo = mid + 1
-    else return ev
+    if (slot[mid].end <= pos) lo = mid + 1
+    else hi = mid
   }
 
-  return null
+  return lo
+}
+
+
+// The note a voice is on at `pos`, or null
+export function activeAt(slot, pos) {
+  const ev = slot[nextAt(slot, pos)]
+  return ev && ev.t <= pos ? ev : null
+}
+
+
+// ...held in `k`, a voice's own {slot, ev, lo, hi}, with the stretch the answer
+// holds over -- the note, or the gap to the next one -- so the search is made
+// again only when the position leaves it, or the slots are laid out anew
+function activeIn(k, slot, pos) {
+  if (k.slot === slot && k.lo <= pos && pos < k.hi) return k.ev
+
+  const i  = nextAt(slot, pos)
+  const ev = slot[i]
+  k.slot   = slot
+
+  if (ev && ev.t <= pos) [k.ev, k.lo, k.hi] = [ev, ev.t, ev.end]
+  else [k.ev, k.lo, k.hi] = [null, i ? slot[i - 1].end : -Infinity,
+    ev ? ev.t : Infinity]
+
+  return k.ev
 }
 
 
@@ -183,4 +206,75 @@ export function emit(out, v, s, on, hold, bps, rand) {
   out[v][PRES][s] = hold.pres
 
   return sounding
+}
+
+
+// ...what it writes for a voice in a gap, for the whole block at once: the
+// same every sample until the next note
+function emitGap(out, v, hold) {
+  const o = out[v]
+
+  o[GATE].fill(0)
+  o[FREQ].fill(hold.freq)
+  o[VEL].fill(hold.vel)
+  o[PRES].fill(hold.pres)
+}
+
+
+// The voices of a note source playing slots laid out by `slotsFor`: what each
+// is holding (see emit), its last lookup (activeIn), whether it has sat in a
+// gap since the block began, and whether it sounded.  Every note source's --
+// a note lane's, a Piano Roll's, a sequence's -- one loop for all of them (see
+// engine/kinds/NoteKind.js, audio/PianoRoll.js, audio/BeatSeq.js).
+//
+// What a voice holds is carried from `was` where it is as wide, so a note
+// sounding through an edit goes on rather than starting again.
+export class NoteVoices {
+  constructor(n, was) {
+    const keep   = was?.hold.length == n
+    this.hold    = keep ? was.hold : Array.from({length: n}, newHold)
+    this.pass    = keep ? was.pass : -1     // see repass
+    this.find    = Array.from({length: n},
+      () => ({slot: null, ev: null, lo: 0, hi: 0}))
+    this.quiet   = new Uint8Array(n)
+    this.playing = new Uint8Array(n)
+  }
+
+
+  // A sequence's rule: each time round its loop is an ONSET on voice 0
+  // whatever the event under the head, or an event filling the whole loop would
+  // run straight on into itself and never retrigger, which a step pattern
+  // always did.  `pass` counts the times round.
+  repass(pass) {
+    if (pass == this.pass) return
+    this.pass = pass
+    this.hold[0].curT = null
+  }
+
+
+  // A block's start, over the first `n`: a voice in a gap is written for the
+  // whole block and passed by in `sample` until a note comes -- most voices,
+  // most of the time, and a source's spare voices always.  Asked every sample,
+  // it was most of what a note source cost (2026-10-08).
+  begin(out, n) {
+    this.playing.fill(0)
+
+    for (let v = 0; v < n; v++)
+      if ((this.quiet[v] = this.hold[v].curT === null))
+        emitGap(out, v, this.hold[v])
+  }
+
+
+  // One sample of the first `n`, each voice reading its own slot list at `pos`
+  // -- `slots` null where nothing is playing
+  sample(out, s, n, slots, pos, bps, rand) {
+    for (let v = 0; v < n; v++) {
+      const slot = slots?.[v]
+      const on   = slot ? activeIn(this.find[v], slot, pos) : null
+      if (!on && this.quiet[v]) continue
+
+      this.quiet[v] = 0
+      if (emit(out, v, s, on, this.hold[v], bps, rand)) this.playing[v] = 1
+    }
+  }
 }

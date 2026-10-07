@@ -28,7 +28,7 @@ import {blankClip, clipFrom, kindList, kindOf, kindTag, KINDS}
   from '../../engine/kinds/index.js'
 import {uiOf, uiForMedia, clipSpec}       from '../kinds/index.js'
 import {bagKey, sentSamples} from '../../engine/MediaResolve.js'
-import {MAX_LANES, freeSlot} from '../../audio/Lanes.js'
+import {MAX_LANES, freeSlot, VOICES, MAX_VOICES} from '../../audio/Lanes.js'
 import {typing} from '../keys.js'
 import {isPrimary} from '../pointer.js'
 import {stripDest, stripLabel, fmtOf} from '../portDests.js'
@@ -1402,19 +1402,23 @@ export default {
     },
 
 
-    // A lane's name and color, from its menu: the label column is drawn, not
-    // typed into.  No color is a lane drawn as every lane was before they had
-    // one.  Several picked lanes have no one name, so they are given a color.
+    // A lane's name, color and voices, from its menu: the label column is
+    // drawn, not typed into.  No color is a lane drawn as every lane was before
+    // they had one.  Several picked lanes have no one name, so they are given a
+    // color.  Voices are what its note clips play on (see Lanes.laneVoices).
     async editLane(row) {
       const rows = this.rowsOr(row)
       const one  = rows.length == 1
       const got  = await this.$root.prompt({
         title: one ? 'Edit lane' : `Edit ${rows.length} lanes`,
         label: one ? 'Name' : '', value: one ? this.label(row) || this.laneName(row) : '',
-        color: this.laneColors[row] ?? '', palette: T.palette})
+        color: this.laneColors[row] ?? '', palette: T.palette,
+        number: one && {label: 'Voices', value: this.voicesOf(row), min: 1,
+          max: MAX_VOICES}})
 
       if (!got) return
-      if (one) return this.setLane(row, {name: got.value, color: got.color})
+      if (one) return this.setLane(row,
+        {name: got.value, color: got.color, voices: got.number})
 
       const [patch, inverse] = this.colorOps(rows.map(r => this.slotAt(r)),
         got.color)
@@ -2381,11 +2385,17 @@ export default {
     },
 
 
-    // Blank and unset are the same lane name, and null and unset the same
-    // color, so neither is an edit (see editLane).  Whatever changed, as one.
-    setLane(i, {name, color}) {
+    // A lane's own voices setting, the default where it has none
+    voicesOf(i) {return this.comp.data?.lanes?.[this.slotAt(i)]?.voices ?? VOICES},
+
+
+    // Blank and unset are the same lane name, null and unset the same color,
+    // and unset the default voices, so none of them is an edit (see editLane).
+    // Whatever changed, as one.
+    setLane(i, {name, color, voices}) {
       const at  = ['data', 'lanes', this.slotAt(i)]
-      const was = {name: this.label(i), color: this.laneColors[i] ?? null}
+      const was = {name: this.label(i), color: this.laneColors[i] ?? null,
+        voices: this.comp.data?.lanes?.[this.slotAt(i)]?.voices}
       const patch = [], inverse = []
 
       if (was.name !== (name ?? '')) {
@@ -2395,6 +2405,10 @@ export default {
       if (was.color !== color) {
         patch.push(setOp([...at, 'color'], color))
         inverse.push(setOp([...at, 'color'], was.color))
+      }
+      if (voices != undefined && voices != (was.voices ?? VOICES)) {
+        patch.push(['set', [...at, 'voices'], voices])
+        inverse.push(setOp([...at, 'voices'], was.voices))
       }
 
       if (patch.length) this.hostEdit(patch, inverse, 'edit lane')
