@@ -28,7 +28,7 @@ import {parse, baseName} from './MediaRegistry.js'
 // uri -> {uri, kind, source, path, name, keys: []}
 const media = reactive({})
 
-// holder key -> {cid, port, data}.  Plain, and written in step with `keys`
+// holder key -> {cid, port, data, path}.  Plain, and written in step with `keys`
 // above, so a render driven by one always sees the other.
 const bags = new Map()
 
@@ -48,15 +48,16 @@ export const mediaHolders = err =>
 // One holder could not be given the file it asks for.  `key` is what
 // MediaResolve tracks it by (a component id, or one of its face elements);
 // `data` is the bag a fix has to patch, which is the same object the view
-// behind that element edits.
-export function mediaFailed(uri, {key, cid, port, data}) {
+// behind that element edits, and `path` where it is -- one of a Wavetable's
+// banks, `key[i]`, is deeper than its component's own (see MediaResolve).
+export function mediaFailed(uri, {key, cid, port, data, path = ['data']}) {
   const at = parse(uri)
   if (!at) return
 
   const hit = media[uri] ??= {uri, kind: at.kind, source: at.source,
     path: at.path, name: baseName(at.path), keys: []}
 
-  bags.set(key, {cid, port, data})
+  bags.set(key, {cid, port, data, path})
   if (!hit.keys.includes(key)) hit.keys.push(key)
 }
 
@@ -64,15 +65,15 @@ export function mediaFailed(uri, {key, cid, port, data}) {
 // This holder is being resolved again, so whatever it was blamed for is stale.
 // Called whether or not the new attempt succeeds: the holder may now be asking
 // for a different file, and it must not stay attached to the old one's entry.
+// Its banks with it.
 export function clearHolder(key) {
-  bags.delete(key)
+  const mine = k => k == key || k.startsWith(`${key}[`)
+
+  for (const k of bags.keys()) if (mine(k)) bags.delete(k)
   delete notes[key]
 
   for (const [uri, hit] of Object.entries(media)) {
-    const at = hit.keys.indexOf(key)
-    if (at < 0) continue
-
-    hit.keys.splice(at, 1)
+    hit.keys = hit.keys.filter(k => !mine(k))
     if (!hit.keys.length) delete media[uri]
   }
 }

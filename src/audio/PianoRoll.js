@@ -1,5 +1,6 @@
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
+import {bankAt}                        from '../algo/util.js'
 import {NoteKind}                      from '../engine/kinds/NoteKind.js'
 
 // Inspector choices: 0 = omni + the 16 channels.  The scales and the pitch
@@ -18,6 +19,9 @@ for (let c = 1; c <= 16; c++) CHANNELS[c] = 'Ch' + c
 // own loop is the span it runs over.  With no gate wired the looping modes
 // free-run against the song's own beat count, so the pattern stays on the
 // transport's grid.
+//
+// The patterns are banks.  The one on show plays, or the one a wired `bank`
+// picks, at once and with the head kept where it is (see util.bankOf).
 export default class PianoRoll {
   constructor(ctx) {
     // Notes it may sound at once.  The pool carries twice as many slots, so a
@@ -35,6 +39,10 @@ export default class PianoRoll {
     // The bar the notes were last laid out for.  The loop is in bars and the
     // notes in beats, and the signature can change under it (see process).
     this.bar       = ctx.barBeats || 4
+    // Where the head is and which bank is playing, for the roll (see update)
+    this.msg       = new Float32Array(2)
+    this.msgBytes  = new Uint8Array(this.msg.buffer)
+    this.wired     = false             // whether anything picks the bank
     this.reset()
   }
 
@@ -54,6 +62,7 @@ export default class PianoRoll {
         phase: {type: 'signal'},
         gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
         play:  playInput('loop'),
+        bank:  {type: 'signal'},                     // [0, 1] across the banks
       },
 
       outputs: {note: {type: 'note'}},
@@ -101,6 +110,10 @@ export default class PianoRoll {
 
   reset() {
     this.head.reset()
+    this.pats         = [null]      // the banks, from onEdit()
+    this.preps        = [{slots: [], len: 0, from: 0}]   // ...laid out
+    this.shown        = 0           // the bank on show
+    this.on           = 0           // ...and the one playing
     this.slots        = []
     this.len          = 0           // the loop, in beats
     this.from         = 0           // ...and where it starts
@@ -136,28 +149,46 @@ export default class PianoRoll {
   // Which voice each note is given, so no voice ever holds two at once.  The
   // algorithm is shared: a Lanes lane assigns its clips' notes exactly the same
   // way, against a pool of its own (see algo/noteSched.js, NoteKind).
+  //
+  // Every bank, so a switch costs nothing on the audio thread -- and all of
+  // them on every edit, as a Lanes lays out every clip (see Lanes.onEdit).
   onEdit(config) {
     const {patterns, pattern} = config.data
-    this.pat = patterns[pattern]
+    this.pats  = patterns?.length ? patterns : [null]
+    this.shown = this.pats[pattern] ? pattern : 0
     this.layout(this.bar)
+    this.pick(this.shown)
   }
 
 
   // ...against a bar of `beats`
   layout(beats) {
-    const {from} = NoteKind.loop(this.pat, beats)
-    const prep   = this.pat ? NoteKind.prepare(this.pat, {nv: this.maxVoices, beats})
-      : {slots: [], len: 0}
-
-    this.slots = prep.slots
-    this.len   = prep.len
-    this.from  = from
+    this.preps = this.pats.map(p => p ? {from: NoteKind.loop(p, beats).from,
+      ...NoteKind.prepare(p, {nv: this.maxVoices, beats})}
+      : {slots: [], len: 0, from: 0})
   }
 
 
-  // Where the play head is, in beats into the pattern
+  // The bank that plays
+  pick(i) {
+    if (!this.preps[i]) i = 0
+    const prep = this.preps[i]
+
+    this.on    = i
+    this.slots = prep.slots
+    this.len   = prep.len
+    this.from  = prep.from
+  }
+
+
+  // Where the play head is, in beats into the pattern, and which bank it is in
+  // -- -1 where nothing is wired to `bank`, which is whichever is on show.  Not
+  // its index: a switch reaches the UI before the next of these does, so the
+  // old one would read as another bank playing until then.
   update(config, ctx) {
-    if (this.len) ctx.update(config.state.pattern._index, this.from + this.pos)
+    this.msg[0] = this.len ? this.from + this.pos : 0
+    this.msg[1] = this.wired ? this.on : -1
+    ctx.update(config.state.pattern._index, this.msgBytes)
   }
 
 
@@ -165,6 +196,8 @@ export default class PianoRoll {
     const nv   = ctx.voices.length
     const note = outputs.note
     if (ctx.barBeats != this.bar) this.layout(this.bar = ctx.barBeats)
+    this.wired = !!inputs.bank?.connected
+    this.pick(bankAt(inputs.bank, 0, this.preps.length, this.shown))
     const len  = this.len
 
     if (!len) {

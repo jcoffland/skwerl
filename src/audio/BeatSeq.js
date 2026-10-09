@@ -2,6 +2,7 @@ import {GATE, FREQ, VEL, PRES} from '../engine/note.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
 import {NoteVoices} from '../algo/noteSched.js'
 import Random  from '../algo/Random.js'
+import {bankAt} from '../algo/util.js'
 import {SeqKind} from '../engine/kinds/SeqKind.js'
 import {NoteKind} from '../engine/kinds/NoteKind.js'
 
@@ -11,8 +12,9 @@ import {NoteKind} from '../engine/kinds/NoteKind.js'
 // (see docs/Clip_Kinds.md).  It is exactly what a seq clip on a Lanes lane
 // holds; a stack of them is a Lanes.
 //
-// The pattern on show plays, over its own loop; the others are banks, as a
-// Piano Roll's are, and it is laid out and played the same way -- one voice,
+// The pattern on show plays, over its own loop, or the one a wired `bank` picks;
+// the patterns are banks, as a Piano Roll's are, and each is laid out and
+// played the same way -- one voice,
 // its freq lane at 0 (see engine/kinds/SeqKind.js).  An event starting inside
 // another cuts it short, and a pass over the loop is an onset whatever is under
 // the head, so a pattern of one event that fills its loop still retriggers.
@@ -26,11 +28,19 @@ export default class BeatSeq {
     this.clock = new PlayClock              // beats, from a wired phase input
     // The one voice's note lanes, before they are copied to every voice there
     // is (see process)
-    this.out  = [[GATE, FREQ, VEL, PRES].map(() => new Float32Array(_BLOCK_))]
+    this.out   = [[GATE, FREQ, VEL, PRES].map(() => new Float32Array(_BLOCK_))]
     // A stream of its own for the chance and the range (see PianoRoll)
-    this.rand = new Random(ctx.nextSeed?.() ?? 1)
-    this.bar  = ctx.barBeats || 4
-    this.pat  = SeqKind.blank()             // replaced by onEdit()
+    this.rand  = new Random(ctx.nextSeed?.() ?? 1)
+    this.bar   = ctx.barBeats || 4
+    this.pats  = [SeqKind.blank()]          // the banks, from onEdit()
+    this.shown = 0                          // the bank on show
+    this.on    = 0                          // ...and the one playing
+    // Where the head is and which bank is playing, for the roll (see update)
+    this.msg      = new Float32Array(2)
+    this.msgBytes = new Uint8Array(this.msg.buffer)
+    this.wired    = false               // whether anything picks the bank
+    this.layout(this.bar)
+    this.pick(0)
     this.reset()
   }
 
@@ -46,6 +56,7 @@ export default class BeatSeq {
         phase: {type: 'signal'},       // clock; the internal groove if unwired
         gate:  {type: 'signal', note: 'gate'},       // rising edge = play from the top
         play:  playInput('loop'),
+        bank:  {type: 'signal'},       // [0, 1] across the banks
       },
 
       // A pattern IS a note -- when it fires and how hard -- so it leaves as
@@ -75,33 +86,51 @@ export default class BeatSeq {
   }
 
 
-  // The pattern on show.  A setting is never a reason to start it over, so the
-  // head keeps where it is (see algo/PlayHead.js).
+  // The banks, and which is on show.  A setting is never a reason to start it
+  // over, so the head keeps where it is (see algo/PlayHead.js).
   onEdit(config) {
     const {patterns, pattern} = config.data
-    this.pat = patterns?.[pattern] ?? patterns?.[0] ?? SeqKind.blank()
+    this.pats  = patterns?.length ? patterns : [SeqKind.blank()]
+    this.shown = this.pats[pattern] ? pattern : 0
     this.layout(this.bar)
+    this.pick(this.shown)
   }
 
 
-  // ...laid onto its one voice against a bar of `beats`
+  // ...each laid onto its one voice against a bar of `beats`
   layout(beats) {
-    const prep = SeqKind.prepare(this.pat, {beats})
+    this.preps = this.pats.map(p =>
+      ({...SeqKind.prepare(p, {beats}), from: NoteKind.loop(p, beats).from}))
+  }
 
+
+  // The bank that plays (see PianoRoll.pick)
+  pick(i) {
+    if (!this.preps[i]) i = 0
+    const prep = this.preps[i]
+
+    this.on    = i
     this.slots = prep.slots
     this.len   = prep.len
-    this.from  = NoteKind.loop(this.pat, beats).from
+    this.from  = prep.from
   }
 
 
-  // Where the play head is, in beats into the pattern
+  // Where the play head is, in beats into the pattern, and which bank it is in
+  // -- -1 where nothing is wired to `bank`, which is whichever is on show.  Not
+  // its index: a switch reaches the UI before the next of these does, so the
+  // old one would read as another bank playing until then.
   update(config, ctx) {
-    if (this.len) ctx.update(config.state.pattern._index, this.from + this.pos)
+    this.msg[0] = this.len ? this.from + this.pos : 0
+    this.msg[1] = this.wired ? this.on : -1
+    ctx.update(config.state.pattern._index, this.msgBytes)
   }
 
 
   process(inputs, outputs, ctx) {
     if (ctx.barBeats != this.bar) this.layout(this.bar = ctx.barBeats)
+    this.wired = !!inputs.bank?.connected
+    this.pick(bankAt(inputs.bank, 0, this.preps.length, this.shown))
 
     const phase  = inputs.phase
     const len    = this.len

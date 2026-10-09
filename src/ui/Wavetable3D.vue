@@ -5,12 +5,12 @@ import elBox           from './elBox.js'
 import stateSub        from './stateSub.js'
 import editHost        from './editHost.js'
 import voiceDraw        from './voiceDraw.js'
-import {valOf}          from './voiceValues.js'
+import {valOf, curOf}   from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
 import mediaPreview     from '../engine/mediaPreview.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
-import WaveTable, {defaultFrames} from '../algo/WaveTable.js'
-import resolveMedia, {audition} from '../engine/MediaResolve.js'
+import WaveTable, {defaultFrames, posBank, posIndex} from '../algo/WaveTable.js'
+import tableAudition    from './tableAudition.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {docKey, docPreview} from '../engine/frameDoc.js'
 import {ctrlKey} from './pointer.js'
@@ -28,6 +28,41 @@ import {ctrlKey} from './pointer.js'
 //
 // Browsing/loading commits one `edit`, so it is a single undo step: only
 // src/name persist, and MediaResolve fetches the samples from there.
+//
+// What is drawn and loaded into is a bank: in a panel the one on show, which is
+// what the panel edits, and on a face the one PLAYING where `bank` is wired --
+// the newest voice's, kept through a silence.  A voice's state value carries
+// its bank as well (see WaveTable.wavePos), and each voice's wave is drawn from
+// the table of its own bank, in its own color.
+
+
+// A bank's table as an identity, so a preview is built only when it changes --
+// the deep watch also fires for a name
+const sigOf = d => {
+  const b64 = d.table || ''
+  const doc = d.frames?.length ? docKey(d.frames) : 0
+  return `${d.src}|${d.frameSize || 2048}|${b64.length}|${b64.slice(0, 48)}|${doc}`
+}
+
+
+// ...and its preview.  A library table uses whatever preview that source has;
+// anything else is reduced here.  A document held inline is drawn from the
+// descriptions, as the library's own preview of the same file is (see
+// engine/frameDoc.js).
+async function previewOf(d) {
+  try {
+    if (d.frames?.length) return docPreview(d.frames)
+    if (d.src) return await mediaPreview(d.src)
+    if (d.table)
+      return WaveTable.preview(WaveTable.decodeBase64(d.table), d.frameSize || 2048)
+    return WaveTable.preview(defaultFrames(), 2048)
+
+  } catch (e) {
+    return null
+  }
+}
+
+
 export default {
   name:       'Wavetable3D',
   panel:      true,
@@ -37,7 +72,7 @@ export default {
   // The view does not spin -- it is drawn from one fixed angle -- whatever the
   // comment here used to say.
   emits:      ['open'],
-  mixins:     [voiceDraw, elBox, stateSub, editHost, rescaling()],
+  mixins:     [voiceDraw, elBox, stateSub, editHost, tableAudition, rescaling()],
   liveInputs: ['bipolar'],
   components: {MediaGallery},
 
@@ -51,18 +86,29 @@ export default {
   },
 
 
-  data() {return {preview: null, index: null, browsing: false, busy: false}},
+  // `playing`: the newest voice's bank, -1 where nothing is wired to `bank`
+  data() {return {index: null, playing: -1, browsing: false, busy: false}},
 
 
-  // Not reactive: audition bookkeeping only
+  // Not reactive: a preview per bank, drawn imperatively, and each kept by the
+  // identity of the table it shows
   created() {
-    this.auditioning = false
-    this.token       = 0
+    this.previews = []
+    this.made     = new Map
   },
 
 
   computed: {
-    data() {return elValue(this.comp, this.ui) ?? {}},
+    // The element's bag, and the bank drawn from it
+    bag()  {return elValue(this.comp, this.ui) ?? {}},
+
+    shown() {
+      const p = this.playing
+      return this.roomy || !this.bag.banks?.[p] ? this.bag.bank ?? 0 : p
+    },
+
+    data() {return this.bag.banks?.[this.shown] ?? {}},
+    auditionAt() {return {id: this.compID, port: this.port}},
     name() {return this.data.name || 'default'},
 
 
@@ -72,12 +118,18 @@ export default {
     bipolar() {return 0.5 < this.live('bipolar', 1)},
 
 
-    // The wave each sounding voice is on, the current one last so it draws in
-    // front.  Voices on the same frame are one line, not sixteen.
+    // The wave each sounding voice is on, and in which bank -- -1 being the
+    // one on show -- the current one last so it draws in front.  Voices on the
+    // same frame are one line, not sixteen.  Nothing sounding is the knob, on
+    // the bank drawn.
     marks() {
       const d   = this.index
-      const set = this.comp?.inputs?.index?.value ?? 0   // nothing sounding
-      const ms  = this.voiceDraws(d, vo => ({index: valOf(d, vo) ?? set}))
+      const set = this.comp?.inputs?.index?.value ?? 0
+      const ms  = this.voiceDraws(d, vo => {
+        const v = valOf(d, vo)
+        const b = v == undefined ? this.shown : posBank(v)
+        return {index: posIndex(v ?? set), bank: b < 0 ? this.bag.bank ?? 0 : b}
+      })
 
       return ms.map((m, i) => ({...m, live: i == ms.length - 1}))
     },
@@ -85,7 +137,8 @@ export default {
 
 
   watch: {
-    data: {handler() {this.build()}, deep: true},
+    'bag.banks': {handler() {this.build()}, deep: true},
+    shown() {this.draw()},
   },
 
 
@@ -111,71 +164,41 @@ export default {
 
 
     onMessage(msg) {
+      const v = valOf(msg.data, curOf(msg.data))
+      if (v != undefined) this.playing = posBank(v)
+
       this.index = msg.data
       this.redraw()
     },
 
 
-    // Preview of whatever the component is currently playing.  A library table
-    // uses whatever preview that source has; anything else is reduced here.
-    // Only rebuild when the table itself changed -- the deep watch also fires
-    // for name and frameSize.
+    // A preview of every bank, built again only for a bank whose table changed
     async build() {
-      const d    = this.data
-      const b64  = d.table || ''
-      const size = d.frameSize || 2048
-      const doc  = d.frames?.length ? docKey(d.frames) : 0
-      const sig  = `${d.src}|${size}|${b64.length}|${b64.slice(0, 48)}|${doc}`
+      const banks = this.bag.banks?.length ? this.bag.banks : [{}]
+      const sigs  = banks.map(sigOf)
+      const sig   = sigs.join('\n')
       if (sig == this.sig) return
-      this.sig   = sig
+      this.sig    = sig
 
-      try {
-        // A document held inline, which is what this component holds once its
-        // frames are being authored rather than referenced (see
-        // engine/frameDoc.js).  Drawn from the descriptions, as the library's own
-        // preview of the same file is.
-        if (doc) this.preview = docPreview(d.frames)
-        else if (d.src) this.preview = await mediaPreview(d.src)
-        else if (b64)
-          this.preview = WaveTable.preview(WaveTable.decodeBase64(b64), size)
-        else this.preview = WaveTable.preview(defaultFrames(), 2048)
+      const was = this.made
+      const out = await Promise.all(sigs.map((s, i) =>
+        was.get(s) ?? previewOf(banks[i])))
+      if (sig != this.sig) return            // overtaken by a newer edit
 
-      } catch (e) {
-        this.preview = null
-      }
-
+      this.made     = new Map(sigs.map((s, i) => [s, out[i]]))
+      this.previews = out
       this.$nextTick(() => this.draw())
     },
 
 
+    // The bank drawn, and each voice's wave over it from its own bank's table
     draw() {
-      if (this.$refs.canvas)
-        drawWaveTable(this.$refs.canvas, this.preview,
-          {marks: this.marks, bipolar: this.bipolar, hue: this.hue})
-    },
+      const p = this.previews
+      if (!this.$refs.canvas) return
 
-
-    // Hear a table while browsing.  Worker only, so it leaves no undo entry;
-    // the token drops responses a newer selection has overtaken.
-    async onAudition(file) {
-      const token = ++this.token
-      this.busy   = true
-
-      if (await audition(this.compID, this.port, file.uri, this.$root.engine) &&
-          token == this.token) this.auditioning = true
-
-      if (token == this.token) this.busy = false
-    },
-
-
-    // Back to whatever is committed: the resolver notices the worker holds a
-    // table the config doesn't ask for and reloads the right one
-    revert() {
-      this.token++
-      this.busy = false
-      if (!this.auditioning) return
-      this.auditioning = false
-      resolveMedia(this.$root.graph, this.$root.engine)
+      drawWaveTable(this.$refs.canvas, p[this.shown], {bipolar: this.bipolar,
+        hue: this.hue, marks: this.marks.filter(m => p[m.bank])
+          .map(m => ({...m, preview: p[m.bank]}))})
     },
 
 
@@ -198,15 +221,14 @@ export default {
 
 
     load(uri, name) {
-      this.browsing    = false
-      this.auditioning = false
-      this.busy        = false
-      this.token++               // strand any audition still in flight
+      this.browsing = false
+      this.keepAudition()
 
       // Which fields go with `src`, and why, is shared with the Sampler and
       // with the error panel that replaces a missing file (see engine/relink.js)
       const {patch, inverse} = bagPatch(this.data,
-        elDataPath(this.comp, this.ui), relinkFields('wavetable', uri, name))
+        [...elDataPath(this.comp, this.ui), 'banks', this.shown],
+        relinkFields('wavetable', uri, name))
 
       this.hostEdit(patch, inverse, 'load wavetable')
     },

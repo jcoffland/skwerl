@@ -7,7 +7,7 @@ import {KINDS} from '../../engine/kinds/index.js'
 import {Lane, sampleBuf} from '../kinds/Lane.js'
 import {Rows} from './rows.js'
 import {fitCanvas, Scene, devRect, snapPx, paintBox, rescaling} from '../Canvas.js'
-import {Timeline, TIP} from '../editor/timeline.js'
+import {Timeline} from '../editor/timeline.js'
 import T          from '../theme.js'
 import {sampleCurve} from '../../algo/CurveShape.js'
 import {paintPlot, paintLoopTint, paintGrid, paintBand,
@@ -175,7 +175,8 @@ export default {
     // canvas, so the head and the cursor through it are the lanes' own lines
     // -- on a canvas of its own it was a second pixel grid, and the head across
     // the two never quite lined up (Joseph, 2026-09-30).  Its gestures come
-    // out as `ruler` (name, value).
+    // out as `ruler` (name, value), and with `zoom` set a drag below its loop
+    // strip is the view's (see Timeline.zoom).
     ruler:     {type: Object, default: null},
     // ...and what its readout says of the cursor: {at, label}, the song
     // position and what the host has under it
@@ -2404,7 +2405,7 @@ export default {
 
       return Object.assign(this.tl, {box: {x: a.x, y: 0, w: a.w,
         h: this.margins.t}, span: this.rows().span(), view: r.view,
-        loop: r.loop, snap: r.snap})
+        loop: r.loop, snap: r.snap, zoom: !!r.zoom})
     },
 
 
@@ -2427,12 +2428,13 @@ export default {
     moveTL(e, x, y) {
       const c      = this.$refs.canvas
       const cursor = this.timeline().move(x, y, e)
+      const tip    = this.tl.tip()
 
       this.hoverGutter(-1, -1)
       this.unlight()
       this.helpTo('ruler')
       if (cursor && c.style.cursor != cursor) c.style.cursor = cursor
-      if (c.title != TIP) c.title = TIP
+      if (c.title != tip) c.title = tip
     },
 
 

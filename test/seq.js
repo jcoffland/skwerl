@@ -59,6 +59,7 @@ function setup(data, {play = 'loop', voices = 1, beat = 0} = {}) {
     phase: Object.assign([new Float32Array(BLOCK)], {connected: false}),
     gate:  Object.assign([new Float32Array(BLOCK)], {connected: false}),
     play,
+    bank:  Object.assign([new Float32Array(BLOCK)], {connected: false}),
   }
 
   return {ctx, bs, inputs, outputs, phase: 0, rate: 1, was: 0}
@@ -171,7 +172,7 @@ console.log('\nthe loop is its own')
   // event past the loop is kept but never played
   const s = one(pat(0.75, ev(0), ev(3)))
   same('it wraps on its own length', run(s, blocksFor(9.5)).beats, [0, 3, 6, 9])
-  check('...and the event past it is kept', s.bs.pat.notes.length == 2)
+  check('...and the event past it is kept', s.bs.pats[s.bs.on].notes.length == 2)
 
   // One event filling its loop retriggers on every pass, though the event it
   // is on never changes: the pass count is what says it came round
@@ -294,6 +295,56 @@ console.log('\npatterns')
 }
 
 
+console.log('\nbanks')
+{
+  // Three banks, told apart by where their one event is
+  const data = {pattern: 0, patterns: [0, 1, 2].map(b => pat(1, ev(b)))}
+  const s    = setup(data)
+  const pick = v => {s.inputs.bank.connected = true; s.inputs.bank[0].fill(v)}
+
+  same('unwired, the bank on show plays', run(s, blocksFor(4.1)).beats, [0, 4])
+
+  // Thirds of [0, 1], the top one reaching 1 itself
+  pick(0.5)
+  same('a wired bank picks by its share of [0, 1]',
+    run(s, blocksFor(5)).beats, [5, 9])
+  pick(1)
+  check('...the last one up to 1 itself', (run(s, 1), s.bs.on == 2))
+  pick(0.66)
+  check('...each an equal third', (run(s, 1), s.bs.on == 1))
+  pick(-1)
+  check('...and below 0 the first', (run(s, 1), s.bs.on == 0))
+
+  // At once, on the block, and the head carrying on where it was: the switch
+  // is no gate edge
+  const t = setup(data)
+  run(t, blocksFor(1.5))
+  const pos = t.bs.head.pos
+  t.inputs.bank.connected = true
+  t.inputs.bank[0].fill(0.9)
+  t.bs.process(t.inputs, t.outputs, t.ctx)
+  check('a switch takes the next block, the head kept',
+    t.bs.on == 2 && Math.abs(t.bs.head.pos - pos - BLOCK * BPS) < 1e-9,
+    `${t.bs.on} ${pos} ${t.bs.head.pos}`)
+
+  // The roll is told where the head is AND which bank it is in
+  let sent = null
+  t.ctx.update = (i, bytes) => sent = new Float32Array(bytes.buffer.slice(0))
+  t.bs.update({state: {pattern: {_index: 1}}}, t.ctx)
+  check('the head goes out with the bank playing',
+    sent?.length == 2 && sent[1] == 2 && Math.abs(sent[0] - t.bs.head.pos) < 1e-6,
+    `${sent}`)
+
+  // ...and unwired, -1 for whichever is on show: its index would go stale the
+  // moment the editor switched, and read as another bank playing until the
+  // next of these
+  t.inputs.bank.connected = false
+  t.bs.process(t.inputs, t.outputs, t.ctx)
+  t.bs.update({state: {pattern: {_index: 1}}}, t.ctx)
+  check('...or -1, where nothing picks it', sent[1] == -1, `${sent}`)
+}
+
+
 console.log('\none note out')
 {
   // No pitch, and no voice of its own: the same note on every active voice
@@ -313,7 +364,7 @@ console.log('\nthe face')
   const data = {pattern: 1, patterns: [pat(1, ev(0)), pat(0.5)]}
   const c = configFor('BeatSeq', data)
 
-  same('three inputs', Object.keys(c.inputs), ['phase', 'gate', 'play'])
+  same('four inputs', Object.keys(c.inputs), ['phase', 'gate', 'play', 'bank'])
   same('...and one output, a note', Object.keys(c.outputs), ['note'])
   check('the play mode defaults to loop', c.inputs.play.value == 'loop')
   check('not a strip component', !hasStrips(registry.BeatSeq) &&
@@ -322,7 +373,7 @@ console.log('\nthe face')
   const sel = c.ui.find(el => el.ui == 'select')
   check('the play select is on the face', sel?.input == 'play')
   same('...beside a dot for every port', c.ui.filter(el => el.ui == 'port')
-    .map(el => el.input ?? el.output), ['phase', 'gate', 'note'])
+    .map(el => el.input ?? el.output), ['phase', 'gate', 'bank', 'note'])
 
   const el = c.ui.find(el => el.ui == 'beatseq')
   check('the sequence is on the face, where one may be dropped',

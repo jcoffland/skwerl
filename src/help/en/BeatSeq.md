@@ -35,6 +35,16 @@ The two that run once need a gate; ungated they sit idle.  `loop` and `bounce`
 free-run there instead, from the song's own beat 0, so every pattern lands on
 the transport's grid whatever its length.
 
+## input.bank
+
+Which bank plays, **0** to **1** split evenly between them: with four, **0** up
+to **0.25** is the first and **0.75** up to **1** the last.  Wire-only; unwired,
+the bank on show plays.
+
+A switch takes effect at once, and the play head carries on from where it was
+rather than starting the new pattern over.  The editor stays on the bank it was
+showing and marks the one playing with **▶**.
+
 ## output.note
 
 The pattern as a note, on one wire: wire it straight into a drum.

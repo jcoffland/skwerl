@@ -467,6 +467,33 @@ function fixEQProc(config) {
 }
 
 
+// A Wavetable held one table: `src`, or a base64 `table` or a frame document's
+// `frames` held inline, with `name` and `frameSize` beside it.  It holds BANKS of
+// them now, each that same bag, and `bank` the one on show (see
+// audio/Wavetable.js).  What it held becomes the bank on show -- over the one
+// there, where a linked instance's own table has just been merged onto its
+// library entry's banks (see Libraries.pushData).
+//
+// Recognized by a table's keys on the component's own bag, which only the old
+// shape has.
+const WT_BAG = ['src', 'name', 'frameSize', 'table', 'frames']
+
+export function fixWavetableBanks(config) {
+  const d = config?.type == 'Wavetable' && config.data
+  if (!d || !['src', 'table', 'frames'].some(k => k in d)) return
+
+  const bank = {src: null}
+  for (const k of WT_BAG) {
+    if (d[k] != null) bank[k] = d[k]
+    delete d[k]
+  }
+
+  d.bank  ??= 0
+  d.banks ??= []
+  d.banks[d.bank] = bank
+}
+
+
 function fixPitchShift(config) {
   if (config?.type != 'PitchShift') return
 
@@ -1001,6 +1028,7 @@ export function upgradeConfig(config, song) {
   fixWidenerFreq(config)
   fixMIDIInChannel(config)
   fixEQProc(config)
+  fixWavetableBanks(config)
   fixGrownFaces(config)
   fixFaceWrites(config)
   fixXYPad(config)

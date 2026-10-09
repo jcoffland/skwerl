@@ -69,7 +69,7 @@ const PART_HELP = {fold: 'ui/LanesEditor:part.fold',
   gfold: 'ui/LanesEditor:part.group', group: 'ui/LanesEditor:part.group',
   add: 'ui/LanesEditor:part.add', foldAll: 'ui/LanesEditor:part.all',
   openAll: 'ui/LanesEditor:part.all',
-  ruler: 'ui/TransportBar:part.ruler',
+  ruler: 'ui/LanesEditor:part.ruler',
   label: 'ui/LanesEditor:part.label'}
 
 // The lane column's own margins: NONE.  The ruler above labels the shared axis
@@ -254,8 +254,8 @@ export default {
       width: 600,
       zoomH: null, win: null, scrollTop: 0, viewH: 200,
       // Where the Lanes' own head is, in bars, or -1 where it is not playing
-      // (see audio/Lanes.update)
-      head: -1}
+      // (see audio/Lanes.update) -- null until the engine running now says
+      head: null}
   },
 
 
@@ -263,6 +263,10 @@ export default {
     // Another lane clicked on the face while this is open: that one is picked
     // (see panels/Lanes.lane)
     lane(row) {this.sel = row},
+
+    // A stop tears the engine down, and what it last said is not where the
+    // next play starts (see headPos)
+    '$root.active'(on) {if (!on) this.head = null},
 
     // The component's order MOVED, so a dropped one is no longer pending.  On
     // any move and not on arriving at what was written: an undo straight
@@ -391,7 +395,7 @@ export default {
     // the cursor (see ui/editor/timeline.js)
     rulerOf() {
       return {view: this.view, loop: this.loop,
-        snap: this.snap ? this.snapUnits : 0}
+        snap: this.snap ? this.snapUnits : 0, zoom: true}
     },
     rulerRead() {
       return this.hoverPos == null ? null
@@ -847,7 +851,12 @@ export default {
 
     // ...in the timeline's unit: the LANES' head and not the transport's, which
     // runs on past a Lanes that has come round again (see audio/Lanes.where)
-    headPos() {return this.head < 0 ? null : this.head * this.per},
+    // Stopped, or before the engine has said, there is no Lanes' head: the
+    // transport's then, which is where play starts.
+    headPos() {
+      if (!this.$root.active || this.head == null) return this.$root.pos
+      return this.head < 0 ? null : this.head * this.per
+    },
 
 
     // What the cursor is over that the ruler cannot work out for itself: the
@@ -2498,6 +2507,7 @@ export default {
       else if (name == 'play') this.$root.playFrom(v)
       else if (name == 'loop') this.onLoop(v)
       else if (name == 'commit') this.onCommit()
+      else if (name == 'view') this.zoomTo(v.at, v.f, v.span)
       else if (name == 'hover') {
         this.hoverPos = v
         this.hoverV   = null
@@ -2785,11 +2795,16 @@ export default {
 
       // Held at the pointer: what is under it stays under it, which is what
       // makes zooming in on something feel like zooming in on it
-      const at   = this.atX(e)
-      const next = clamp(span * Math.exp(d * ZOOM), this.minSpan, this.total)
-      const f    = (at - v.start) / span
+      const at = this.atX(e)
+      this.zoomTo(at, (at - v.start) / span, span * Math.exp(d * ZOOM))
+    },
 
-      this.setWin(at - f * next, at + (1 - f) * next)
+
+    // A window `span` wide with `at` `f` of the way across it.  The span is
+    // clamped first, so a zoom held at its limit does not slide off `at`.
+    zoomTo(at, f, span) {
+      span = clamp(span, this.minSpan, this.total)
+      this.setWin(at - f * span, at + (1 - f) * span)
     },
 
 

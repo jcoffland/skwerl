@@ -12,7 +12,9 @@ import {voicePen, voiceColor, PHOSPHOR} from './voiceColor.js'
 // further back a row is the more of them are over it.
 
 const DEFAULTS = {
-  marks:   [],     // {index 0..1, vo, live}: the waves to emphasize
+  // {index 0..1, vo, live, preview}: the waves to emphasize, each read from
+  // `preview` where it has one -- a voice on another bank of a Wavetable
+  marks:   [],
   skew:    0.3,   // how far the back row shifts right, fraction of width
   // How the height is shared out: the back row rises by `depth` and a wave
   // swings `amp` either side of its own row.  Only the ratio matters -- they
@@ -81,8 +83,9 @@ export default function drawWaveTable(canvas, preview, opts = {}) {
   const baseY = cv.h - m - ampPx         // front row's zero line
   const riseY = o.depth * vh
 
-  // Row -> screen.  t is depth: 0 at the front, 1 at the back.
-  const xOf = (t, c) => m + t * o.skew * W + c * span / (cols - 1)
+  // Row -> screen.  t is depth: 0 at the front, 1 at the back.  `n` columns
+  // across the row, which a mark from another table may have its own count of.
+  const xOf = (t, c, n = cols) => m + t * o.skew * W + c * span / (n - 1)
   const yOf = (t, v) => baseY - t * riseY - v * ampPx
 
   // Where the signal's zero is.  Unipolar output is the same wave shifted and
@@ -172,21 +175,24 @@ export default function drawWaveTable(canvas, preview, opts = {}) {
 
   box()
 
-  // One voice's wave, interpolated between the frames it sits between
+  // One voice's wave, interpolated between the frames it sits between -- of
+  // its own table, at the same depth as it would be in this one
   const mark = m => {
+    const {rows: R, cols: C, data: D} = m.preview ?? preview
+
     // Ordered so a NaN index clamps to 0 instead of poisoning every coordinate
     const idx = 0 < m.index ? (1 < m.index ? 1 : m.index) : 0
-    const rp  = idx * (rows - 1)
-    const r0  = Math.min(rows - 1, rp | 0)
-    const r1  = Math.min(rows - 1, r0 + 1)
+    const rp  = idx * (R - 1)
+    const r0  = Math.min(R - 1, rp | 0)
+    const r1  = Math.min(R - 1, r0 + 1)
     const rf  = rp - r0
-    const t   = rows < 2 ? 0 : rp / (rows - 1)
+    const t   = R < 2 ? 0 : idx
 
     const path = () => {
-      for (let c = 0; c < cols; c++) {
-        const a = data[r0 * cols + c]
-        const v = a + (data[r1 * cols + c] - a) * rf
-        const x = xOf(t, c)
+      for (let c = 0; c < C; c++) {
+        const a = D[r0 * C + c]
+        const v = a + (D[r1 * C + c] - a) * rf
+        const x = xOf(t, c, C)
         const y = yOf(t, v)
         if (c) ctx.lineTo(x, y)
         else ctx.moveTo(x, y)
@@ -199,8 +205,8 @@ export default function drawWaveTable(canvas, preview, opts = {}) {
     // belongs to, or sixteen voices would be one wash of color.
     ctx.beginPath()
     path()
-    ctx.lineTo(xOf(t, cols - 1), yOf(t, zero))
-    ctx.lineTo(xOf(t, 0), yOf(t, zero))
+    ctx.lineTo(xOf(t, C - 1, C), yOf(t, zero))
+    ctx.lineTo(xOf(t, 0, C), yOf(t, zero))
     ctx.closePath()
     ctx.fillStyle = voiceColor(m.vo, o.curtain * (m.live ? 1 : 0.45), 62, o.hue)
     ctx.fill()

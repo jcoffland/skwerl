@@ -114,6 +114,29 @@ console.log('\nthe whole song looped')
     `beat ${beats.at(-1).toFixed(4)}`)
 }
 
+{
+  // A seek clamped to the song's end lands ON it, which is the loop's end too:
+  // it wraps there rather than ending the song
+  const t = transport({length: 8, timed: false, loop: true})
+  worklet.posted.length = 0
+  t.send('seek', 8)
+  const beats = t.run(10)
+
+  check('a seek onto the end wraps', t.proc.playing &&
+    !worklet.posted.some(m => m.type == 'ended'))
+  check('...back to the start', beats.every(b => b < 1),
+    `beat ${beats[0].toFixed(4)}`)
+}
+
+{
+  const t = transport({length: 60, timed: true, loop: true})
+  t.send('seek', 60)
+  t.run(10)
+
+  check('...in a timed song too', t.proc.playing &&
+    t.proc.frames / RATE < 1, `${(t.proc.frames / RATE).toFixed(3)}s`)
+}
+
 console.log('\na loop region')
 {
   const t = transport(

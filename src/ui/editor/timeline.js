@@ -2,16 +2,27 @@ import {xOf, posOf, snapPos, clamp, fmtBar, fmtTime, secondsAt, spanOf,
   unitsPerBar} from '../../engine/transport.js'
 import {paintTicks} from './chrome.js'
 import {freeform} from '../pointer.js'
+import {TRAVEL} from './ItemEdit.js'
 import T from '../theme.js'
 
 export const LOOP_H = 9     // the loop strip, above the ticks (px)
 const HANDLE  = 5           // grab radius of a loop end (px)
 const TIP_PAD = 4           // hover readout box padding (px)
 
+// A drag up or down a ruler zooms by this much a pixel, as Live's does: up in,
+// down out.  The editors' rulers too (see editorBase).
+export const RULER_ZOOM = 0.01
+
 // Neither gesture is visible until you try it, so the ruler says what they are
 export const TIP = 'Drag the top strip to mark a loop region, its ends to ' +
   'resize it, inside it to move it; drag below to move the play head, ' +
   'double-click to play from there.  Alt for no snap.'
+
+// ...and where a drag below the strip moves the view instead (see zoom)
+const ZOOM_TIP = 'Drag the top strip to mark a loop region, its ends to ' +
+  'resize it, inside it to move it; click below to move the play head, ' +
+  'drag there up or down to zoom and sideways to scroll, double-click to ' +
+  'play from there.  Alt for no snap.'
 
 
 // The song's timeline: bar ticks, the loop region, the play head's flag and a
@@ -39,7 +50,15 @@ export class Timeline {
     // at all -- an editor with a snap toggle passes its own step or nothing.
     this.snap  = null
     this.strip = true                      // the loop strip along its top
+    // A drag below the strip moves the VIEW, and only a click seeks: the
+    // grabbed point held under the pointer, up or down zooming about it.  It
+    // comes out as `view` {at, f, span}: `at` `f` of the way across a window
+    // `span` wide, which the host clamps and places.
+    this.zoom  = false
   }
+
+
+  tip() {return this.zoom ? ZOOM_TIP : TIP}
 
 
   // Where the ticks start, under the strip
@@ -113,7 +132,9 @@ export class Timeline {
       this.drag = {...g, from: at}
       if (g.mode == 'loop-new') this.emit('loop', {start: at, end: at})
 
-    } else this.drag = {mode: 'seek'}
+    } else if (this.zoom) this.drag = {mode: 'press', x, y, seek: at,
+      at: this.posAt(x), span: spanOf(this.view)}
+    else this.drag = {mode: 'seek'}
 
     this.move(x, y, e)
   }
@@ -144,8 +165,16 @@ export class Timeline {
     const {start, end} = this.loop
     const span = end - start
 
+    // A press is a click until it has travelled, and a drag of the view after
+    if (d.mode == 'press' && TRAVEL < Math.abs(x - d.x) + Math.abs(y - d.y))
+      d.mode = 'view'
+
     switch (d.mode) {
     case 'seek': this.emit('seek', at); break
+    case 'view':
+      this.emit('view', {at: d.at, f: (x - this.span.x) / this.span.w,
+        span: d.span * Math.exp((y - d.y) * RULER_ZOOM)})
+      break
     case 'loop-start': this.emit('loop', {start: Math.min(at, end), end}); break
     case 'loop-end': this.emit('loop', {start, end: Math.max(at, start)}); break
     case 'loop-move': {
@@ -168,9 +197,12 @@ export class Timeline {
 
 
   // A loop drag is one edit however many moves it took, so the host is told
-  // once, at the end -- the moves themselves are live and leave no trace
+  // once, at the end -- the moves themselves are live and leave no trace.  A
+  // press that never travelled was a click, and seeks where it landed.
   up() {
-    if (this.drag && this.drag.mode != 'seek') this.emit('commit')
+    const d = this.drag
+    if (d?.mode == 'press') this.emit('seek', d.seek)
+    else if (d?.mode.startsWith('loop')) this.emit('commit')
     this.drag = null
   }
 

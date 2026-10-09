@@ -60,6 +60,16 @@ The two that run once need a gate; ungated they sit idle.  `loop` and `bounce`
 free-run there instead, from the song's own beat 0, so every pattern lands on
 the transport's grid whatever its length.
 
+## input.bank
+
+Which bank plays, **0** to **1** split evenly between them: with four, **0** up
+to **0.25** is the first and **0.75** up to **1** the last.  Wire-only; unwired,
+the bank on show plays.
+
+A switch takes effect at once, and the play head carries on from where it was
+rather than starting the new pattern over.  The editor stays on the bank it was
+showing and marks the one playing with **▶**.
+
 ## output.note
 
 The note this plays, on one wire: its gate, pitch, velocity and
@@ -138,8 +148,9 @@ Settings are not on it.  The snap, the open expression row, the fold, the scale 
 channel change nothing about the pattern, so they persist without ever
 appearing in an undo.
 
-**Banks** are patterns held side by side, at the end of the second row; nothing
-switches one while the song runs -- it is an edit, and it undoes like one.
+**Banks** are patterns held side by side, at the end of the second row.
+Switching the one on show is an edit, and it undoes like one; `bank` switches
+the one PLAYING while the song runs.
 
 **Record** captures live MIDI against the play head, quantized to the snap; the
 select beside it filters by channel.

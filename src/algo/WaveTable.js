@@ -481,6 +481,16 @@ export default class WaveTable {
 }
 
 
+// Where a voice is, as a Wavetable's `wave` state carries it: the bank it plays
+// and its index into that bank's table, one number per voice -- the shape every
+// per-voice display reads (see engine/VoiceValues).  An index is [0, 1], so a
+// bank is 2 wide and an index of 1 is still its own bank's.  Bank -1 is the one
+// on show (see audio/Wavetable.update).
+export const wavePos  = (bank, index) => 2 * bank + index
+export const posBank  = v => Math.floor(v / 2)
+export const posIndex = v => v - 2 * Math.floor(v / 2)
+
+
 // Scratch holding the frame pair blended into one cycle per level, and that
 // cycle turned into a Farrow bank.
 //
@@ -508,22 +518,28 @@ export class WaveMorph {
   // Bind to a table and the frame position for the coming block.  `into` is
   // the SIMD kernel's bank when there is one, so the levels are built straight
   // into its memory and a block copies nothing.
+  //
+  // Another table of the same size reuses the scratch, which is what lets voices
+  // reading different banks share one of these without allocating per block.
   begin(table, a0, a1, ff, into = null) {
-    if (this.table !== table || this.into !== into) {
+    if (this.table?.size !== table.size || this.into !== into) {
       // Levels sum to 2*size positions, four coefficients each
       const buf  = into || new Float32Array(8 * table.size)
       this.into  = into
-      this.table = table
       this.tmp   = new Float32Array(table.size)   // blended cycle, reused
       this.bank  = []
       this.ready = new Uint8Array(table.levels.length)
-      this.a0    = -1
 
       for (let k = 0, o = 0; k < table.levels.length; k++) {
         const n = (table.size >> k) * 4
         this.bank.push(buf.subarray(o, o + n))
         o += n
       }
+    }
+
+    if (this.table !== table) {
+      this.table = table
+      this.a0    = -1
     }
 
     if (this.a0 == a0 && this.a1 == a1 && this.ff == ff) return

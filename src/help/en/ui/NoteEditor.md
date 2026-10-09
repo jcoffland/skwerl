@@ -158,7 +158,8 @@ pointer.
 
 Which pattern of the stack is on show, and how many there are.  The `bank`
 input picks between them while the patch runs, so a bank is a variation to
-switch to rather than a place to keep spare work.
+switch to rather than a place to keep spare work.  Where it has the song
+playing another, **▶** says which.
 
 ## part.loop
 

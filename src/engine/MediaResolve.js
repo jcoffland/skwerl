@@ -113,7 +113,8 @@ export function forgetHeld() {loaded.clear()}
 // (see docs/Wavetable_Refs.md).  Whether anything was, so a write nothing plays
 // costs no resolve.
 export function forgetUri(uri) {
-  const of = want => want == uri || !!want?.startsWith(`${uri}#`)
+  const of = want => partsOf(want)
+    .some(w => w == uri || !!w?.startsWith(`${uri}#`))
   let hit  = false
 
   for (const want of decoded.keys()) if (of(want)) hit = decoded.delete(want)
@@ -208,7 +209,14 @@ export const bagKey = (cid, data) => `${cid}#${wanted(data) ?? ''}`
 // nothing else: what is done to a sample is read rather than rendered, so two
 // bags on one file want the same thing however differently they play it (see
 // decode, engine/SampleSource.js).
+//
+// A Wavetable's BANKS are one holder wanting every bank's table, so the key is
+// all of theirs -- never null, since a bank switched back to the default has to
+// reach the worker as well (see decodeBanks).
 const wanted = data => {
+  if (Array.isArray(data?.banks))
+    return BANKS + JSON.stringify(data.banks.map(b => wanted(b)))
+
   // A document held INLINE, which is what an oscillator authoring its own frames
   // holds instead of a path -- and it wins over one, since a component asked to
   // edit its frames is no longer playing the file they came from.
@@ -227,6 +235,12 @@ const wanted = data => {
   if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
   return null
 }
+
+
+// ...and the keys a banked one is made of, each decoded and cached on its own
+const BANKS   = 'banks:'
+const partsOf = want => want?.startsWith(BANKS)
+  ? JSON.parse(want.slice(BANKS.length)) : [want]
 
 
 // `held` is whose worker is being tracked.  The engine's is the default; an
@@ -274,7 +288,7 @@ export default async function resolveMedia(graph, engine, path = '',
     live.add(key)
 
     const want = wanted(data)
-    if (want) wants.add(want)
+    for (const w of partsOf(want)) if (w) wants.add(w)
     if (want == (held.get(key) ?? null) || inflight.has(key)) return
 
     inflight.add(key)
@@ -367,7 +381,8 @@ export default async function resolveMedia(graph, engine, path = '',
 // Every cache key the worker might be holding.  All of them are sent every
 // time, so switching a component from one kind of media to another leaves
 // nothing of the old behind -- including a take, which a newly loaded sample
-// replaces.
+// replaces.  Bar `_banks`: a banked holder is sent its banks every time, and an
+// audition is heard on the bank on show rather than in place of them all.
 const CLEAR = {_levels: null, _size: null, _window: null, _frozen: null,
   _take: null, _frame: null}
 
@@ -483,6 +498,29 @@ const decodeOnce = (data, engine, cid, want) => {
 }
 
 
+// A Wavetable's banks, each decoded -- and cached -- as a holder of its own would
+// be, so an edit to one bank decodes that one.  A bank whose file is missing
+// plays the default and is blamed by itself, at its own place in the bag (see
+// projectErrors, components/ErrorPanel.vue).
+const decodeBanks = (data, engine, key, cid, port) =>
+  Promise.all(data.banks.map(async (bank, i) => {
+    const want = wanted(bank)
+    if (!want) return null
+
+    try {
+      return await decodeOnce(bank, engine, cid, want)
+
+    } catch (e) {
+      if (typeof bank.src == 'string' && bank.src)
+        mediaFailed(bank.src, {key: `${key}[${i}]`, cid, port, data: bank,
+          path: ['data', 'banks', i]})
+
+      console.log(`Media ${want} unavailable: ${e.message}`)
+      return null
+    }
+  }))
+
+
 // Hand a component its media, or clear it back to the default.  `held` is set
 // either way, so an unavailable file falls back instead of refetching on every
 // command; nothing here is persisted, so a reload retries.
@@ -512,7 +550,9 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
 
   if (want)
     try {
-      Object.assign(values, await decodeOnce(data, engine, cid, want))
+      Object.assign(values, Array.isArray(data.banks)
+        ? {_banks: await decodeBanks(data, engine, key, cid, port)}
+        : await decodeOnce(data, engine, cid, want))
 
     } catch (e) {
       // The fall back below is the whole of what the user saw until now: the

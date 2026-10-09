@@ -483,7 +483,7 @@
               "layout": {
                 "x": 50,
                 "y": 32,
-                "width": 3,
+                "width": 4,
                 "height": 2
               },
               "cat": "oscillator",
@@ -1152,7 +1152,7 @@
               "layout": {
                 "x": 50,
                 "y": 32,
-                "width": 3,
+                "width": 4,
                 "height": 2
               },
               "cat": "oscillator",
@@ -2008,6 +2008,9 @@
         },
         "note": {
           "type": "note"
+        },
+        "bank": {
+          "type": "signal"
         }
       },
       "outputs": {
@@ -2277,6 +2280,19 @@
           "input": "fmMode",
           "r": 0,
           "b": null
+        },
+        {
+          "ui": "port",
+          "input": "bank",
+          "ref": {
+            "id": "wt",
+            "port": "bank"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 52
         }
       ],
       "data": {
@@ -2379,7 +2395,7 @@
                   "ui": "port",
                   "color": "#888",
                   "units": "px",
-                  "t": 20,
+                  "t": 16,
                   "l": -10,
                   "w": 8,
                   "h": 8
@@ -2399,7 +2415,7 @@
                   "ui": "port",
                   "color": "#888",
                   "units": "px",
-                  "t": 20,
+                  "t": 16,
                   "r": -10,
                   "w": 8,
                   "h": 8
@@ -2500,6 +2516,9 @@
                   "max": 1,
                   "default": 1,
                   "value": 1
+                },
+                "bank": {
+                  "type": "signal"
                 }
               },
               "outputs": {
@@ -2511,10 +2530,14 @@
                 "wave": {}
               },
               "data": {
-                "src": null,
-                "name": "default",
-                "frameSize": 2048,
-                "table": null
+                "bank": 0,
+                "banks": [
+                  {
+                    "src": null,
+                    "name": "default",
+                    "frameSize": 2048
+                  }
+                ]
               },
               "type": "Wavetable",
               "disabled": false,
@@ -2646,7 +2669,7 @@
                   "ui": "port",
                   "color": "#888",
                   "units": "px",
-                  "t": 20,
+                  "t": 16,
                   "l": -10,
                   "w": 8,
                   "h": 8
@@ -2656,7 +2679,7 @@
                   "ui": "port",
                   "color": "#888",
                   "units": "px",
-                  "t": 36,
+                  "t": 28,
                   "l": -10,
                   "w": 8,
                   "h": 8
@@ -2670,6 +2693,14 @@
                   "r": -10,
                   "w": 8,
                   "h": 8
+                },
+                {
+                  "input": "bank",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 40,
+                  "l": -10
                 }
               ]
             }
@@ -3242,10 +3273,14 @@
                 "wave": {}
               },
               "data": {
-                "src": null,
-                "name": "default",
-                "frameSize": 2048,
-                "table": null
+                "bank": 0,
+                "banks": [
+                  {
+                    "src": null,
+                    "name": "default",
+                    "frameSize": 2048
+                  }
+                ]
               },
               "type": "Wavetable",
               "disabled": false,

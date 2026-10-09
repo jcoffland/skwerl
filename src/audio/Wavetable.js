@@ -1,7 +1,8 @@
-import WaveTable, {WaveMorph, sampleFarrow, levelFade}
+import WaveTable, {WaveMorph, sampleFarrow, levelFade, wavePos}
   from '../algo/WaveTable.js'
 import WaveKernel  from '../algo/WaveKernel.js'
 import VoiceValues from '../engine/VoiceValues.js'
+import {bankAt}    from '../algo/util.js'
 import UnisonStack, {MAX, UNISON_MAX, lanesFor, unisonPorts}
   from '../algo/unison.js'
 
@@ -21,13 +22,18 @@ import UnisonStack, {MAX, UNISON_MAX, lanesFor, unisonPorts}
 // stack on its rising edge; a backwards jump of more than half a cycle is
 // caught as well, which covers a hard sync arriving with no gate.
 //
-// The table itself lives in config.data: `src` names a media-library file,
-// `table` holds an embedded copy for one loaded from elsewhere, and `frames`
-// holds a frame DOCUMENT the patch owns outright -- the same document a
-// distortion's curves are, since `T_k(cos t) = cos kt` makes a stack of transfer
-// curves and a wavetable the same object (see engine/frameDoc.js and
-// docs/Wavetable_Editor.md).  Either way the samples reach this side as
-// `_levels`, a pyramid built by MediaResolve on the main thread -- see onEdit.
+// The tables live in config.data as BANKS, `banks[i]` each one table: `src`
+// names a media-library file, `table` holds an embedded copy for one loaded from
+// elsewhere, and `frames` holds a frame DOCUMENT the patch owns outright -- the
+// same document a distortion's curves are, since `T_k(cos t) = cos kt` makes a
+// stack of transfer curves and a wavetable the same object (see
+// engine/frameDoc.js and docs/Wavetable_Editor.md).  Either way the samples
+// reach this side as `_banks`, a pyramid per bank built by MediaResolve on the
+// main thread -- see onEdit.
+//
+// `bank` is the one on show, which plays unless a wired `bank` input picks
+// another -- per voice, so velocity can choose a table.  A voice whose table
+// changes under it crossfades; one starting a note cuts straight over.
 
 const FADE  = 0.01   // seconds to crossfade a table swap
 const pWrap = p => p - Math.floor(p)
@@ -73,19 +79,30 @@ export default class Wavetable {
     this.kFade  = new Float64Array(MAX)
     this.kSlot  = new Int32Array(MAX)
 
-    this.morph    = new WaveMorph()
-    this.table    = WaveTable.default()
-    this.kernel   = WaveKernel.create(this.table.size)
+    // A table per bank, the one on show, and every table built so far by the
+    // pyramid it was built from (see tableOf)
+    this.tables = [WaveTable.default()]
+    this.edited = 0
+    this.made   = new WeakMap
 
-    // Where each voice is in the table, for the front panel
-    this.vIndex = new Float64Array(ctx.voices.length)
-    this.shown  = new VoiceValues(ctx.voices.length)
+    // The SIMD kernel and the morph scratch it reads, one pair per frame size:
+    // the kernel is sized to a table, and the morph's banks live in its memory
+    this.kits = new Map
+    this.kitFor(WaveTable.default().size)
+
+    // Where each voice is -- which bank, and where in its table -- for the
+    // front panel
+    this.vBank  = new Int32Array(nv)
+    this.wired  = false                 // whether anything picks the bank
+    this.vIndex = new Float64Array(nv)
+    this.shown  = new VoiceValues(nv)
 
     // Swapping tables mid-note steps the waveform, so the old one is held and
-    // crossfaded out.  fadePos runs 0..1 across the whole block set, not per
-    // voice, since the swap is global.
-    this.fadeFrom = null
-    this.fadePos  = 1
+    // crossfaded out.  Per voice, since each reads its own bank: the table it
+    // reads, the one fading out, and how far the fade has got.
+    this.vTable   = new Array(nv).fill(this.tables[0])
+    this.vFrom    = new Array(nv).fill(null)
+    this.vFade    = new Float64Array(nv).fill(1)
     this.fadeStep = 1 / Math.max(1, ctx.rate * FADE)
   }
 
@@ -110,6 +127,7 @@ export default class Wavetable {
 
         bipolar: {type: 'scalar', min: 0, max: 1, default: 1},
         smooth:  {type: 'scalar', min: 0, max: 1, default: 1},
+        bank:    {type: 'signal'},        // [0, 1] across the banks
       },
 
       outputs: {signal: {type: 'audio'}},
@@ -118,60 +136,101 @@ export default class Wavetable {
       // inputs before state, so it would collide with the index input
       state:   {wave: {}},
 
-      // src/name identify a media-library table; the samples are fetched from
-      // it and pushed separately, so nothing large is persisted.  `frames` is
-      // the other way to hold one: the DESCRIPTIONS, in the patch, editable --
-      // which is what the panel's `Edit frames` turns a reference into, and which
-      // takes precedence over `src` when it is there.
-      data: {src: null, name: 'default', frameSize: 2048, table: null,
-        frames: null, frame: 0},
+      // A bank's src/name identify a media-library table; the samples are
+      // fetched from it and pushed separately, so nothing large is persisted.
+      // `frames` is the other way to hold one: the DESCRIPTIONS, in the patch
+      // -- which an older project may still hold, and which takes precedence
+      // over `src` when it is there.  `bank` is the one on show.
+      data: {banks: [{src: null, name: 'default'}], bank: 0, frame: 0},
 
 }
   }
 
 
-  // config.data changed.  The samples arrive as a prebuilt pyramid (_levels)
+  // config.data changed.  The samples arrive as prebuilt pyramids (_banks)
   // pushed by MediaResolve -- decoding and building here would stall the audio
   // thread for tens of milliseconds, which is a dropout.  No levels yet means
   // the built-in default, which is also what plays until they arrive.
+  //
+  // `_levels` on the bag itself is an AUDITION, a table heard on the bank on
+  // show without being committed to it (see MediaResolve.audition,
+  // components/WaveDocEditor.hear).  The next resolve clears it.
   onEdit(config) {
-    const data = config.data || {}
-    let next   = WaveTable.default()
+    const data  = config.data || {}
+    const n     = Math.max(1, data.banks?.length ?? 0)
+    this.edited = 0 < data.bank && data.bank < n ? data.bank : 0
 
     // One frame rebuilt, which is what a drag in the frames editor pushes: it is
     // spliced into the pyramid this component is already playing, with no
     // crossfade -- the shape is being dragged, and a 10ms fade per mouse move is
     // a tremolo (see engine/MediaResolve.previewFrame).
     //
-    // Only into a pyramid pushed FOR this component: the built-in default is
-    // shared by every oscillator playing it.  Identity, not contents: the push
-    // arrives cloned, so a repeat means another edit and any other data change
-    // means none.
-    if (data._frame && data._frame !== this._frame && data._levels) {
+    // Only into a pyramid pushed FOR this component, the bank on show's: the
+    // built-in default is shared by every oscillator playing it.  Identity, not
+    // contents: the push arrives cloned, so a repeat means another edit and any
+    // other data change means none.
+    const on = this.tables[this.edited]
+
+    if (data._frame && data._frame !== this._frame &&
+        on && on !== WaveTable.default()) {
       this._frame = data._frame
-      if (this.table.setFrame(data._frame.index, data._frame.levels))
-        this.morph.invalidate()
+      if (on.setFrame(data._frame.index, data._frame.levels))
+        for (const kit of this.kits.values()) kit.morph.invalidate()
       return
     }
 
+    this._frame = data._frame ?? null
+
+    // A voice moves onto its new table in process(), which is where it knows
+    // whether it is mid-note
+    this.tables = Array.from({length: n}, (_, i) => this.tableOf(data._banks?.[i]))
+    if (data._levels) this.tables[this.edited] = this.tableOf(data)
+
+    for (const t of this.tables) this.kitFor(t.size)
+  }
+
+
+  // A bag's table, built once per pyramid: an edit that leaves the samples
+  // alone leaves the voices reading the same table, and so does not fade
+  tableOf(bag) {
+    const levels = bag?._levels
+    if (!levels) return WaveTable.default()
+
+    let t = this.made.get(levels)
+    if (t) return t
+
     try {
-      if (data._levels)
-        next = WaveTable.fromLevels(data._levels, data._size || 2048)
+      t = WaveTable.fromLevels(levels, bag._size || 2048)
 
     } catch (e) {
       console.log(`Wavetable: bad table data (${e.message})`)
+      return WaveTable.default()
     }
 
-    if (next === this.table) return
+    this.made.set(levels, t)
+    return t
+  }
 
-    this._frame = data._frame ?? null
 
-    this.fadeFrom = this.table
-    this.fadePos  = 0
-    this.table    = next
+  kitFor(size) {
+    if (!this.kits.has(size))
+      this.kits.set(size, {kernel: WaveKernel.create(size), morph: new WaveMorph})
 
-    if (!this.kernel || this.kernel.size != next.size)
-      this.kernel = WaveKernel.create(next.size)
+    return this.kits.get(size)
+  }
+
+
+  // The table voice `vo` reads this block: crossfaded onto where it changed
+  // under a sounding note -- a bank switched, or the table replaced -- and cut
+  // straight to at a note's start, whose onset is a step anyway
+  swap(vo, want, cut) {
+    if (want === this.vTable[vo]) return want
+
+    this.vFrom[vo]  = cut ? null : this.vTable[vo]
+    this.vFade[vo]  = cut ? 1 : 0
+    this.vTable[vo] = want
+
+    return want
   }
 
 
@@ -180,21 +239,29 @@ export default class Wavetable {
   // the one channel a linked compound's face carries -- a library Wavetable Osc
   // holds the face alone, with no inner component to subscribe (see
   // VoiceValues).
+  //
+  // A voice's bank is -1 where nothing is wired to `bank`: whichever is on show,
+  // as PianoRoll.update says it.
   update(config, ctx) {
-    this.shown.update(config, ctx, 'wave', vo => this.vIndex[vo])
+    this.shown.update(config, ctx, 'wave',
+      vo => wavePos(this.wired ? this.vBank[vo] : -1, this.vIndex[vo]))
   }
 
 
-  // Gate edges for a voice, once ahead of the per-channel passes
+  // Gate edges for a voice, once ahead of the per-channel passes, and whether
+  // there was one
   edges(vo, gate) {
-    let lg = this.lastGate[vo]
+    let lg  = this.lastGate[vo]
+    let hit = 0
 
     for (let s = 0; s < _BLOCK_; s++) {
       this.gbuf[s] = 0 < gate[s] && lg <= 0 ? 1 : 0
+      hit |= this.gbuf[s]
       lg = gate[s]
     }
 
     this.lastGate[vo] = lg
+    return hit
   }
 
 
@@ -299,8 +366,8 @@ export default class Wavetable {
   // The kernel accumulates across calls, so it is reset once and finished
   // once, and each lane's phase is read back into the component's own state --
   // the JS reader has to be able to take over on the next block.
-  kernelPass(wt, lay, n, base, smooth, pi, both, ch) {
-    const kn = this.kernel
+  kernelPass(kit, wt, lay, n, base, smooth, pi, both, ch) {
+    const kn = kit.kernel
 
     kn.samples(this.dbuf, this.pbuf, this.rst)
     kn.reset()
@@ -330,8 +397,8 @@ export default class Wavetable {
 
       if (!i) continue
 
-      this.morph.level(k)
-      if (faded) this.morph.level(k + 1)
+      kit.morph.level(k)
+      if (faded) kit.morph.level(k + 1)
 
       const to = (i + 3) & ~3
       kn.pad(i, to)
@@ -353,18 +420,22 @@ export default class Wavetable {
 
 
   process(inputs, outputs, ctx) {
-    const wt   = this.table
     const mode = inputs.spread
-
-    // Table being crossfaded out, if any.  Every voice walks the same ramp,
-    // so it is read from the block's start position and advanced once at the
-    // end.
-    const from  = this.fadePos < 1 ? this.fadeFrom : null
-    const start = this.fadePos
-    const step  = this.fadeStep
+    const step = this.fadeStep
+    const nb   = this.tables.length
+    this.wired = !!inputs.bank?.connected
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
+
+      // This voice's bank, and the table being crossfaded out, if any -- read
+      // from the block's start position and advanced once at the end
+      const edge  = this.edges(vo, inputs.gate[vo])
+      const bank  = this.vBank[vo] = bankAt(inputs.bank, vo, nb, this.edited)
+      const wt    = this.swap(vo, this.tables[bank], edge)
+      const kit   = this.kits.get(wt.size)
+      const from  = this.vFrom[vo]
+      const start = this.vFade[vo]
 
       const bipolar = 0 < inputs.bipolar[vo]
       const smooth  = 0 < inputs.smooth[vo]
@@ -390,15 +461,13 @@ export default class Wavetable {
         lay.grew = -1
       }
 
-      this.edges(vo, inputs.gate[vo])
-
       // A held index lets one morphed cycle stand in for the frame pair.  The
       // fade path reads two tables whose frame counts may differ, so it keeps
       // to the general one for the 10ms it lasts.
       const flat = this.frames(inputs.index[vo], wt.last) && !from
       if (flat)
-        this.morph.begin(wt, this.a0buf[0], this.a1buf[0], this.fbuf[0],
-          this.kernel?.bank)
+        kit.morph.begin(wt, this.a0buf[0], this.a1buf[0], this.fbuf[0],
+          kit.kernel?.bank)
 
       const both = _CHS_ == 2 && this.synced(vo, n, phase)
       const accL = this.accL
@@ -413,10 +482,10 @@ export default class Wavetable {
 
         // A four-wide group does four lanes' work whatever `n` is, and the
         // per-block cost is the same either way, so one lane loses to JS
-        if (flat && this.kernel && 1 < n) {
-          this.kernelPass(wt, lay, n, base, smooth, pi, both, ch)
-          this.emit(outputs.signal[vo][ch], this.kernel.outL, bipolar)
-          if (both) this.emit(outputs.signal[vo][1], this.kernel.outR, bipolar)
+        if (flat && kit.kernel && 1 < n) {
+          this.kernelPass(kit, wt, lay, n, base, smooth, pi, both, ch)
+          this.emit(outputs.signal[vo][ch], kit.kernel.outL, bipolar)
+          if (both) this.emit(outputs.signal[vo][1], kit.kernel.outR, bipolar)
           continue
         }
 
@@ -443,8 +512,8 @@ export default class Wavetable {
           // a phase in [0, 2) lands on exactly the taps its wrapped self would
           if (flat) {
             const L0 = wt.size >> k
-            const b0 = this.morph.level(k)
-            const b1 = 0 < f ? this.morph.level(k + 1) : null
+            const b0 = kit.morph.level(k)
+            const b1 = 0 < f ? kit.morph.level(k + 1) : null
 
             for (let s = 0; s < _BLOCK_; s++) {
               uph = this.rst[s] ? this.pbuf[s]
@@ -495,14 +564,13 @@ export default class Wavetable {
 
       // Where this voice ended the block, for the front panel
       this.vIndex[vo] = this.ibuf[_BLOCK_ - 1]
-    }
 
-    // One ramp for the whole block, whatever the voices did
-    if (from) {
-      this.fadePos = start + _BLOCK_ * step
-      if (1 <= this.fadePos) {
-        this.fadePos  = 1
-        this.fadeFrom = null
+      if (from) {
+        this.vFade[vo] = start + _BLOCK_ * step
+        if (1 <= this.vFade[vo]) {
+          this.vFade[vo] = 1
+          this.vFrom[vo] = null
+        }
       }
     }
   }

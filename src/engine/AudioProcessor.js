@@ -514,10 +514,11 @@ class AudioProcessor extends AudioWorkletProcessor {
     // Where the transport is heading: the loop region's end while the head is
     // inside it, else the song's own.  A region only takes hold once the head
     // reaches it, so playing in from before it runs through as written, and
-    // anything past it plays out to the end.
+    // anything past it plays out to the end.  A head ON its end wraps: that is
+    // where a seek clamped to the song's end lands, and it ended the song.
     const pos0 = timed ? ctx.songTime : this.beat
     this.wrap  = this.loop && this.loopStart < this.loopEnd &&
-      this.loopStart <= pos0 && pos0 < this.loopEnd
+      this.loopStart <= pos0 && pos0 <= this.loopEnd
     const bound = this.wrap ? this.loopEnd : this.length
 
     for (let i = 0; i < 128; i++) {

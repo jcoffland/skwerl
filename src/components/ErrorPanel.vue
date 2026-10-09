@@ -98,7 +98,7 @@ export default {
       const holders = mediaHolders(err)
 
       for (const h of holders) {
-        const {patch, inverse} = bagPatch(h.data, ['data'], next)
+        const {patch, inverse} = bagPatch(h.data, h.path, next)
 
         this.$root.command('edit',
           {id: h.cid, port: h.port, patch, inverse, desc: 'relink media'})

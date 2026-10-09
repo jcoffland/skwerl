@@ -117,6 +117,16 @@ The offsets are a fixed set, so full spread is still the same sound every time.
 Three of the first four offsets land within **0.5%** of a cycle, so on a 5-lane
 stack **100%** is *louder* than **50%**.
 
+## input.bank
+
+Which bank's table each voice plays, **0** to **1** split evenly between them:
+with four, **0** up to **0.25** is the first and **0.75** up to **1** the last.
+Per voice, read once a block, so velocity or a note's own modulation can choose
+a table.  Wire-only; unwired, the bank on show plays.
+
+A voice switched mid-note crossfades over **10ms**; one starting a note cuts
+straight over.
+
 ## input.bipolar
 
 Off, the output is mapped to **0**..**1** instead of **-1**..**1**: halved and
@@ -145,6 +155,10 @@ never the detail.
 - **Click** it to open the panel, or in the panel to open the browser -- as does the folder in the corner.
 - **Click** an entry in the browser to select and audition it; only Load commits.
 - **Drop** a wavetable on it from the library to load with no browser at all.
+
+On the grid it shows the bank playing -- the newest note's, where `bank` is
+wired -- and otherwise the bank on show, which is what the panel always shows.
+Loading loads into the bank drawn; the banks themselves are in the panel.
 
 Only the table's identity is stored, so the project never carries the samples.
 Frame size comes from the WAV's `clm ` chunk, or the first of 2048, 4096, 1024,

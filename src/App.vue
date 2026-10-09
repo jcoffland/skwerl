@@ -1342,6 +1342,8 @@ export default {
     async fileHistory(item) {
       const version = await this.$refs.versionsDialog.open(item.uri, item.name)
       if (!version) return
+      if (version.current) return item.kind == 'project'
+        ? this.openProjectMedia(item.uri) : panel.openMedia(item)
 
       const at   = versionURI(item.uri, version)
       const when = new Date(version.stamp).toLocaleString()
@@ -1368,8 +1370,11 @@ export default {
     // ...and one library entry's, in the entry's editor
     async entryHistory(ref) {
       const version = await this.$refs.versionsDialog.open(
-        libraries.entryURI(ref.lib, ref.name), ref.name)
+        libraries.entryURI(ref.lib, ref.name), ref.name,
+        await libraries.current(ref.lib, ref.name))
       if (!version) return
+      if (version.current)
+        return this.editLibComponent({...deepRaw(libraries.get(ref)), ref})
 
       try {this.editLibComponent(
         await libraries.versionOf(ref.lib, ref.name, version), version.stamp)}

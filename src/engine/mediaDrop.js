@@ -81,7 +81,7 @@ export async function mediaData(uri) {
   // fetched by MediaResolve, which is also what renders a frame document into
   // them, so nothing here has to know which of the two it got.
   case 'wavetable':
-    return {src: uri, table: null, name: stemName(path)}
+    return {banks: [{src: uri, name: stemName(path)}], bank: 0}
 
   case 'sample': case 'recording':
     return {src: uri, name: baseName(path)}

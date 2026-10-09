@@ -1,12 +1,14 @@
 <script>
 import panelHost     from '../panelHost.js'
 import editHost      from '../editHost.js'
+import tableAudition from '../tableAudition.js'
 import PanelCtrl     from '../PanelCtrl.vue'
 import PanelFile     from '../PanelFile.vue'
 import FrameEditor   from '../FrameEditor.vue'
 import PanelView     from '../PanelView.vue'
 import WaveDocEditor from '../../components/WaveDocEditor.vue'
 import MediaGallery  from '../../components/MediaGallery.vue'
+import {relinkFields, bagPatch} from '../../engine/relink.js'
 
 const VOICE  = ['index', 'unison', 'detune', 'width', 'phspread']
 const SHAPE  = ['spread']
@@ -33,11 +35,14 @@ const SWITCH = ['bipolar', 'smooth']
 // `comp.data` outright: on a compound's face that is the leaf behind the
 // element (or the face's own store), which is what lets this panel open on the
 // library Wavetable Osc (see panelHost and panels/index.panelFor).
+//
+// The tables are BANKS, and what is shown, opened and edited is the bank on
+// show.
 export default {
   name:       'WavetablePanel',
   components: {PanelCtrl, PanelFile, FrameEditor, PanelView, WaveDocEditor,
     MediaGallery},
-  mixins:     [panelHost, editHost],
+  mixins:     [panelHost, editHost, tableAudition],
 
   // A toolbar over one picture: 47px of bar and the 80px every panel picture
   // floors at.  Below this the HOST scrolls -- this panel used to scroll
@@ -55,15 +60,24 @@ export default {
   watch: {id() {this.editing = false}},
 
 
+  unmounted() {this.revert()},
+
+
   computed: {
     voice()    {return VOICE},
     shape()    {return SHAPE},
     switches() {return SWITCH},
 
-    name() {return this.comp?.name || this.bag?.name || 'Wavetable'},
+    name() {return this.comp?.name || this.table.name || 'Wavetable'},
 
-    // Where a session hears its edits: this oscillator, by the element's name
-    audition() {return {id: this.id, port: this.port}},
+    // The banks, which is on show, and its table's bag
+    banks()  {return this.bag?.banks ?? []},
+    onShow() {return this.bag?.bank ?? 0},
+    table()  {return this.banks[this.onShow] ?? {}},
+
+    // Where a session hears its edits, and the browser what it is choosing
+    // between: this oscillator, by the element's name
+    auditionAt() {return {id: this.id, port: this.port}},
 
     // ...and what is on show outside one: the table as the face draws it, which
     // reads a file where it has one -- the document view reads only frames the
@@ -78,26 +92,71 @@ export default {
 
 
   methods: {
+    // Closed with nothing picked: back to the table it holds
+    onClose() {
+      this.browsing = null
+      this.revert()
+    },
+
+
     // Opening a file means PLAY that file, which is what it means on the view's
     // own folder icon too.  Undoable, because it is a real change to the patch.
     // An inline table an older project held goes with it: a reference is the
     // one way a table is held now.
     onPick(files) {
       this.browsing = null
+      this.keepAudition()
       const uri = files?.[0]?.uri
-      if (uri) this.pointAt(uri, 'load wavetable')
+      if (uri) this.pointAt(uri, 'load wavetable', files[0].name)
     },
 
 
-    // ...and a session saved As, which is this oscillator's table from now on
-    pointAt(uri, desc) {
-      const d = this.bag ?? {}
+    // ...and a session saved As, which is this bank's table from now on.  Its
+    // name with it, which the file's path gives where the library's does not
+    // (see engine/relink.js, which the face's own load goes through too).
+    pointAt(uri, desc, name) {
+      const {patch, inverse} = bagPatch(this.table,
+        ['data', 'banks', this.onShow], relinkFields('wavetable', uri, name))
 
-      this.hostEdit([['set', ['data', 'src'], uri],
-        ['set', ['data', 'frames'], null], ['set', ['data', 'table'], null]],
-      [['set', ['data', 'src'], d.src ?? null],
-        ['set', ['data', 'frames'], d.frames ?? null],
-        ['set', ['data', 'table'], d.table ?? null]], desc)
+      this.hostEdit(patch, inverse, desc)
+    },
+
+
+    // --- Banks ----------------------------------------------------------------
+    // As a Piano Roll's: which is on show is what plays where nothing is wired
+    // to `bank`, so switching is an undoable edit (see NoteEditor.setBank)
+    setBank(i) {
+      i = Math.max(0, Math.min(i, this.banks.length - 1))
+      if (i == this.onShow) return
+
+      this.hostEdit([['set', ['data', 'bank'], i]],
+        [['set', ['data', 'bank'], this.onShow]], 'switch bank')
+    },
+
+
+    // A new bank after the last, on show: the default table, or a copy of the
+    // one on show
+    addBank(copy) {
+      const i = this.banks.length
+      const b = copy ? JSON.parse(JSON.stringify(this.table))
+        : {src: null, name: 'default'}
+
+      this.hostEdit(
+        [['ins', ['data', 'banks', i], b], ['set', ['data', 'bank'], i]],
+        [['set', ['data', 'bank'], this.onShow], ['del', ['data', 'banks', i]]],
+        copy ? 'duplicate bank' : 'add bank')
+    },
+
+
+    delBank() {
+      if (this.banks.length < 2) return
+      const i = this.onShow
+
+      this.hostEdit(
+        [['del', ['data', 'banks', i]],
+          ['set', ['data', 'bank'], Math.min(i, this.banks.length - 2)]],
+        [['ins', ['data', 'banks', i], this.table], ['set', ['data', 'bank'], i]],
+        'delete bank')
     },
   },
 }
@@ -107,7 +166,7 @@ export default {
 <template lang="pug">
 .wt-panel
   //- Editing: a session on the file, heard here and saved there
-  WaveDocEditor(v-if="editing", :bag="bag", :audition="audition",
+  WaveDocEditor(v-if="editing", :bag="table", :audition="auditionAt",
     @saved="pointAt($event, 'save wavetable')", @done="editing = false",
     @msg="$root.message($event)")
 
@@ -118,6 +177,22 @@ export default {
     template(#file)
       PanelFile(openTitle="Open a wavetable or document", :save="false",
         @open="browsing = 'open'")
+
+    //- The banks, and which is on show: what Open opens into and the pencil
+    //- edits
+    template(#tools)
+      span Banks:
+      button(v-help="'part.banks'", @click="setBank(onShow - 1)",
+        title="Previous bank") ‹
+      span.wt-bank(v-help="'part.banks'") {{onShow + 1}}/{{banks.length}}
+      button(v-help="'part.banks'", @click="setBank(onShow + 1)",
+        title="Next bank") ›
+      button(v-help="'part.banks'", @click="addBank(false)", title="Add bank") +
+      button(v-help="'part.banks'", @click="addBank(true)",
+        title="Duplicate bank") ⧉
+      button(v-help="'part.banks'", @click="delBank",
+        :disabled="banks.length < 2", title="Delete bank") ✕
+      span.pb-rule
     template(#wave)
       PanelView.fe-vis(key="wave", :el="waveEl")
 
@@ -130,7 +205,7 @@ export default {
       PanelCtrl.wt-sw(v-for="p of switches", :key="p", :port="p")
 
   MediaGallery(v-if="browsing", :mode="browsing", place="wavetable",
-    :name="name", @pick="onPick", @close="browsing = null")
+    :name="name", @pick="onPick", @audition="onAudition", @close="onClose")
 </template>
 
 
@@ -184,4 +259,8 @@ export default {
     flex none
     width 56px
     height 26px
+
+  .wt-bank
+    min-width 34px
+    text-align center
 </style>

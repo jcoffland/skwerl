@@ -33,8 +33,10 @@ async function both(blocks, script) {
   const b = withoutK.run(blocks, script)
   WaveKernel.attach(saved)
 
-  const used = withK.graph.components.get('wt').comp.kernel
-  const none = withoutK.graph.components.get('wt').comp.kernel
+  // The kernel of the one frame size playing (see Wavetable.kitFor)
+  const kernel = e => [...e.graph.components.get('wt').comp.kits.values()][0].kernel
+  const used = kernel(withK)
+  const none = kernel(withoutK)
   return {a, b, used, none}
 }
 

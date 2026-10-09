@@ -124,6 +124,15 @@ export const smooth = (value, target, r = rConst, min = 0.01) => {
 }
 
 
+// A `bank` input: [0, 1] across `n` banks, each an equal 1/n of it.  Read once
+// a block, at its last sample, so a note starting mid-block plays its own bank.
+// Unwired, the bank on show plays.
+export const bankOf = (v, n) => 0 < v ? Math.min(n - 1, Math.floor(v * n)) : 0
+
+export const bankAt = (input, vo, n, shown) =>
+  input?.connected ? bankOf(input[vo][_BLOCK_ - 1], n) : shown
+
+
 // One-pole low-pass coefficient for a cutoff in Hz.  1 is no filtering at all,
 // which the exponential never quite reaches, so a port's maximum has to be
 // mapped to it by the caller if that maximum is meant to be transparent.

@@ -75,10 +75,11 @@ export default {
   // element naming what is edited -- its face element, or a clip's path (see
   // ui/panels/Lanes.vue) -- and where it is playing, in beats into the pattern
   props: {
-    compID: {type: String},
-    comp:   {type: Object},
-    el:     {type: Object, default: {}},
-    head:   {type: Number, default: -1},
+    compID:   {type: String},
+    comp:     {type: Object},
+    el:       {type: Object, default: {}},
+    head:     {type: Number, default: -1},
+    headBank: {type: Number, default: -1},    // ...and the bank it is in
   },
 
   emits: ['close'],
@@ -195,6 +196,12 @@ export default {
       if (!this.banked) return ''
 
       return `${d.pattern + 1}/${d.patterns.length}`
+    },
+
+    // Where a wired `bank` has the head in another bank than the one on show
+    playOther() {
+      const b = this.headBank
+      return this.banked && 0 <= b && b != this.data.pattern
     },
 
 
@@ -1800,6 +1807,8 @@ export default {
       button(v-help="'part.banks'", @click="addBank", title="Add bank") +
       button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
       button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
+      span.pr-playing(v-if="playOther", v-help="'part.banks'",
+        title="The bank playing") ▶ {{headBank + 1}}
 
     label.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag its edges in the ruler")
@@ -1868,6 +1877,10 @@ export default {
     .pr-bank
       min-width 34px
       text-align center
+
+    .pr-playing
+      color var(--button-on-ink)
+      white-space nowrap
 
     // The tool dropdown: sized by its glyph, and to the height of the buttons
     // beside it (see components/Select.vue)

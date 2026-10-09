@@ -66,7 +66,8 @@ function faceKeys() {
 export default {
   mixins: [stateSub, prefs, rescaling()],    // the playhead push (see onMessage)
   prefsKind: 'note',
-  data() {return {playhead: 0}},             // beats into the pattern
+  // Beats into the pattern, and the bank it is in: -1 where nothing says
+  data() {return {playhead: 0, playBank: -1}},
 
 
   // None of them reactive: the canvas is drawn imperatively.
@@ -186,7 +187,11 @@ export default {
 
 
   methods: {
-    onMessage(msg) {this.playhead = msg.data},
+    // `[head, bank]` from a Piano Roll or a Beat Seq (see PianoRoll.update)
+    onMessage(msg) {
+      this.playhead = msg.data[0]
+      this.playBank = msg.data[1]
+    },
 
 
     // The view the canvas is drawn against.  A thumbnail is fitted to its own

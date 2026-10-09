@@ -2,13 +2,12 @@ import {Axis, PAD} from './Axis.js'
 import {ScrollBar, SB} from './ScrollBars.js'
 import {edgeAt, paintLoop} from './loopPaint.js'
 import {paintRuler} from './chrome.js'
+import {RULER_ZOOM} from './timeline.js'
 import {wheelAct, wheelPx, isPan} from '../pointer.js'
 import T from '../theme.js'
 
-// A drag up or down the ruler zooms by this much a pixel, as Live's does
-const RULER_ZOOM = 0.01
-
-// ...and a notch of the wheel
+// A notch of the wheel zooms by this much, as a drag on the ruler does by
+// RULER_ZOOM a pixel
 const WHEEL_ZOOM = 0.002
 
 // The numbered bar ruler's height, the same in every editor

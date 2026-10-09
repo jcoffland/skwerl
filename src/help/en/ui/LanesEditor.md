@@ -91,6 +91,18 @@ end, for room to drag a clip into; it does not make the Lanes any longer.
 
 Taller or shorter lanes.  **Ctrl-Shift-wheel** does the same.
 
+## part.ruler
+
+The song, in bars.  The strip along the top is the loop; the rest of it is the
+play head and the view.
+
+- **Click** below the strip to move the play head.
+- **Drag** below the strip to move the view: up zooms in, down zooms out, and sideways scrolls -- what you grabbed stays under the pointer.
+- **Double-click** to play from there.
+- **Drag** in the strip to mark a loop region.
+- **Drag** a region's end to move it, or its middle to move the whole loop.
+- **Alt** ignores the snap for the gesture.
+
 ## part.readout
 
 Where the pointer is, and what the lane under it is worth there.

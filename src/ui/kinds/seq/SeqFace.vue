@@ -50,6 +50,6 @@ export default {
 <template lang="pug">
 .piano-roll.el-stack(:title="inPanel ? null : 'Click to edit'")
   SeqEditor(v-if="inPanel", :compID="compID", :comp="comp", :el="ui",
-    :head="playhead")
+    :head="playhead", :headBank="playBank")
   canvas(v-else, ref="canvas")
 </template>

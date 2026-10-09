@@ -45,7 +45,9 @@ const eq = (name, got, want) =>
 const WT_EL = {state: 'wave', ui: 'wavetable', media: ['wavetable'],
   l: 0, t: 0, w: 4, h: 1.6}
 
-const PWM = {src: 'user://wavetables/PWM.wav', name: 'PWM', frameSize: 2048}
+// A Wavetable's tables are banks (see audio/Wavetable.js); one here
+const bank = table => ({banks: [table], bank: 0})
+const PWM  = bank({src: 'user://wavetables/PWM.wav', name: 'PWM', frameSize: 2048})
 
 const newCompound = data => ({
   type: 'compound', name: 'WT Osc', width: 4, height: 3,
@@ -94,7 +96,7 @@ const e    = await load(local)
 const comp = e.graph.graph.components.wtc
 const leaf = comp.data.graph.components.wt
 
-eq('hoist publishes the leaf table',   pub(comp).wave.data.name, 'PWM')
+eq('hoist publishes the leaf table',   pub(comp).wave.data.banks[0].name, 'PWM')
 check('  as the leaf\'s own bag',      pub(comp).wave.data === leaf.data)
 check('  with a live message index',
   Number.isInteger(pub(comp).wave._index))
@@ -123,12 +125,12 @@ eq('elData on a class component',      elData(leaf, WT_EL), leaf.data)
 
 // ---- 4. an edit from either side lands on one bag -------------------------
 e.graph.command('edit',
-  {id: 'wtc/wt', patch: [['set', ['data', 'name'], 'Basic']]})
-eq('a leaf edit shows on the face',    pub(comp).wave.data.name, 'Basic')
+  {id: 'wtc/wt', patch: [['set', ['data', 'banks', 0, 'name'], 'Basic']]})
+eq('a leaf edit shows on the face',    pub(comp).wave.data.banks[0].name, 'Basic')
 
 e.graph.command('edit',
-  {id: 'wtc', port: 'wave', patch: [['set', ['data', 'name'], 'Saw']]})
-eq('a face edit reaches the leaf',     leaf.data.name, 'Saw')
+  {id: 'wtc', port: 'wave', patch: [['set', ['data', 'banks', 0, 'name'], 'Saw']]})
+eq('a face edit reaches the leaf',     leaf.data.banks[0].name, 'Saw')
 
 
 // ---- 5. what is saved is the declaration, not the hoist -------------------
@@ -142,16 +144,16 @@ eq('a save drops the hoisted data',    Object.keys(saved.state.wave).length, 0)
 eq('  and the hoisted spec',
   Object.keys(saved.inputs.index).filter(k => k != 'value').join(), 'type')
 check('  keeping what the port owns',  saved.inputs.index.value != undefined)
-eq('  keeping the internals',          saved.data.graph.components.wt.data.name,
+eq('  keeping the internals',          saved.data.graph.components.wt.data.banks[0].name,
   'Saw')
 
 const reloaded = (await load(saved)).graph.graph.components.wtc
-eq('a reload publishes it again',      pub(reloaded).wave.data.name, 'Saw')
+eq('a reload publishes it again',      pub(reloaded).wave.data.banks[0].name, 'Saw')
 
 
 // ---- 6. a preview renders from the config alone ---------------------------
 const preview = hoistConfig(JSON.parse(JSON.stringify(faceStrip(local))))
-eq('hoistConfig publishes the face',   pub(preview).wave.data.name, 'PWM')
+eq('hoistConfig publishes the face',   pub(preview).wave.data.banks[0].name, 'PWM')
 eq('  and the port spec',              preview.inputs.index.type, 'signal')
 
 
@@ -173,18 +175,18 @@ const inst = instance({type: 'compound', ref: {lib: 'mine', name: 'WT Osc'},
   x: 1, y: 1})
 const instComp = (await load(inst)).graph.graph.components.wtc
 
-eq('an instance publishes the entry',  pub(instComp).wave.data.name, 'PWM')
+eq('an instance publishes the entry',  pub(instComp).wave.data.banks[0].name, 'PWM')
 
 // Pick another table on the instance's face, save the project, load it again
-pub(instComp).wave.data = {...pub(instComp).wave.data, name: 'Reso',
-  src: 'user://wavetables/Reso.wav'}
+pub(instComp).wave.data = {...pub(instComp).wave.data,
+  banks: [{name: 'Reso', src: 'user://wavetables/Reso.wav'}]}
 
 const stored = JSON.parse(JSON.stringify(refConfig(instComp)))
-eq('the project stores the pick',      stored.state.wave.data.name, 'Reso')
+eq('the project stores the pick',      stored.state.wave.data.banks[0].name, 'Reso')
 
 const back = (await load(instance(stored))).graph.graph.components.wtc
-eq('a reload keeps the pick',          pub(back).wave.data.name, 'Reso')
-eq('  and pushes it to the leaf',      back.data.graph.components.wt.data.name,
+eq('a reload keeps the pick',          pub(back).wave.data.banks[0].name, 'Reso')
+eq('  and pushes it to the leaf',      back.data.graph.components.wt.data.banks[0].name,
   'Reso')
 
 
@@ -227,7 +229,9 @@ const old = instance({type: 'compound', ref: {lib: 'mine', name: 'Old Osc'},
 const oldComp = (await load(old)).graph.graph.components.wtc
 
 eq('a legacy entry is named on load',  oldComp.ui[0].state, 'wave')
-eq('  and keeps the instance pick',    pub(oldComp).wave.data.name, 'Reso')
+// ...from a project saved before banks, so the pick is merged onto the
+// entry's banks as an old shape and upgraded there (see Libraries.pushData)
+eq('  and keeps the instance pick',    pub(oldComp).wave.data.banks[0].name, 'Reso')
 
 // ---- 9. one media holder per bag, addressed by the face -------------------
 // The face name is what the UI auditions and reverts through, so that has to be
@@ -310,7 +314,8 @@ dropMedia()
 const {default: CompGraphHistory} =
   await import(w('engine/CompGraphHistory.js'))
 
-const RESO = {src: 'user://wavetables/Reso.wav', name: 'Reso', frameSize: 2048}
+const RESO = bank({src: 'user://wavetables/Reso.wav', name: 'Reso',
+  frameSize: 2048})
 const two  = buildFace(newCompound(PWM))
 two.data.graph.components.wt2 = {type: 'Wavetable', x: 2, y: 0, data: {...RESO}}
 
@@ -321,13 +326,13 @@ const repoint = {id: 'wtc',
 const worker = await load(two)
 worker.graph.command('edit', repoint)
 eq('the worker re-publishes',
-  pub(worker.graph.graph.components.wtc).wave.data.name, 'Reso')
+  pub(worker.graph.graph.components.wtc).wave.data.banks[0].name, 'Reso')
 
 const ui = new CompGraphHistory()
 ui.command('add-comp', {id: 'wtc', config: hoistConfig(two, 'wtc')})
 ui.command('edit', repoint)
 eq('the UI re-publishes',
-  pub(ui.graph.components.wtc).wave.data.name, 'Reso')
+  pub(ui.graph.components.wtc).wave.data.banks[0].name, 'Reso')
 
 // ---- 11. the face says what each element is -------------------------------
 // Saving an element's contents to the library goes by its kind (see
@@ -396,17 +401,17 @@ eq('  and a local hoist keeps one it is given',
 eq('a view over it publishes the kind',
   pub(uiOuter.graph.components.wtc).wave.type, 'Wavetable')
 eq('  and the bag it draws',
-  pub(uiOuter.graph.components.wtc).wave.data.name,
-  pub(wOuter).wave.data.name)
+  pub(uiOuter.graph.components.wtc).wave.data.banks[0].name,
+  pub(wOuter).wave.data.banks[0].name)
 
 // An edit through the outer face has to land where the instance stores it: the
 // inner face's own entry, which is what a save keeps (see refConfig)
 uiOuter.command('edit', {id: 'wtc', port: 'wave',
-  patch: [['set', ['data', 'name'], 'Reso']]})
+  patch: [['set', ['data', 'banks', 0, 'name'], 'Reso']]})
 
 eq('an edit reaches the instance store',
   refConfig(uiOuter.graph.components.wtc.data.graph.components.wto)
-    .state.wave.data.name, 'Reso')
+    .state.wave.data.banks[0].name, 'Reso')
 
 // A value set on the outer face, two compounds above the leaf it drives.
 //
@@ -604,7 +609,7 @@ eq('a dangling link loads as an empty compound',
   // And the worker publishes a face with them on it, unchanged
   const de = await load(c)
   const dc = de.graph.graph.components.wtc
-  eq('the hoist still publishes the real elements', pub(dc).wave.data.name,
+  eq('the hoist still publishes the real elements', pub(dc).wave.data.banks[0].name,
     'PWM')
   eq('  and nothing for the decorations',
     Object.keys(dc.state).length, Object.keys(c.state).length)

@@ -47,6 +47,7 @@ node test/declick.js      # De-Click: what it repairs, and what it must not touc
 node test/declickref.js   # ...and its maths against slow reference implementations
 node test/convolve.js     # partitioned convolution against the direct sum
 node test/wtedit.js       # a frame edited while it plays: the spliced pyramid
+node test/wtbanks.js      # a Wavetable's banks: which plays, a switch's fade
 node test/curvedoc.js     # a curve has ONE stored shape: the edit, and the undo
 node test/history.js      # one undo history: scopes, visits, conflicts, compounds,
                           # gestures held; Patch's lean and diff; slim deletes

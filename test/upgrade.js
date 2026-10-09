@@ -981,4 +981,50 @@ console.log('\neditor settings under the kind they are for')
 }
 
 
+console.log('\nthe wavetable that became banks')
+{
+  const {fixWavetableBanks} = await import(join(WORK, 'engine/upgrade.js'))
+  const wt = data => upgradeConfig({type: 'Wavetable', x: 0, y: 0, data})
+
+  // A file, as every Wavetable saved before banks holds one
+  same('a file is the one bank, on show',
+    wt({src: 'lib:/wt/saw.wav', name: 'saw', frameSize: 2048, table: null,
+      frames: null, frame: 0}).data,
+    {frame: 0, bank: 0, banks: [{src: 'lib:/wt/saw.wav', name: 'saw',
+      frameSize: 2048}]})
+
+  // ...and a table held inline, either form, kept as it was
+  const doc = [{kind: 'equation', src: 'x'}]
+  same('a document held inline stays inline, in its bank',
+    wt({src: null, name: 'mine', frames: doc}).data,
+    {bank: 0, banks: [{src: null, name: 'mine', frames: doc}]})
+  same('...as does a base64 table',
+    wt({src: null, table: 'AAAA', frameSize: 256}).data,
+    {bank: 0, banks: [{src: null, frameSize: 256, table: 'AAAA'}]})
+
+  // A linked instance stores its element's bag without saying whose it is, so
+  // an old one is merged onto the entry's upgraded leaf before anything can
+  // tell (see Libraries.pushData) -- and its own table wins
+  const merged = {type: 'Wavetable', data: {banks: [{src: null, name: 'default'},
+    {src: 'lib:/wt/b.wav', name: 'b'}], bank: 1, src: 'lib:/wt/mine.wav',
+    name: 'mine'}}
+  fixWavetableBanks(merged)
+  same('an instance`s own table over the entry`s bank on show', merged.data,
+    {banks: [{src: null, name: 'default'},
+      {src: 'lib:/wt/mine.wav', name: 'mine'}], bank: 1})
+
+  const now = {type: 'Wavetable', data: {banks: [{src: 'x'}], bank: 0}}
+  const was = JSON.stringify(now)
+  upgradeConfig(now)
+  upgradeConfig(merged)
+  check('a current one is left alone, twice over',
+    JSON.stringify(now) == was && merged.data.banks.length == 2)
+
+  // Only a Wavetable: a Sampler's `src` is a sample, not a table
+  const smp = {type: 'Sampler', data: {src: 'lib:/s/a.wav', name: 'a'}}
+  upgradeConfig(smp)
+  check('...and nothing else', smp.data.src == 'lib:/s/a.wav' && !smp.data.banks)
+}
+
+
 done('upgrade')

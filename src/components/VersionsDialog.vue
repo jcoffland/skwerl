@@ -31,10 +31,19 @@ export default {
     size, when,
 
 
-    async open(uri, name) {
+    // What stands there now heads the list, under the stamp a save over it
+    // will keep it by (see MediaRegistry.keep).  `current` is the caller's for
+    // what is not a stored file of its own: a library entry.
+    async open(uri, name, current) {
+      if (current === undefined) {
+        const item = await registry.item(uri)
+        current = item?.done && {...item, stamp: item.mtime}
+      }
+
       this.uri      = uri
       this.name     = name
-      this.versions = await registry.versions(uri)
+      this.versions = [...current ? [{...current, current: true}] : [],
+        ...await registry.versions(uri)]
       this.pick     = null
       this.accepted = false
 
@@ -45,7 +54,7 @@ export default {
 
 
     async remove() {
-      if (!this.pick) return
+      if (!this.pick || this.pick.current) return
 
       try {await registry.removeVersion(this.uri, this.pick)}
       catch (e) {return this.$root.message(`Could not delete: ${e.message}`)}
@@ -75,7 +84,8 @@ Dialog.versions-dialog(ref="dialog", icon="history",
     .version(v-for="v in versions", :key="v.stamp",
       :class="{picked: pick == v}", @click="pick = v",
       @dblclick="pick = v; close(true)")
-      span.version-when {{when(v.stamp)}}
+      span.version-when {{v.stamp && when(v.stamp)}}
+        span.version-current(v-if="v.current")  Current
       span.version-size {{size(v.size)}}
 
   template(#footer)
@@ -83,7 +93,7 @@ Dialog.versions-dialog(ref="dialog", icon="history",
       .fa.fa-times
       label Cancel
 
-    button.cancel-button(:inert="!pick", @click="remove")
+    button.cancel-button(:inert="!pick || pick.current", @click="remove")
       .fa.fa-trash
       label Delete
 
@@ -121,6 +131,9 @@ Dialog.versions-dialog(ref="dialog", icon="history",
 
     &.picked
       background #2d4a6b
+
+  .version-current
+    color #9fd
 
   .version-size
     color #888

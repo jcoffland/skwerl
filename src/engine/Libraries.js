@@ -13,7 +13,7 @@ import registry, {parse, format} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
 import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
-import {upgradeConfig} from './upgrade.js'
+import {upgradeConfig, fixWavetableBanks} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
 import {layoutOf}      from './layout.js'
 
@@ -303,6 +303,15 @@ class Libraries {
   }
 
 
+  // ...and what it is now, to head that list.  An entry saved before there
+  // were records has no time of its own.
+  async current(lib, name) {
+    const entry = this.libs[lib]?.components[name]
+    return entry && {stamp: (await this.record(lib, name))?.saved,
+      size: JSON.stringify(entry).length}
+  }
+
+
   // ...and all of what is kept beside one, when it goes
   async dropEntry(lib, name) {
     try {
@@ -424,12 +433,19 @@ const copyOwned = (src, dst) => {
 // Element data goes inward the way a value does: to the endpoint the element
 // maps to.  A nested compound takes it on its own element, and its expansion
 // carries it deeper.
+//
+// An instance saved before its leaf's data changed shape is that old shape
+// merged onto the entry's new one, which only the leaf's class can recognize --
+// the instance stores the bag without saying whose it is (see faceOwn).
 const pushData = (graph, ref, data) => {
   const inner = graph?.components?.[ref.id]
   if (!inner || !data) return
 
   if (inner.type == 'compound') ((inner.state ??= {})[ref.port] ??= {}).data = data
-  else inner.data = {...inner.data, ...data}
+  else {
+    inner.data = {...inner.data, ...data}
+    fixWavetableBanks(inner)
+  }
 }
 
 
@@ -471,6 +487,7 @@ function applyInner(graph, state) {
       copyOwned(v, (comp.inputs ??= {})[port] ??= {})
 
     if (data) comp.data = {...comp.data, ...data}
+    fixWavetableBanks(comp)
   }
 }
 

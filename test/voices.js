@@ -1505,9 +1505,12 @@ const stacked = (n, mode = 'all', extra = {}) => ({
   e.noteOn(64, 0.85)
   e.run(60)
 
+  // ...and its bank with it, -1 being whichever is on show (see WaveTable.wavePos)
+  const {posBank, posIndex} = await import(join(WORK, 'algo/WaveTable.js'))
   check('a wavetable reports the frame each voice is on',
-    Math.abs(last[1] - 0.25) < 0.01 && Math.abs(last[2] - 0.85) < 0.01 &&
-    isNaN(last[3]), [...last.slice(0, 4)].join())
+    Math.abs(posIndex(last[1]) - 0.25) < 0.01 &&
+    Math.abs(posIndex(last[2]) - 0.85) < 0.01 && isNaN(last[3]) &&
+    posBank(last[1]) == -1, [...last.slice(0, 4)].join())
   check('...and which of them sounded last', (last[0] | 0) === 1,
     `voice ${last[0] | 0}`)
 

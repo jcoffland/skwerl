@@ -130,7 +130,8 @@ an event to put its value back to the default.
 ## part.banks
 
 Which pattern is on show, and how many there are.  Only on a Beat Seq: a clip
-is one sequence.
+is one sequence.  Where the `bank` input has the song playing another, **▶**
+says which.
 
 ## part.loop
 
