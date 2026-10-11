@@ -5,6 +5,7 @@
 /.cache
 /media/wavetables
 /media/samples
+/media/pm6
 /*.skwerl*
 /tools
 /*.wav
