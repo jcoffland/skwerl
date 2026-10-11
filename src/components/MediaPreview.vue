@@ -7,10 +7,11 @@ import {KINDS, parse, isSampleDoc} from '../engine/MediaRegistry.js'
 import {clipFrom} from '../engine/kinds/index.js'
 import {barBeats}     from '../engine/MusicalTime.js'
 import {uiForMedia, clipSpec, drawClip}    from '../ui/kinds/index.js'
-import {PHOSPHOR}     from '../ui/voiceColor.js'
+import {PHOSPHOR, hotColor} from '../ui/voiceColor.js'
 import T              from '../ui/theme.js'
 import {paintStrips} from '../ui/lanes/lanePaint.js'
 import {sizeText}     from '../engine/mediaTree.js'
+import {drawAlgo}     from '../ui/pm6Algo.js'
 
 
 // What a media item looks like: a canvas for the kinds that draw as something,
@@ -140,6 +141,7 @@ export default {
         d.trim  ? `trim ${d.trim > 0 ? '+' : ''}${d.trim.toFixed(1)} dB` : '',
         d.shift ? `shift ${d.shift > 0 ? '+' : ''}${d.shift} st` : '',
         d.mix != 1 ? `mix ${(d.mix * 100).toFixed(0)}%` : ''].filter(Boolean)
+      case 'pm6':   return 1 < d.presets ? [`${d.presets} presets`] : []
       }
 
       return []
@@ -267,6 +269,8 @@ export default {
       case 'wt':    return this.drawRow(cv)
       case 'lanes': return this.drawLanes(cv)
       case 'eq':    return this.drawEq(cv)
+      case 'pm6':   return drawAlgo(cv.ctx, this.data.algorithm,
+        {x: 4, y: 4, w: cv.w - 8, h: cv.h - 8}, hotColor())
       }
     },
 

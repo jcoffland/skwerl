@@ -7,6 +7,8 @@ import editHost        from './editHost.js'
 import voiceDraw        from './voiceDraw.js'
 import {valOf, curOf}   from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
+import FaceFrame        from './FaceFrame.vue'
+import banks            from './banks.js'
 import mediaPreview     from '../engine/mediaPreview.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
 import WaveTable, {defaultFrames, posBank, posIndex} from '../algo/WaveTable.js'
@@ -31,7 +33,9 @@ import {ctrlKey} from './pointer.js'
 //
 // What is drawn and loaded into is a bank: in a panel the one on show, which is
 // what the panel edits, and on a face the one PLAYING where `bank` is wired --
-// the newest voice's, kept through a silence.  A voice's state value carries
+// the newest voice's, kept through a silence.  On a face it sits in the frame
+// every file-playing face has: the banks and the folder over it, the table's
+// name under it (see FaceFrame.vue).  A voice's state value carries
 // its bank as well (see WaveTable.wavePos), and each voice's wave is drawn from
 // the table of its own bank, in its own color.
 
@@ -72,9 +76,10 @@ export default {
   // The view does not spin -- it is drawn from one fixed angle -- whatever the
   // comment here used to say.
   emits:      ['open'],
-  mixins:     [voiceDraw, elBox, stateSub, editHost, tableAudition, rescaling()],
+  mixins:     [voiceDraw, elBox, stateSub, editHost, tableAudition, banks,
+    rescaling()],
   liveInputs: ['bipolar'],
-  components: {MediaGallery},
+  components: {MediaGallery, FaceFrame},
 
 
   props: {
@@ -101,6 +106,7 @@ export default {
   computed: {
     // The element's bag, and the bank drawn from it
     bag()  {return elValue(this.comp, this.ui) ?? {}},
+    at()   {return elDataPath(this.comp, this.ui)},
 
     shown() {
       const p = this.playing
@@ -148,6 +154,7 @@ export default {
 
   methods: {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there
+    newBank()  {return {src: null, name: 'default'}},
     grabbed(e) {return !ctrlKey(e)},
     onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
 
@@ -226,8 +233,8 @@ export default {
 
       // Which fields go with `src`, and why, is shared with the Sampler and
       // with the error panel that replaces a missing file (see engine/relink.js)
-      const {patch, inverse} = bagPatch(this.data,
-        [...elDataPath(this.comp, this.ui), 'banks', this.shown],
+      const {patch, inverse} = bagPatch(this.data, [...this.at, 'banks',
+        this.shown],
         relinkFields('wavetable', uri, name))
 
       this.hostEdit(patch, inverse, 'load wavetable')
@@ -241,16 +248,14 @@ export default {
 
 <template lang="pug">
 .wavetable-3d
-  canvas(ref="canvas", @pointerdown="onDown", @click="onClick",
-    :title="roomy ? 'Click to browse wavetables' : 'Click to open'")
-  .wt-label {{name}}
-  //- How the table is changed on the face -- the same folder a Sampler's plot
-  //- carries, in the same corner (see SampleFace).  The whole canvas used to be
-  //- the button, which left no way to just look at the table.  Not in the
-  //- panel, whose toolbar has Open (see panels/Wavetable.vue).
-  .wt-tools(v-if="compID && !roomy", @pointerdown.stop)
-    i.fa.fa-folder-open(title="Browse wavetables",
-      @click.stop="browsing = true")
+  //- The folder in the frame: the whole canvas used to be the button, which
+  //- left no way to just look at the table.  Not in the panel, whose toolbar
+  //- has Open (see panels/Wavetable.vue).
+  FaceFrame(:count="banks.length", :shown="onShow", :playing="playing",
+    :name="name", :browse="compID ? 'Browse wavetables' : ''", :bare="roomy",
+    @bank="setBank", @open="browsing = true")
+    canvas(ref="canvas", @pointerdown="onDown", @click="onClick",
+      :title="roomy ? 'Click to browse wavetables' : 'Click to open'")
   .wt-busy(v-if="busy")
   MediaGallery(v-if="browsing", place="wavetable", :src="data.src",
     @pick="onPick", @audition="onAudition", @close="onClose")
@@ -267,43 +272,13 @@ export default {
   height 100%
   background #000
 
-  > canvas
-    flex 1
-    min-height 0
+  canvas
     height 100%
     width 100%
     display block
 
-  .wt-tools
-    position absolute
-    right 5px
-    top 3px
-    z-index 2
-    display flex
-    gap 10px
-
-    i
-      color #9cf
-      cursor pointer
-      text-shadow 0 0 3px #000
-
-      &:hover
-        color #fff
-
-  .wt-label
-    position absolute
-    left 4px
-    top 2px
-    color #7aa
-    font-size 10px
-    pointer-events none
-    max-width 60%
-    white-space nowrap
-    overflow hidden
-    text-overflow ellipsis
-
   .wt-busy
     position absolute
     inset 0
-    background rgba(0, 0, 0, 0.4)
+    background var(--busy)
 </style>

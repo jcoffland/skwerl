@@ -13,7 +13,7 @@ import registry, {parse, format} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
 import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
-import {upgradeConfig, fixWavetableBanks} from './upgrade.js'
+import {upgradeConfig, fixBanks} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
 import {layoutOf}      from './layout.js'
 
@@ -444,7 +444,7 @@ const pushData = (graph, ref, data) => {
   if (inner.type == 'compound') ((inner.state ??= {})[ref.port] ??= {}).data = data
   else {
     inner.data = {...inner.data, ...data}
-    fixWavetableBanks(inner)
+    fixBanks(inner)
   }
 }
 
@@ -487,7 +487,7 @@ function applyInner(graph, state) {
       copyOwned(v, (comp.inputs ??= {})[port] ??= {})
 
     if (data) comp.data = {...comp.data, ...data}
-    fixWavetableBanks(comp)
+    fixBanks(comp)
   }
 }
 

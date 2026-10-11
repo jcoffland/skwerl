@@ -1,6 +1,6 @@
 <script>
 import MIDIFile    from '../../../algo/MIDIFile.js'
-import registry    from '../../../engine/MediaRegistry.js'
+import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
 import mediaHolder from '../../mediaHolder.js'
 import elemLeaf    from '../../elemLeaf.js'
 import elBox       from '../../elBox.js'
@@ -27,6 +27,7 @@ import T            from '../../theme.js'
 import {MINDUR, SCALES} from '../../../engine/note.js'
 import Select       from '../../../components/Select.vue'
 import EditorBar    from '../../editor/EditorBar.vue'
+import BankTools    from '../../BankTools.vue'
 
 // The editor's own stream, for the commands that need a wobble.  Seeded once
 // per session and shared by every roll -- these are one-shot edits, not a DSP
@@ -56,7 +57,7 @@ const WHEEL_MS = 500
 // everything a thumbnail has no use for.
 export default {
   name: 'NoteEditor',
-  components: {Select, EditorBar},
+  components: {Select, EditorBar, BankTools},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in.
   // The view is the editor base's, over noteDraw's picture of it.
   mixins:    [mediaHolder, elBox, elemLeaf, noteDraw, editorBase, editorKeys,
@@ -191,18 +192,9 @@ export default {
 
 
 
-    bankLabel() {
-      const d = this.data
-      if (!this.banked) return ''
-
-      return `${d.pattern + 1}/${d.patterns.length}`
-    },
-
-    // Where a wired `bank` has the head in another bank than the one on show
-    playOther() {
-      const b = this.headBank
-      return this.banked && 0 <= b && b != this.data.pattern
-    },
+    // The help the bank row answers with: this editor's, which a Beat Seq's
+    // says in its own words (see ui/kinds/seq/SeqEditor.js)
+    bankHelp() {return 'ui/NoteEditor:part.banks'},
 
 
     scaleNames() {return Object.keys(SCALES)},
@@ -1197,53 +1189,10 @@ export default {
 
 
     // --- Banks ----------------------------------------------------------------
-    setBank(i) {
-      const d = this.data
-      i = clamp(i, 0, d.patterns.length - 1)
-      if (i == d.pattern) return
-      this.edit([['set', ['data', 'pattern'], i]],
-        [['set', ['data', 'pattern'], d.pattern]], 'switch bank')
-      this.itemEdit.clearPicks()
-    },
-
-
-    addBank() {
-      const d = this.data
-      const i = d.patterns.length
-      this.edit(
-        [['ins', ['data', 'patterns', i],
-          {notes: [], play: {from: 0,
-            bars: (this.loop.to - this.loop.from) / this.barBeats}}],
-          ['set', ['data', 'pattern'], i]],
-        [['set', ['data', 'pattern'], d.pattern],
-          ['del', ['data', 'patterns', i]]], 'add bank')
-      this.itemEdit.clearPicks()
-    },
-
-
-    dupBank() {
-      const d   = this.data
-      const i   = d.patterns.length
-      const src = d.patterns[d.pattern]
-      const copy = {notes: src.notes.map(n => ({...n})), play: {...src.play}}
-      this.edit(
-        [['ins', ['data', 'patterns', i], copy], ['set', ['data', 'pattern'], i]],
-        [['set', ['data', 'pattern'], d.pattern],
-          ['del', ['data', 'patterns', i]]], 'duplicate bank')
-      this.itemEdit.clearPicks()
-    },
-
-
-    delBank() {
-      const d = this.data
-      if (d.patterns.length <= 1) return
-      const i       = d.pattern
-      const removed = d.patterns[i]
-      const active  = Math.min(i, d.patterns.length - 2)
-      this.edit(
-        [['del', ['data', 'patterns', i]], ['set', ['data', 'pattern'], active]],
-        [['ins', ['data', 'patterns', i], removed],
-          ['set', ['data', 'pattern'], i]], 'delete bank')
+    // Switching, adding and deleting are every bank holder's (see ui/banks.js);
+    // here they are edits of the roll's, which drop what was picked
+    banksEdit(patch, inverse, desc) {
+      this.edit(patch, inverse, desc)
       this.itemEdit.clearPicks()
     },
 
@@ -1310,16 +1259,16 @@ export default {
 
       if (!tracks.length) return this.$root.message('No notes in that file')
 
-      this.applyImport(tracks)
+      this.applyImport(tracks, stemName(parse(uri).path))
     },
 
 
     // A MIDI file's tracks: one per bank, or -- opened on a clip -- all of them
     // in one, looping over them all
-    applyImport(tracks) {
+    applyImport(tracks, name) {
       const bb = this.barBeats
       this.putPatterns(this.banked ? tracks.map(t => notePattern(t.notes, bb))
-        : [notePattern(tracks.flatMap(t => t.notes), bb)], 'import MIDI')
+        : [notePattern(tracks.flatMap(t => t.notes), bb)], 'import MIDI', name)
     },
 
 
@@ -1332,7 +1281,9 @@ export default {
     // repeats rather than moving them.  Everything past this is bank machinery,
     // and read `data.patterns` off a Lanes component that has none (Joseph,
     // 2026-09-23; see `banked`).
-    putPatterns(pats, desc) {
+    //
+    // Each named for the file it came from, numbered where there are several
+    putPatterns(pats, desc, name) {
       if (!this.banked) {
         const [op, inv] = this.loopOps({from: pats[0].play.from,
           to: pats[0].play.from + pats[0].play.bars * this.barBeats})
@@ -1350,6 +1301,8 @@ export default {
       pats.forEach((pat, k) => {
         const i  = d.pattern + k
         const at = ['data', 'patterns', i]
+        if (name)
+          pat = {...pat, name: pats.length < 2 ? name : `${name} ${k + 1}`}
 
         if (i < n) {
           patch.push(['set', at, pat])
@@ -1798,17 +1751,8 @@ export default {
     //- these reads a list that is not there (see `banked`).
     template(v-if="banked")
       .pb-rule
-      span Banks:
-      button(v-help="'part.banks'", @click="setBank(data.pattern - 1)",
-        title="Previous bank") ‹
-      span.pr-bank(v-help="'part.banks'") {{bankLabel}}
-      button(v-help="'part.banks'", @click="setBank(data.pattern + 1)",
-        title="Next bank") ›
-      button(v-help="'part.banks'", @click="addBank", title="Add bank") +
-      button(v-help="'part.banks'", @click="dupBank", title="Duplicate bank") ⧉
-      button(v-help="'part.banks'", @click="delBank", title="Delete bank") ✕
-      span.pr-playing(v-if="playOther", v-help="'part.banks'",
-        title="The bank playing") ▶ {{headBank + 1}}
+      BankTools(:count="banks.length", :shown="onShow", :playing="headBank",
+        :help="bankHelp", @bank="setBank", @add="addBank", @del="delBank")
 
     label.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag its edges in the ruler")
@@ -1873,14 +1817,6 @@ export default {
     button.pr-rec
       background var(--record)
       border-color var(--record-edge)
-
-    .pr-bank
-      min-width 34px
-      text-align center
-
-    .pr-playing
-      color var(--button-on-ink)
-      white-space nowrap
 
     // The tool dropdown: sized by its glyph, and to the height of the buttons
     // beside it (see components/Select.vue)

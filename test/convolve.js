@@ -709,4 +709,32 @@ console.log('\nThe component')
 }
 
 
+
+console.log('\nBanks')
+{
+  // An impulse a bank, each decoded on its own, and ONE playing for the whole
+  // reverb: the bank on show, or what `bank` says on its first voice
+  const d  = await driver('ConvolutionReverb', {mix: 1, pre: 0})
+  const wa = sampleWindow([impulse(4800)])
+  const wb = sampleWindow([impulse(4800)])
+  d.comp.onEdit({data: {banks: [{src: 'a'}, {src: 'b'}], bank: 1,
+    _banks: [{_window: wa}, {_window: wb}]}})
+  d.run(1)
+  check('unwired, the bank on show plays', d.comp.desc === wb)
+
+  d.inputs.bank.connected = true
+  d.set('bank', 0.1)
+  d.run(1)
+  check('wired, `bank` picks', d.comp.desc === wa)
+
+  // ...and an audition is heard on the bank on show, wired or not
+  const wc = sampleWindow([impulse(4800)])
+  d.inputs.bank.connected = false
+  d.comp.onEdit({data: {banks: [{src: 'a'}, {src: 'b'}], bank: 1,
+    _banks: [{_window: wa}, {_window: wb}], _window: wc}})
+  d.run(1)
+  check('an audition plays on the bank on show', d.comp.desc === wc)
+}
+
+
 done('convolve')

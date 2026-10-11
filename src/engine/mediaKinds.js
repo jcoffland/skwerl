@@ -56,6 +56,11 @@ export const KINDS = {
   // reader tells them apart by the extension, not by the kind.
   wavetable: {label: 'Wavetables', disk: true,  exts: ['.wav', '.skwerl-wt'],
     icon: 'fa-area-chart', versions: true},
+  // PM-6 banks, in the same two-format way: a DX7 `.syx` as it came, and a
+  // `.skwerl-pm6`, the presets as JSON, which is what a bank is KEPT as.  Not
+  // `text`, or an imported `.syx` would be stored as a string.
+  pm6:       {label: 'PM Presets', disk: true,  exts: ['.skwerl-pm6', '.syx'],
+    icon: 'fa-keyboard-o', versions: true},
   curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],

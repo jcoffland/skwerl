@@ -982,8 +982,10 @@ console.log('\nDistortion: the drawn curve is the curve that runs')
   // a decoration.
   const sent = []
   const d = await dist([presetCoefs('Soft Clip')], {os: '2', hyst: 0})
-  d.ctx.update = (index, bytes) => sent.push(new Float32Array(bytes.buffer,
-    bytes.byteOffset, bytes.byteLength >> 2).slice())
+  d.config.state.curve._index = 1     // ...and not the bank playing, which
+  d.config.state.bank._index  = 2     // is a message of its own
+  d.ctx.update = (index, bytes) => index == 1 && sent.push(new Float32Array(
+    bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2).slice())
 
   d.run(4, sine(F))
   d.comp.update(d.config, d.ctx)
@@ -1027,8 +1029,10 @@ console.log('\nDistortion: the curve is drawn with nothing sounding')
     {config, active: false})
 
   d.comp.onEdit(config)
-  d.ctx.update = (index, bytes) => sent.push(new Float32Array(bytes.buffer,
-    bytes.byteOffset, bytes.byteLength >> 2).slice())
+  config.state.curve._index = 1
+  config.state.bank._index  = 2
+  d.ctx.update = (index, bytes) => index == 1 && sent.push(new Float32Array(
+    bytes.buffer, bytes.byteOffset, bytes.byteLength >> 2).slice())
 
   d.run(4, sine(F))
   d.comp.update(config, d.ctx)
@@ -1062,6 +1066,27 @@ console.log('\nDistortion: the curve is drawn with nothing sounding')
 // live, reached through the library like anything else (see
 // docs/Wavetable_Editor.md).  So there is nothing here to test that
 // test/frames.js does not already cover -- a document is a document.
+
+
+
+console.log('\nDistortion: banks')
+{
+  // A document a bank, and ONE playing for the component: the bank on show, or
+  // what `bank` says on its first voice -- swapped in with the crossfade an
+  // edit gets
+  const a = docFor([only(3)]), b = docFor([coefsOf(null)])
+  const d = await dist([coefsOf(null)])
+  d.comp.onEdit(configFor({banks: [a, b], bank: 1}))
+  d.run(1, sine(F))
+  check('unwired, the bank on show plays',
+    d.comp.frames == d.comp.docs[1].frames)
+
+  d.inputs.bank.connected = true
+  d.set('bank', 0.1)
+  d.run(1, sine(F))
+  check('wired, `bank` picks', d.comp.frames == d.comp.docs[0].frames &&
+    0 < d.comp.ch[0][0].fade)
+}
 
 
 done('xfer')

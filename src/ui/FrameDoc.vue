@@ -4,7 +4,7 @@ import {rescaling} from './Canvas.js'
 import elBox         from './elBox.js'
 import liveInputs    from './liveInputs.js'
 import {elHue}       from './voiceColor.js'
-import {elValue, elData} from '../components/uiElement.js'
+import {elValue}     from '../components/uiElement.js'
 import {docPreview}  from '../engine/frameDoc.js'
 
 
@@ -56,11 +56,16 @@ export default {
     // said nothing at all about which one: two tables looked identical until
     // one of them sounded.
     //
-    // The bag's, not the element's: `ui.data` points INTO the bag at the
-    // frames, and the name belongs to the document that holds them.  'default'
-    // for the built-in table, because that is what it is rather than nothing
-    // (see audio/Wavetable.js).
-    label() {return elData(this.comp, this.ui)?.name || 'default'},
+    // The document's, not the element's: `ui.data` points INTO it at the
+    // frames, and the name belongs to what holds them -- the bag, or one of its
+    // banks.  'default' for the built-in table, because that is what it is
+    // rather than nothing (see audio/Wavetable.js).  None where the face's own
+    // frame names it (see ui/XferView.vue).
+    label() {
+      if (this.ui.label === false) return ''
+      const at = (this.ui.data ?? ['frames']).slice(0, -1)
+      return elValue(this.comp, {...this.ui, data: at})?.name || 'default'
+    },
 
 
     // Where each sounding voice is reading, the current one last so it draws in
@@ -101,7 +106,7 @@ export default {
 <template lang="pug">
 .frame-doc.el-stack
   canvas(ref="canvas")
-  .wt-label {{label}}
+  .wt-label(v-if="label") {{label}}
 </template>
 
 

@@ -817,6 +817,13 @@ console.log('\nthe faces that grew')
   check('a 2x1 Stereo Widener grows to fit its plot',
     sw.layout.width == 3 && sw.layout.height == 2, `${sw.layout.width}x${sw.layout.height}`)
 
+  // ...and a Piano Roll or a Beat Seq one row tall, which has no pattern left
+  // between the bank row and the name row
+  const roll = at('PianoRoll', 2, 1), seq = at('BeatSeq', 3, 1)
+  check('a one-row Piano Roll and Beat Seq are two rows',
+    roll.layout.height == 2 && seq.layout.height == 2 &&
+    seq.layout.width == 3, `${roll.layout.height}, ${seq.layout.height}`)
+
   // ...and neither shrinks one that was dragged larger, nor moves one twice
   const big = at('Waveshaper', 8, 6)
   check('a face dragged larger is left alone',
@@ -981,9 +988,9 @@ console.log('\neditor settings under the kind they are for')
 }
 
 
-console.log('\nthe wavetable that became banks')
+console.log('\nthe one file that became banks')
 {
-  const {fixWavetableBanks} = await import(join(WORK, 'engine/upgrade.js'))
+  const {fixBanks} = await import(join(WORK, 'engine/upgrade.js'))
   const wt = data => upgradeConfig({type: 'Wavetable', x: 0, y: 0, data})
 
   // A file, as every Wavetable saved before banks holds one
@@ -1008,7 +1015,7 @@ console.log('\nthe wavetable that became banks')
   const merged = {type: 'Wavetable', data: {banks: [{src: null, name: 'default'},
     {src: 'lib:/wt/b.wav', name: 'b'}], bank: 1, src: 'lib:/wt/mine.wav',
     name: 'mine'}}
-  fixWavetableBanks(merged)
+  fixBanks(merged)
   same('an instance`s own table over the entry`s bank on show', merged.data,
     {banks: [{src: null, name: 'default'},
       {src: 'lib:/wt/mine.wav', name: 'mine'}], bank: 1})
@@ -1020,11 +1027,35 @@ console.log('\nthe wavetable that became banks')
   check('a current one is left alone, twice over',
     JSON.stringify(now) == was && merged.data.banks.length == 2)
 
-  // Only a Wavetable: a Sampler's `src` is a sample, not a table
-  const smp = {type: 'Sampler', data: {src: 'lib:/s/a.wav', name: 'a'}}
+  // A sample is a bank too, its document whole -- on a Sampler and on a
+  // ConvolutionReverb, which hold the same bag
+  const regions = [{at: 0, len: 1}]
+  const smp = {type: 'Sampler', data: {src: 'lib:/s/a.wav', name: 'a',
+    regions, edits: [], params: {}}}
   upgradeConfig(smp)
-  check('...and nothing else', smp.data.src == 'lib:/s/a.wav' && !smp.data.banks)
+  same('a sample is the one bank, its document with it', smp.data,
+    {bank: 0, banks: [{src: 'lib:/s/a.wav', name: 'a', regions, edits: [],
+      params: {}}]})
+
+  const ir = {type: 'ConvolutionReverb', data: {src: null, name: null}}
+  upgradeConfig(ir)
+  same('...as is an impulse, or none', ir.data,
+    {bank: 0, banks: [{src: null}]})
+
+  // ...and a Distortion's document, held inline, with the frame being edited
+  // and what a new equation starts from
+  const frames = [{kind: 'equation', src: 'tanh(2*x)'}]
+  const dist = {type: 'Distortion', data: {frames, frame: 0, eq: 'x'}}
+  upgradeConfig(dist)
+  same('a Distortion`s document is its one bank', dist.data,
+    {bank: 0, banks: [{frames, frame: 0, eq: 'x'}]})
+
+  // ...and only those: a Curve holds `frames` of its own
+  const curve = {type: 'Curve', data: {frames: [{kind: 'spline'}]}}
+  upgradeConfig(curve)
+  check('...and nothing else', curve.data.frames && !curve.data.banks)
 }
+
 
 
 done('upgrade')

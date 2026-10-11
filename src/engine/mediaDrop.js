@@ -2,6 +2,7 @@ import registry, {parse, baseName, stemName} from './MediaRegistry.js'
 import MIDIFile    from '../algo/MIDIFile.js'
 import {SeqKind}  from './kinds/SeqKind.js'
 import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
+import {banksOf}  from './pm6File.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -20,6 +21,7 @@ export const DROP_COMP = {
   seq:       'BeatSeq',
   midi:      'PianoRoll',
   eq:        'EQ',
+  pm6:       'PM6',
 }
 
 // Kinds a drop does something with.  A project is not a component but replaces
@@ -85,6 +87,11 @@ export async function mediaData(uri) {
 
   case 'sample': case 'recording':
     return {src: uri, name: baseName(path)}
+
+  // A bank per preset in the file, each by its uri, like a sample: the presets
+  // themselves are read by MediaResolve
+  case 'pm6':
+    return {banks: await banksOf(uri), bank: 0}
 
   case 'curve':
     return {points: (await registry.json(uri)).points ?? []}

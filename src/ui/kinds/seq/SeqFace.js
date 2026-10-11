@@ -1,4 +1,3 @@
-<script>
 import NoteFace  from '../note/NoteFace.vue'
 import SeqEditor from './SeqEditor.js'
 import registry  from '../../../engine/MediaRegistry.js'
@@ -11,6 +10,8 @@ import {SeqKind} from '../../../engine/kinds/SeqKind.js'
 //
 // The piano roll's face, told it has no pitch (see NoteFace,
 // ui/kinds/note/noteDraw.pitched): one row, each event as tall as it is struck.
+// A .js: it draws with NoteFace's template, which a .vue with none of its own
+// does not inherit (see SeqEditor.js).
 export default {
   name:       'SeqFace',
   extends:    NoteFace,
@@ -24,19 +25,21 @@ export default {
 
   computed: {
     pitched() {return false},
+    editor()  {return SeqEditor},
+    place()   {return 'seq'},
   },
 
 
   methods: {
-    // A sequence dropped from the library (see UIView) replaces this bank --
-    // its first, a row of steps as the events it plays
+    // A sequence dropped from the library (see UIView), or opened from the
+    // folder, replaces the bank drawn -- its first, a row of steps as the
+    // events it plays
     async onMediaDrop(uri) {
       try {
         const [pat] = SeqKind.patternsOf(await registry.json(uri), this.barBeats)
         if (!pat) return this.$root.message('No sequence in that file')
 
-        this.hostEdit([['set', this.patPath, pat]],
-          [['set', this.patPath, this.pattern]], 'load sequence')
+        this.loadPattern(pat, uri, 'load sequence')
 
       } catch (e) {
         this.$root.message(`Could not load sequence: ${e.message}`)
@@ -44,12 +47,3 @@ export default {
     },
   },
 }
-</script>
-
-
-<template lang="pug">
-.piano-roll.el-stack(:title="inPanel ? null : 'Click to edit'")
-  SeqEditor(v-if="inPanel", :compID="compID", :comp="comp", :el="ui",
-    :head="playhead", :headBank="playBank")
-  canvas(v-else, ref="canvas")
-</template>

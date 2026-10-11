@@ -20,7 +20,7 @@ import {idbPages, keep} from './idbPages.js'
 // Sampler asks a second ahead, so this only has to be well inside that.
 const TICK = 10
 
-const feeds = new Map()      // component id -> SampleFeed
+const feeds = new Map()      // component id, or `id#bank` -> SampleFeed
 let timer   = null
 let keys    = new Map()      // ...and the take store each is writing
 
@@ -117,7 +117,8 @@ async function handle(msg) {
 
       keep.delete(keys.get(cid))
       keys.delete(cid)
-      feeds.delete(cid)
+      for (const id of feeds.keys())
+        if (id == cid || id.startsWith(`${cid}#`)) feeds.delete(id)
 
       if (!feeds.size) {
         clearInterval(timer)

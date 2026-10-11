@@ -11,6 +11,7 @@ import {droppedEdits, sampOf, freezing} from './sampleDoc.js'
 import {freezeDoc, forgetFrozen} from './freeze.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {peaks} from './mediaPreview.js'
+import {readPresets} from './pm6File.js'
 import {mediaFailed, clearHolder, noticed} from './projectErrors.js'
 import {elRef}     from './Compound.js'
 import {pubState}  from './CompoundMap.js'
@@ -156,8 +157,8 @@ export function dropMedia(id) {
 // after its length has been read.
 const decoded = new Map()      // want -> Promise<values>
 
-const cacheable = data =>
-  !!data?.frames?.length || !data?.src || parse(data.src).kind == 'wavetable'
+const cacheable = data => !!data?.frames?.length || !data?.src ||
+  ['wavetable', 'pm6'].includes(parse(data.src).kind)
 
 // ...and the samples themselves, where the holder was handed some.  For the one
 // side that needs the audio rather than a note of which sample it was: a
@@ -384,7 +385,7 @@ export default async function resolveMedia(graph, engine, path = '',
 // replaces.  Bar `_banks`: a banked holder is sent its banks every time, and an
 // audition is heard on the bank on show rather than in place of them all.
 const CLEAR = {_levels: null, _size: null, _window: null, _frozen: null,
-  _take: null, _frame: null}
+  _take: null, _frame: null, _presets: null}
 
 
 // ONE frame of a document rebuilt, as the op to send with the edit that changed
@@ -411,8 +412,9 @@ export function frameLevelOp(frame, index, count) {
 
 // What the uri says it is decides how it is decoded, so nothing here has to
 // know which component asked -- a Wavetable takes a band-limited pyramid, a
-// Sampler takes plain channel data at the engine's rate.
-async function decode(data, engine, cid) {
+// Sampler takes plain channel data at the engine's rate.  `feed` is what a
+// paged sample's filler is registered as: the component, or one of its banks.
+async function decode(data, engine, cid, feed = cid) {
   // The descriptions rendered to samples and band limited, which is the whole of
   // what an oscillator needs to play a document it holds.  On the main thread,
   // like every other table: the pyramid is an FFT per level per frame, and that
@@ -436,6 +438,10 @@ async function decode(data, engine, cid) {
     return {_levels: table.levels, _size: table.size}
   }
 
+  // A PM-6 bank: its preset documents, from either format
+  if (parse(data.src).kind == 'pm6')
+    return {_presets: await readPresets(data.src)}
+
   const rate = engine?.ctx?.sampleRate ?? 44100
 
   // A sample too long to hold is a window over its page cache, which a worker
@@ -443,7 +449,7 @@ async function decode(data, engine, cid) {
   // what a region does is READ, so a long file is chopped and shaped exactly as
   // a short one is (see engine/SampleSource.js).
   if (HOLD_SECONDS < await clipSeconds(data.src))
-    return {_window: await openPaged(data.src, cid,
+    return {_window: await openPaged(data.src, feed,
       {onProgress: p => engine?.onCaching?.(cid, p), serve: !engine?.offline})}
 
   // One form, whatever the length: a WINDOW.  Short enough to keep, it is
@@ -482,8 +488,8 @@ export function docLevels(data) {
 // postMessage, which COPIES them, so handing the same pyramid to two components
 // is a reference here and two tables there -- exactly what the sample cache a
 // layer down already does (see mediaAudio).
-const decodeOnce = (data, engine, cid, want) => {
-  if (!cacheable(data)) return decode(data, engine, cid)
+const decodeOnce = (data, engine, cid, want, feed) => {
+  if (!cacheable(data)) return decode(data, engine, cid, feed)
 
   const hit = decoded.get(want)
   if (hit) return hit
@@ -498,8 +504,9 @@ const decodeOnce = (data, engine, cid, want) => {
 }
 
 
-// A Wavetable's banks, each decoded -- and cached -- as a holder of its own would
-// be, so an edit to one bank decodes that one.  A bank whose file is missing
+// A component's banks, each decoded -- and cached -- as a holder of its own
+// would be, so an edit to one bank decodes that one, and each long sample is
+// kept filled by a feed of its own (see samplePages.closeSample).  A bank whose file is missing
 // plays the default and is blamed by itself, at its own place in the bag (see
 // projectErrors, components/ErrorPanel.vue).
 const decodeBanks = (data, engine, key, cid, port) =>
@@ -508,7 +515,7 @@ const decodeBanks = (data, engine, key, cid, port) =>
     if (!want) return null
 
     try {
-      return await decodeOnce(bank, engine, cid, want)
+      return await decodeOnce(bank, engine, cid, want, `${cid}#${i}`)
 
     } catch (e) {
       if (typeof bank.src == 'string' && bank.src)
@@ -570,7 +577,8 @@ async function load(data, key, want, engine, cid, port, held, ats = [null]) {
   // What went over, for the side that needs the audio rather than a note of
   // which sample it was.  Views into the window's own memory: nothing is copied
   // and a paged window answers nothing, having none of it here (see chansOf).
-  const chans = chansOf(values._window)
+  const chans = chansOf(values._window ??
+    values._banks?.[data.bank | 0]?._window)
 
   if (chans) {
     sent.set(key, chans)

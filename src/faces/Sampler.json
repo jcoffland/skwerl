@@ -23,6 +23,7 @@
     {"input":"position","ui":"port","color":"#888","units":"px","t":40,"l":-10,"w":8,"h":8},
     {"input":"start","ui":"port","color":"#888","units":"px","t":52,"l":-10,"w":8,"h":8},
     {"input":"end","ui":"port","color":"#888","units":"px","t":64,"l":-10,"w":8,"h":8},
+    {"input":"bank","ui":"port","color":"#888","units":"px","t":76,"l":-10,"w":8,"h":8},
     {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
   ]
 }

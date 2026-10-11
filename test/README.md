@@ -38,6 +38,9 @@ node test/axis.js          # one axis of an editor's view: zoom, pan, fit, clamp
 node test/math.js          # Math's auto ports: every operand pairing, stereo
 node test/blockdelay.js    # a declared cut in a feedback loop, and the implicit ones
 node test/fm4.js           # FM-4: the matrix, pitch invariance, sample-accurate feedback
+node test/syx.js           # DX7 sysex: both dumps, the layout by hand, round trips
+node test/pm6.js           # PM-6: the algorithms against the DX7 chart, levels, a new preset
+node test/pm6file.js       # PM-6 banks on file: both formats, resolved, dropped, previewed
 node test/seq.js           # Beat Seq: one lane, patterns, files, the seq clip loop
 node test/upgrade.js       # what an older project becomes on the way in
 node test/select.js        # the two switches: round robin, phase, port shapes

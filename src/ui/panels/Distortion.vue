@@ -3,7 +3,10 @@ import panelHost    from '../panelHost.js'
 import PanelView    from '../PanelView.vue'
 import PanelCtrl    from '../PanelCtrl.vue'
 import FrameEditor  from '../FrameEditor.vue'
-import {frameCount} from '../../engine/frameDoc.js'
+import BankTools    from '../BankTools.vue'
+import editHost     from '../editHost.js'
+import banks        from '../banks.js'
+import {frameCount, blankFrame} from '../../engine/frameDoc.js'
 
 const GAIN   = ['index', 'drive', 'trim', 'mix']
 const CHAR   = ['bias', 'surge', 'hyst', 'coerce']
@@ -38,10 +41,12 @@ const SWITCH = ['norm', 'dc', 'link']
 // the document as the SIGNAL is reading it, which is the table in `scan` and the
 // combined curve in `series`, and that is the same element the face draws (see
 // ui/XferView.vue).  It goes in the editor's `wave` slot.
+//
+// The documents are BANKS, and what is shown and edited is the bank on show.
 export default {
   name:       'DistortionPanel',
-  components: {PanelView, PanelCtrl, FrameEditor},
-  mixins:     [panelHost],
+  components: {PanelView, PanelCtrl, FrameEditor, BankTools},
+  mixins:     [panelHost, editHost, banks],
 
   // A toolbar over a picture: 47px of bar and the 80px every panel picture
   // floors at.  The HOST scrolls below that -- a panel that scrolls inside
@@ -58,11 +63,16 @@ export default {
 
     mode()      {return this.comp.inputs?.mode?.value ?? 'scan'},
     usesIndex() {
-      return this.mode == 'scan' && 1 < frameCount(this.bag)
+      return this.mode == 'scan' && 1 < frameCount(this.bank)
     },
+
+    at() {return ['data']},
   },
 
 
+  methods: {
+    newBank() {return {name: null, frames: [blankFrame()], frame: 0}},
+  },
 }
 </script>
 
@@ -79,6 +89,14 @@ export default {
     //- The `.wav` table used to be a download button of its own, writing into
     //- the LIBRARY, which is not what Export means anywhere else.  It is the
     //- save dialog's Type now (see engine/mediaFormats.js).
+
+    //- The banks, and which is on show: what Open opens into and the editor
+    //- edits
+    template(#tools)
+      BankTools(:count="banks.length", :shown="onShow",
+        :help="'ui/DistortionPanel:part.banks'", @bank="setBank",
+        @add="addBank", @del="delBank")
+      span.pb-rule
 
     //- ...and the document as the SIGNAL reads it, in place of the plain
     //- waterfall: the table in `scan`, the combined curve in `series`

@@ -36,7 +36,7 @@ import {docPoints}   from './frameDoc.js'
 import {pointsOf, scaleTimes} from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
-import {layoutOf, layoutFor} from './layout.js'
+import {layoutOf} from './layout.js'
 import {barBeats, beatsFor} from './MusicalTime.js'
 
 
@@ -323,9 +323,15 @@ function fixLayout(config) {
 // The Waveshaper grew a unison stack (six controls and a second select) and the
 // Stereo Widener grew its width plot.  Nothing clamps a stored size to a class's
 // resize minimum on load, which is what makes this an upgrade and not a default.
+//
+// Piano Roll and Beat Seq grew a row above the pattern and one under it (see
+// ui/FaceFrame.vue, docs/Face_Banks.md), which a face one grid row tall leaves
+// no pattern between.
 const GREW = {
   Waveshaper:    {width: 4, height: 2},
   StereoWidener: {width: 3, height: 2},
+  PianoRoll:     {width: 2, height: 2},
+  BeatSeq:       {width: 2, height: 2},
 }
 
 
@@ -334,9 +340,9 @@ const GREW = {
 // a component someone dragged larger on purpose.  Idempotent by the same test.
 function fixGrownFaces(config) {
   const grew = GREW[config?.type]
-  if (!grew) return
+  const at   = config?.layout
+  if (!grew || !at) return
 
-  const at = layoutFor(config)
   if (at.width  < grew.width)  at.width  = grew.width
   if (at.height < grew.height) at.height = grew.height
 }
@@ -467,23 +473,36 @@ function fixEQProc(config) {
 }
 
 
-// A Wavetable held one table: `src`, or a base64 `table` or a frame document's
-// `frames` held inline, with `name` and `frameSize` beside it.  It holds BANKS of
-// them now, each that same bag, and `bank` the one on show (see
-// audio/Wavetable.js).  What it held becomes the bank on show -- over the one
-// there, where a linked instance's own table has just been merged onto its
-// library entry's banks (see Libraries.pushData).
+// A component that held one file holds BANKS of them now, each that same bag,
+// and `bank` the one on show (see audio/Wavetable.js, docs/Face_Banks.md).
+// What it held becomes the bank on show -- over the one there, where a linked
+// instance's own has just been merged onto its library entry's banks (see
+// Libraries.pushData).
 //
-// Recognized by a table's keys on the component's own bag, which only the old
-// shape has.
-const WT_BAG = ['src', 'name', 'frameSize', 'table', 'frames']
+// By class: the keys of the old bag, and the ones only it has -- which is how
+// the old shape is recognized on the component's own data.  A Wavetable's is
+// `src`, or a base64 `table` or a frame document's `frames` held inline, with
+// `name` and `frameSize` beside it; a sample's is a sample document (see
+// ui/kinds/sample/sampleBag.sampleFields); a Harmonic Distortion's is a frame
+// document held inline, with the frame being edited and the editor's settings.
+const SAMPLE_BAG = ['src', 'name', 'regions', 'play', 'slip', 'seq', 'edits',
+  'params']
 
-export function fixWavetableBanks(config) {
-  const d = config?.type == 'Wavetable' && config.data
-  if (!d || !['src', 'table', 'frames'].some(k => k in d)) return
+const BANK_BAGS = {
+  Wavetable:         [['src', 'name', 'frameSize', 'table', 'frames'],
+    ['src', 'table', 'frames']],
+  Sampler:           [SAMPLE_BAG, ['src']],
+  ConvolutionReverb: [SAMPLE_BAG, ['src']],
+  Distortion:        [['name', 'frames', 'frame', 'eq', 'basis'], ['frames']],
+}
 
-  const bank = {src: null}
-  for (const k of WT_BAG) {
+export function fixBanks(config) {
+  const [keys, marks] = BANK_BAGS[config?.type] ?? []
+  const d = keys && config.data
+  if (!d || !marks.some(k => k in d)) return
+
+  const bank = keys.includes('src') ? {src: null} : {}
+  for (const k of keys) {
     if (d[k] != null) bank[k] = d[k]
     delete d[k]
   }
@@ -1028,7 +1047,7 @@ export function upgradeConfig(config, song) {
   fixWidenerFreq(config)
   fixMIDIInChannel(config)
   fixEQProc(config)
-  fixWavetableBanks(config)
+  fixBanks(config)
   fixGrownFaces(config)
   fixFaceWrites(config)
   fixXYPad(config)

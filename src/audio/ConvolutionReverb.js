@@ -1,6 +1,7 @@
 import Convolver from '../algo/Convolver.js'
 import FracDelay from '../algo/FracDelay.js'
 import {chansOf} from '../algo/SampleWindow.js'
+import {bankAt}  from '../algo/util.js'
 
 // Reverb by convolution: the audio is run through a recorded impulse response,
 // so the space is whatever was recorded rather than whatever a network of
@@ -27,8 +28,14 @@ const LN1000   = 6.907755  // ln(1000): the exponent that reaches -60dB
 
 export default class ConvolutionReverb {
   constructor(ctx) {
-    this.desc    = null      // The file, as the window it arrived in
+    this.descs   = [null]    // Each bank's file, as the window it arrived in
+    this.edited  = 0         // ...the bank on show
+    this.bank    = 0         // ...and the one playing
+    this.wired   = false     // ...which `bank` picks, where it is wired
+    this.desc    = null      // The file playing
     this.samples = null      // ...read a channel at a time, at the engine's rate
+    this.msg      = new Float32Array(1)
+    this.msgBytes = new Uint8Array(this.msg.buffer)
     this.ir      = null      // ...shaped, one array per channel
     this.set     = new Float64Array(5).fill(NaN)   // ...by these settings
     this.dirty   = false
@@ -100,15 +107,20 @@ export default class ConvolutionReverb {
           default: 1,
         },
         reverse: {type: 'scalar', port: false, min: 0, max: 1, default: 0},
+
+        // One impulse for the component, so its first voice picks: an impulse
+        // per voice would be a rebuild and a kernel per voice
+        bank:    {type: 'signal'},        // [0, 1] across the banks
       },
 
       outputs: {audio: {type: 'audio'}},
 
-      // `src` names a library sample; the samples themselves are fetched by
-      // MediaResolve and never travel through the command system
-      data: {src: null, name: null},
+      // An impulse a bank: `src` names a library sample, and the samples
+      // themselves are fetched by MediaResolve and never travel through the
+      // command system.  `bank` is the one on show.
+      data: {banks: [{src: null, name: null}], bank: 0},
 
-      state: {waveform: {channels: _CHS_}},
+      state: {waveform: {channels: _CHS_}, bank: {}},
 
     }
   }
@@ -118,17 +130,34 @@ export default class ConvolutionReverb {
   // MediaResolve): decoding here would stall the audio thread.  An impulse is
   // small enough to hold whole, so there is no paged form -- one longer than
   // MAX_SECS is cut when it is shaped rather than streamed.
+  //
+  // A window a bank: `_banks[i]` is what was decoded for `banks[i]`, and one on
+  // the bag itself is an audition, heard on the bank on show.  A bag of the old
+  // shape is one bank.
   onEdit(config) {
-    const data = config.data ?? {}
+    const data  = config.data ?? {}
+    const banks = data.banks?.length ? data.banks : [data]
 
-    if (data._window === this.desc) return
+    this.edited = Math.min(banks.length - 1, Math.max(0, data.bank | 0))
+    this.descs  = banks.map((_, i) => (i == this.edited && data._window ? data
+      : data.banks ? data._banks?.[i] : data)?._window ?? null)
 
-    // The window's own memory, read a channel at a time: an impulse is a kernel
-    // rather than something played, so this reads it once and partitions it.
-    // A window that is not all here answers null, which is the same as no file
-    // -- and that is what a file too long to hold IS to a reverb.
-    this.desc    = data._window ?? null
-    this.samples = chansOf(this.desc)
+    this.pick(this.wired ? this.bank : this.edited)
+  }
+
+
+  // The bank playing.  Its window's own memory, read a channel at a time: an
+  // impulse is a kernel rather than something played, so this reads it once
+  // and partitions it.  A window that is not all here answers null, which is
+  // the same as no file -- and that is what a file too long to hold IS to a
+  // reverb.
+  pick(i) {
+    this.bank = Math.min(i, this.descs.length - 1)
+    const desc = this.descs[this.bank]
+    if (desc === this.desc) return
+
+    this.desc    = desc
+    this.samples = chansOf(desc)
     this.set.fill(NaN)       // Forces a rebuild on the next block
     this.since   = this.span  // ...and not one interval after it
   }
@@ -247,6 +276,11 @@ export default class ConvolutionReverb {
 
 
   update(config, ctx) {
+    // Which bank is playing -- -1 where nothing is wired to `bank`, which is
+    // the one on show (see PianoRoll.update)
+    this.msg[0] = this.wired ? this.bank : -1
+    if (config.state.bank) ctx.update(config.state.bank._index, this.msgBytes)
+
     if (!this.dirty) return
     this.dirty = false
 
@@ -286,6 +320,8 @@ export default class ConvolutionReverb {
 
 
   process(inputs, outputs, ctx) {
+    this.wired = !!inputs.bank?.connected
+    this.pick(bankAt(inputs.bank, 0, this.descs.length, this.edited))
     this._reshape(inputs, ctx)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {

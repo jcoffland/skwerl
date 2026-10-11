@@ -923,8 +923,8 @@ eq('a dangling link loads as an empty compound',
   // panel (see ui/panels/index.panelFor)
   check('...nor a type', cls.state.curve.type === undefined &&
     cls.state.harm.type === undefined)
-  check('...so its document is its own data',
-    Array.isArray(elData(cls, {state: 'curve'}).frames))
+  check('...so its documents are its own data',
+    Array.isArray(elData(cls, {state: 'curve'}).banks[0].frames))
 
   // ...and the frame index travels as a NUMBER, not the '@frame' token, so a
   // stored index past the end cannot make a view read off the document

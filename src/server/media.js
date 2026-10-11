@@ -21,6 +21,7 @@ export const KINDS = {
   midi:      {dir: 'midi',       exts: ['.mid']},
   project:   {dir: 'projects',   exts: ['.skwerl']},
   library:   {dir: 'libraries',  exts: ['.skwerl-lib']},
+  pm6:       {dir: 'pm6',        exts: ['.skwerl-pm6', '.syx']},
 }
 
 const MIME = {'.wav': 'audio/wav', '.flac': 'audio/flac', '.mid': 'audio/midi'}

@@ -1,5 +1,5 @@
 import NoteEditor from '../note/NoteEditor.vue'
-import registry   from '../../../engine/MediaRegistry.js'
+import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
 import {SeqKind}  from '../../../engine/kinds/SeqKind.js'
 import {noCross}  from '../../editor/editorBase.js'
 import {selTables} from '../../editor/tools.js'
@@ -59,8 +59,9 @@ export default {
 
 
   computed: {
-    pitched() {return false},
-    tools()   {return COMMANDS},
+    pitched()  {return false},
+    tools()    {return COMMANDS},
+    bankHelp() {return 'ui/SeqEditor:part.banks'},
 
     // The mode is the roll's expression, drawn on the events themselves and
     // with no row of its own
@@ -181,7 +182,7 @@ export default {
       }
 
       if (!pats.length) return this.$root.message('No sequence in that file')
-      this.putPatterns(pats, 'open sequence')
+      this.putPatterns(pats, 'open sequence', stemName(parse(uri).path))
     },
   },
 }

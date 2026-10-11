@@ -8,6 +8,7 @@ import MIDIFile  from '../algo/MIDIFile.js'
 import {eqCurve} from './eqCurve.js'
 import {docPreview, docKinds, frameCount} from './frameDoc.js'
 import {SeqKind}   from './kinds/SeqKind.js'
+import {readPresets} from './pm6File.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -26,7 +27,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 6
+const VERSION = 8
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -220,6 +221,14 @@ async function eqPreview(uri) {
 }
 
 
+// A PM-6 preset is its algorithm, drawn; a bank of several, its first preset's
+async function pm6Preview(uri) {
+  const presets = await readPresets(uri)
+  return {type: 'pm6', algorithm: presets[0]?.algorithm ?? 1,
+    presets: presets.length}
+}
+
+
 async function libraryPreview(uri) {
   const lib   = await registry.json(uri)
   const comps = Object.values(lib.components || {})
@@ -255,6 +264,7 @@ async function make(uri, kind, path) {
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)
   case 'library':   return libraryPreview(uri)
+  case 'pm6':       return pm6Preview(uri)
   }
 
   return null

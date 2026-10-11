@@ -36,6 +36,7 @@ export const PLACES = {
   // first, which is what the editor's own Save writes and its Open replaces.
   lanes:      {kinds: ['lanes', 'curve', 'seq', 'midi', 'sample', 'recording']},
   eq:         {kinds: ['eq']},
+  pm6:        {kinds: ['pm6']},
   project:    {kinds: ['project']},
   library:    {kinds: ['library']},
 }

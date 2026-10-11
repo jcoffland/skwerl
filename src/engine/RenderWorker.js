@@ -79,18 +79,25 @@ async function build({graph, media, bpm, rate, nVoices}) {
 // allowed to wait for the disk -- and with a second of lookahead ahead of every
 // head, plus the preload the window asks for the moment it loads, every page a
 // block reads was asked for long before it.
+//
+// A window is a component's, or one of its banks' (see MediaResolve.load).
 async function pagedFeeds(media) {
   const feeds = []
 
   for (const {patch} of media || [])
     for (const [op, at, value] of patch || []) {
-      if (at?.[1] != '_window' || !value?.key) continue
+      const wins = at?.[1] == '_window' ? [value]
+        : at?.[1] == '_banks' ? (value ?? []).map(b => b?._window) : []
 
-      const store = await PageStore.open(idbPages(value.key))
-      const win   = new SampleWindow(value)
+      for (const w of wins) {
+        if (!w?.key) continue
 
-      win.length = value.length ?? 0
-      if (store) feeds.push(new SampleFeed({win, store}))
+        const store = await PageStore.open(idbPages(w.key))
+        const win   = new SampleWindow(w)
+
+        win.length = w.length ?? 0
+        if (store) feeds.push(new SampleFeed({win, store}))
+      }
     }
 
   return feeds

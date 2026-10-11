@@ -4,7 +4,10 @@ import elBox    from '../../elBox.js'
 import elemLeaf from '../../elemLeaf.js'
 import noteDraw from './noteDraw.js'
 import editHost from '../../editHost.js'
+import FaceFrame    from '../../FaceFrame.vue'
+import MediaGallery from '../../../components/MediaGallery.vue'
 import {midiPattern} from '../../../engine/mediaDrop.js'
+import {parse, stemName} from '../../../engine/MediaRegistry.js'
 
 
 // The `pianoroll` face element: the pattern fitted to whatever box it is given
@@ -17,6 +20,9 @@ import {midiPattern} from '../../../engine/mediaDrop.js'
 // guess, and it is what makes a COMPOUND work: a compound can have no panel
 // file of its own, so its panel is the generic one, and the element it puts in
 // it is this (see panels/index.js).
+//
+// On a face it sits in the frame every file-playing face has: the banks and the
+// folder over it, the name of the pattern drawn under it (see ui/FaceFrame.vue).
 export default {
   name:       'NoteFace',
   panel:      true,
@@ -28,7 +34,7 @@ export default {
   // push it taller (see PanelStack.floor).
   panelMin:   180,
   panelIcon:  'fa-music',
-  components: {NoteEditor},
+  components: {NoteEditor, FaceFrame, MediaGallery},
   mixins:     [elBox, elemLeaf, noteDraw, editHost],
   inject:     {panelHost: {default: null}},
 
@@ -45,24 +51,41 @@ export default {
   },
 
 
+  data() {return {browsing: false}},
+
+
   computed: {
     inPanel() {return !!this.panelHost},
+    editor()  {return NoteEditor},
+    place()   {return 'midi'},
   },
 
 
   methods: {
-    // A MIDI file dropped from the library (see UIView) replaces this bank
+    // A MIDI file dropped from the library (see UIView), or opened from the
+    // folder, replaces the bank drawn -- named for the file
     async onMediaDrop(uri) {
       try {
-        const path = this.patPath
-        const pat  = await midiPattern(uri, this.barBeats)
-
-        this.hostEdit([['set', path, pat]], [['set', path, this.pattern]],
-          'load MIDI')
+        const pat = await midiPattern(uri, this.barBeats)
+        this.loadPattern(pat, uri, 'load MIDI')
 
       } catch (e) {
         this.$root.message(`Could not load MIDI: ${e.message}`)
       }
+    },
+
+
+    loadPattern(pat, uri, desc) {
+      const path = this.patPath
+      const name = stemName(parse(uri).path)
+      this.hostEdit([['set', path, {...pat, name}]],
+        [['set', path, this.pattern]], desc)
+    },
+
+
+    onPick(files) {
+      this.browsing = false
+      if (files[0]) this.onMediaDrop(files[0].uri)
     },
   },
 }
@@ -71,9 +94,16 @@ export default {
 
 <template lang="pug">
 .piano-roll.el-stack(:title="inPanel ? null : 'Click to edit'")
-  NoteEditor(v-if="inPanel", :compID="compID", :comp="comp", :el="ui",
-    :head="playhead", :headBank="playBank")
+  component(v-if="inPanel", :is="editor", :compID="compID", :comp="comp",
+    :el="ui", :head="playhead", :headBank="playBank")
+  FaceFrame(v-else-if="banked", :count="banks.length", :shown="onShow",
+    :playing="playBank", :name="pattern.name ?? ''",
+    :browse="compID ? 'Open from the library' : ''", @bank="setBank",
+    @open="browsing = true")
+    canvas(ref="canvas")
   canvas(v-else, ref="canvas")
+  MediaGallery(v-if="browsing", :place="place", @pick="onPick",
+    @close="browsing = false")
 </template>
 
 

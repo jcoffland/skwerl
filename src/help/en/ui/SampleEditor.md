@@ -25,6 +25,17 @@ A faint white line follows the pointer, at the place a click would actually
 land once the snap has had it -- where a cut goes, where a paste lands.  The
 playhead is the solid white one.
 
+## part.banks
+
+A Sampler's banks: which is on show, and how many there are.  Each bank is a
+sample of its own -- Open loads into the one on show, and this editor edits
+it, recording too.  Unwired, the bank on show is what plays, so switching is
+an edit and it undoes like one; `bank` picks one per note while the patch
+runs, taken as the note starts and again each time a loop comes round.
+
+**+** adds an empty bank, **⧉** a copy of the one on show, and **✕** deletes
+the one on show.
+
 ## tool.play
 
 Plays from the playhead, or stops.

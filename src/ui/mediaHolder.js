@@ -38,6 +38,12 @@ export default {
     mediaKind() {return this.$options.mediaKind},
 
 
+    // The element whose bag a file goes into and comes out of: the view's own,
+    // unless the view holds BANKS and points this at the one it shows (see
+    // ui/XferView.vue)
+    mediaUi() {return this.ui},
+
+
     // What this browser is FOR.  A view declares one where its kind is not the
     // whole answer -- a Distortion's tables are a folder of the wavetables (see
     // engine/mediaPlaces.js) -- and otherwise the kind IS the place.
@@ -62,7 +68,7 @@ export default {
     // else the component's own.
     elKind() {
       return this.$options.mediaType ??
-        elConfig(this.comp, this.ui)?.type ?? this.comp.type
+        elConfig(this.comp, this.mediaUi)?.type ?? this.comp.type
     },
   },
 
@@ -73,7 +79,9 @@ export default {
     // it (see CompoundMap.hoistFace).  Overridden where the display is computed
     // rather than stored, so there is more on screen than in `data` (see
     // ui/VoiceSpread.vue).
-    mediaComp() {return {type: this.elKind, data: elValue(this.comp, this.ui)}},
+    mediaComp() {
+      return {type: this.elKind, data: elValue(this.comp, this.mediaUi)}
+    },
 
 
     // The same browser Open uses, in save mode: where a thing comes from and
@@ -109,7 +117,7 @@ export default {
       if (!next) return
 
       const patch = [], inverse = []
-      this.mediaOps(this.ui, next, patch, inverse, uri)
+      this.mediaOps(this.mediaUi, next, patch, inverse, uri)
 
       if (patch.length) {
         this.auditioning = null         // the commit supersedes the preview
@@ -166,7 +174,7 @@ export default {
       const next = await this.mediaData(file.uri)
       if (!next) return
 
-      const d = elValue(this.comp, this.ui) ?? {}
+      const d = elValue(this.comp, this.mediaUi) ?? {}
       this.auditioning ??= Object.fromEntries(
         Object.keys(next).map(k => [k, raw(d[k])]))
 
@@ -192,7 +200,8 @@ export default {
 
       // Lay the subtree down first where there is none, exactly as loadMedia
       // does -- auditioning onto an empty lane reaches through it too
-      if (elValue(this.comp, this.ui) == undefined) patch.unshift(['set', at, {}])
+      if (elValue(this.comp, this.mediaUi) == undefined)
+        patch.unshift(['set', at, {}])
 
       this.hostPreview(patch)
     },
@@ -200,7 +209,7 @@ export default {
 
     // Where this element's settings live in config.data: the bag itself, or one
     // entry of it -- a single clip on a lane (see elDataPath)
-    dataPath() {return elDataPath(this.comp, this.ui)},
+    dataPath() {return elDataPath(this.comp, this.mediaUi)},
 
 
     onCloseBrowser() {

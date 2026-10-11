@@ -8,6 +8,8 @@ import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
 import {wavFromDoc, loadDoc} from './wtWave.js'
 import {withExt}    from './mediaFormats.js'
+import {PM6_EXT, pm6File} from './pm6File.js'
+import Syx from '../algo/SyxFile.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -95,6 +97,23 @@ export const SAVABLE = {
     kind: 'wavetable',
     ext:  '.wav',
     data: comp => new Blob([wavFromDoc(comp.data)]),
+  },
+
+  // A PM-6 bank as a session holds it (see components/Pm6Editor.vue).  Not
+  // the PM6 component's own entry: it holds only the file's uri.  Bytes, as
+  // everything under `pm6` is.
+  PM6Bank: {
+    kind: 'pm6',
+    ext:  PM6_EXT,
+    data: comp => new Blob([pm6File(comp.data.presets)]),
+  },
+
+  // ...and a copy for a DX7, or anything that reads its bulk dumps: the first
+  // 32 presets, padded with INIT VOICE
+  PM6Syx: {
+    kind: 'pm6',
+    ext:  '.syx',
+    data: comp => new Blob([Syx.write(comp.data.presets)]),
   },
 
   PianoRoll: {
@@ -245,11 +264,12 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 }
 
 
-// Which SAVABLE writes a type in the form chosen.  A wavetable
-// is the only kind with two, and its second is what the Export buttons on the
-// Distortion and wavetable panels used to write into the library.
+// Which SAVABLE writes a type in the form chosen.  A wavetable has two, and
+// its second is what the Export buttons on the Distortion and wavetable panels
+// used to write into the library; a PM-6 bank has two, its second a .syx.
 const FORMS = {
   WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'},
+  PM6Bank: {pm6: 'PM6Bank', syx: 'PM6Syx'},
 }
 
 export const savableFor = (type, fmtID) =>

@@ -1144,4 +1144,41 @@ const tone = (n, f = 0.013) => Float32Array.from({length: n},
 }
 
 
+
+// --- Banks: a sample each, and `bank` picking one per note -------------------
+// Each bank is decoded on its own (`_banks`).  Unwired, the bank on show plays;
+// wired, a note takes the bank `bank` says as it starts and keeps it however
+// the input moves under it -- the next note takes the new one.
+{
+  const dc = v => new Float32Array(RATE).fill(v)
+  const d  = await sampler({play: 'trigger', mode: 'repitch', gate: 1},
+    {rate: RATE})
+  let b0 = 0
+  const run = n => {
+    const out = d.run(n, () => 0, b => d.ctx.frame = (b0 + b) * BLOCK)
+    b0 += n
+    return out[0].at(-1)
+  }
+
+  d.comp.onEdit({data: {banks: [{src: 'a'}, {src: 'b'}], bank: 1,
+    _banks: [{_window: sampleWindow([dc(0.25), dc(0.25)])},
+      {_window: sampleWindow([dc(0.75), dc(0.75)])}]}})
+
+  const shown = run(4)
+  check('unwired, the bank on show plays', shown == 0.75, `${shown}`)
+
+  d.inputs.bank.connected = true
+  d.set('bank', 0.1)
+  const held = run(4)
+  check('a note keeps its bank when `bank` moves under it', held == 0.75,
+    `${held}`)
+
+  d.set('gate', 0)
+  run(1)
+  d.set('gate', 1)
+  const next = run(4)
+  check('...and the next note takes the new one', next == 0.25, `${next}`)
+}
+
+
 done('sampler')

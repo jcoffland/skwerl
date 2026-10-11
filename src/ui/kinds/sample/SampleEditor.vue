@@ -2912,6 +2912,9 @@ export default {
       @open="$emit('browse')", @save="openSave", @undo="hostUndo",
       @redo="hostRedo")
 
+    //- Whatever the host keeps beside the file: a Sampler's banks
+    slot(name="banks")
+
     //- The five tools, in a dropdown the digits reach -- the same control the
     //- curve editor has, drawn from the same table (see ui/kinds/note/noteTools.js)
     Select.wave-tool(v-help="'part.tool'", :modelValue="tool",

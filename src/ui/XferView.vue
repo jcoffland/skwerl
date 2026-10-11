@@ -1,11 +1,15 @@
 <script>
 import XferPlot    from './XferPlot.vue'
 import FrameDoc    from './FrameDoc.vue'
+import FaceFrame   from './FaceFrame.vue'
 import mediaHolder from './mediaHolder.js'
 import viewTools   from './panelTools.js'
-import registry, {parse, isWaveDoc} from '../engine/MediaRegistry.js'
-import {elValue}   from '../components/uiElement.js'
-import {docOf, frameCount} from '../engine/frameDoc.js'
+import stateSub    from './stateSub.js'
+import banks       from './banks.js'
+import registry, {parse, isWaveDoc, stemName} from '../engine/MediaRegistry.js'
+import {elValue, elDataPath} from '../components/uiElement.js'
+import {pubState}  from '../engine/CompoundMap.js'
+import {docOf, frameCount, blankFrame} from '../engine/frameDoc.js'
 import {docFromWav} from '../engine/wtWave.js'
 
 
@@ -32,11 +36,17 @@ import {docFromWav} from '../engine/wtWave.js'
 // are whole views with their own measuring, subscriptions and drawing; putting a
 // waterfall renderer inside the curve plot would have made one file that does two
 // things and shares nothing between them.
+//
+// The documents are BANKS (see audio/Distortion.js).  What is drawn and opened
+// into is one of them: in a panel the bank on show, on a face the one PLAYING
+// where `bank` is wired.  On a face it sits in the frame every file-playing face
+// has: the banks and the folder over it, the document's name under it (see
+// ui/FaceFrame.vue).
 export default {
   name:       'XferView',
   panel:      true,
   panelIcon:  'fa-bolt',
-  mixins:     [mediaHolder, viewTools],
+  mixins:     [mediaHolder, viewTools, stateSub, banks],
   mediaKind:  'wavetable',
   // A distortion's tables are a folder of the wavetables, not a kind of their
   // own -- and its `curves` sibling is one row up (see engine/mediaPlaces.js)
@@ -44,7 +54,7 @@ export default {
   // Not the component's type: the same document is a distortion's curves and an
   // oscillator's frames and belongs to neither (see engine/mediaSave.js)
   mediaType:  'WaveDoc',
-  components: {XferPlot, FrameDoc},
+  components: {XferPlot, FrameDoc, FaceFrame},
   inject:     {panelHost: {default: null}},
   // Where its tools go on the bar above (see ui/panelTools.js)
   toolKey:    '00:xfer-media',
@@ -59,6 +69,10 @@ export default {
   },
 
 
+  // `playing`: the bank playing, -1 where nothing is wired to `bank`
+  data() {return {playing: -1}},
+
+
   computed: {
     // The port's own value.  An enum has no live message to read instead: its
     // `_actual` is a choice string and the queue carries numbers (see
@@ -69,15 +83,42 @@ export default {
 
 
     // The document, which is not where this element points: the element is the
-    // component's `curve` state and the frames are the component's own data, so
-    // the waterfall half is handed a path to them.
-    doc() {return {...this.ui, data: ['frames'], index: undefined}},
+    // component's `curve` state and the frames are the component's own data --
+    // the bank drawn's -- so the waterfall half is handed a path to them.  Not
+    // named there on a face, whose frame names it.
+    doc() {
+      return {...this.ui, data: [...this.inBank, 'frames'], index: undefined,
+        label: this.onFace ? false : undefined}
+    },
+
+
+    // The banks, and the one drawn (see banks.js)
+    bag()    {return elValue(this.comp, this.ui)},
+    at()     {return elDataPath(this.comp, this.ui)},
+    inBank() {return this.bag?.banks ? ['banks', this.drawn] : []},
+
+    drawn() {
+      const p = this.playing
+      return this.onFace && this.bag?.banks?.[p] ? p : this.onShow
+    },
+
+    // ...which is where a file goes, and what a save writes (see mediaHolder)
+    mediaUi() {
+      return this.inBank.length ? {...this.ui, data: this.inBank} : this.ui
+    },
+
+    name() {return this.banks[this.drawn]?.name ?? ''},
+
+    // Which bank is playing, where the component says (see Distortion.update)
+    bankPort()   {return pubState(this.comp, 'bank')},
+    subIndexes() {return [this.bankPort?._index]},
 
 
     // What the half being shown is handed.  The waterfall reads the document;
     // the composite reads the state message this element carries.
     forView() {
-      return this.view == FrameDoc ? this.doc : this.ui
+      return this.view == FrameDoc ? this.doc
+        : {...this.ui, frames: [...this.inBank, 'frames']}
     },
 
 
@@ -109,6 +150,10 @@ export default {
 
 
   methods: {
+    onMessage(msg) {this.playing = msg.data[0]},
+    newBank() {return {name: null, frames: [blankFrame()], frame: 0}},
+
+
     // A document replaces the SHAPES and nothing else -- not the selected frame,
     // not a control.  Through the document's own gate, so neither a hand-edited
     // file nor a foreign one can land a frame this build could not draw (see
@@ -123,7 +168,8 @@ export default {
           ? await registry.json(uri)
           : docFromWav(await registry.bytes(uri))
 
-        return {frames: docOf(doc).frames, frame: 0}
+        return {frames: docOf(doc).frames, frame: 0,
+          name: stemName(parse(uri).path)}
 
       } catch (e) {
         this.$root.message(`Could not read that table: ${e.message}`)
@@ -141,13 +187,14 @@ export default {
 //- which is laid out the same way).  `el-stack` because it lays out its own
 //- child -- `.el-box` centres one at its content size instead.
 .xfer-view.el-stack
-  component(:is="view", :key="view.name", :compID="compID", :comp="comp",
-    :port="port", :config="config", :ui="forView")
-
-  //- Open alone: saving belongs in the panel, with the disk (see ui/kinds/curve/CurveFace.vue)
-  .xv-tools(v-if="compID && onFace", @pointerdown.stop)
-    i.fa.fa-folder-open(title="Open a wavetable or document",
-      @click.stop="browsing = 'open'")
+  //- Open alone: saving belongs in the panel, with the disk (see
+  //- ui/kinds/curve/CurveFace.vue)
+  FaceFrame(:count="banks.length", :shown="onShow", :playing="playing",
+    :name="name", :bare="!onFace", @bank="setBank",
+    :browse="compID ? 'Open a wavetable or document' : ''",
+    @open="browsing = 'open'")
+    component(:is="view", :key="view.name", :compID="compID", :comp="comp",
+      :port="port", :config="config", :ui="forView")
 
   //- Teleported, because it belongs to the SCREEN and not to this box
   teleport(to="body")
@@ -166,21 +213,4 @@ export default {
   min-width 0
   width 100%
   height 100%
-
-  // As a wavetable's, in the same corner and at the same size (see Wavetable3D)
-  .xv-tools
-    position absolute
-    right 5px
-    top 3px
-    z-index 2
-    display flex
-    gap 10px
-
-    i
-      color #9cf
-      cursor pointer
-      text-shadow 0 0 3px #000
-
-      &:hover
-        color #fff
 </style>

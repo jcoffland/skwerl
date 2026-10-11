@@ -18,6 +18,12 @@ const WAVETABLE = [
   {id: 'wav', ext: '.wav',       label: 'Wave Table'},
 ]
 
+// ...and a PM-6 bank's: the presets as JSON, and a DX7 bulk dump of them
+const PM6 = [
+  {id: 'pm6', ext: '.skwerl-pm6', label: 'Skwerl PM Bank'},
+  {id: 'syx', ext: '.syx',        label: 'DX7 Bulk Dump'},
+]
+
 // A sample that is a DOCUMENT goes out as one: the file it reads and the
 // regions it plays of it, which is what a chopped-up break IS (see
 // engine/sampleDoc.js).  The only form offered for one -- audio is what a Bounce
@@ -33,6 +39,7 @@ export const AUDIO = new Set(['sample', 'recording'])
 export async function saveFormats(kind, rate = 48000, channels = 2,
     doc = false) {
   if (kind == 'wavetable') return WAVETABLE
+  if (kind == 'pm6') return PM6
 
   // A sample that is a DOCUMENT is saved as one, and only as one: it is a page
   // of JSON naming a file, and turning it into audio is a different act with a

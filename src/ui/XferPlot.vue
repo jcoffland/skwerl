@@ -85,9 +85,12 @@ export default {
 
 
     // Where the frames are, which is not where this element points: the element
-    // is the component's `curve` state and the document is its own data (see
-    // ui/XferView.vue, which hands the waterfall half the same path)
-    doc() {return {...this.ui, data: ['frames'], index: undefined}},
+    // is the component's `curve` state and the document is its own data -- one
+    // of its banks, which ui/XferView.vue names in `frames`, as it hands the
+    // waterfall half the same path
+    doc() {
+      return {...this.ui, data: this.ui.frames ?? ['frames'], index: undefined}
+    },
 
 
     // What a self-drawn picture depends on, so a document edited before the

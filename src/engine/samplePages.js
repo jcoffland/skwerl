@@ -102,6 +102,8 @@ export async function openPaged(uri, cid, {onProgress, serve = true} = {}) {
 }
 
 
+// A component gone: its feed, and each of its banks' (see
+// MediaResolve.decodeBanks)
 export function closeSample(cid) {
   if (worker) worker.postMessage({close: {cid}})
   takes.delete(cid)

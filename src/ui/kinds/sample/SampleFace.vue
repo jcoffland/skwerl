@@ -6,6 +6,9 @@ import liveInputs   from '../../liveInputs.js'
 import stateSub     from '../../stateSub.js'
 import docEditor    from '../../docEditor.js'
 import MediaGallery from '../../../components/MediaGallery.vue'
+import FaceFrame    from '../../FaceFrame.vue'
+import BankTools    from '../../BankTools.vue'
+import banks        from '../../banks.js'
 import elBox        from '../../elBox.js'
 import WaveFile     from '../../../algo/WaveFile.js'
 import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
@@ -27,7 +30,6 @@ import {applyParams, paramsOf} from '../../../algo/sampleParams.js'
 import {sampOf, playOf, spbOf} from '../../../engine/sampleDoc.js'
 import {renderLoop}  from '../../../engine/freeze.js'
 import {barBeats}    from '../../../engine/MusicalTime.js'
-import {ctrlKey} from '../../pointer.js'
 import {pubState} from '../../../engine/CompoundMap.js'
 
 
@@ -53,6 +55,12 @@ import {pubState} from '../../../engine/CompoundMap.js'
 // The wave itself is SampleView, which the library's editor draws with too.  What
 // it is handed here is the worker's decimated envelope, so a bucket is the only
 // unit there is and every value on this plot is a fraction of the buffer.
+//
+// A component with BANKS holds a sample in each (see audio/Sampler.js).  What
+// is drawn, loaded into and edited is one of them: in a panel the bank on show,
+// on a face the one PLAYING where `bank` is wired -- and the bank on show while
+// a take is recorded into it and kept.  On a face it sits in the frame every
+// file-playing face has (see ui/FaceFrame.vue).
 
 // Start green, end red, as the range has always been drawn
 const EDGES = [T.startEdge, T.endEdge]
@@ -67,8 +75,8 @@ export default {
   emits:      ['open'],
   // `docEditor` LAST: it owns the edit surface, and brings the plain `editHost`
   // one in under it for where this plot owns no scope (see docScope)
-  mixins:     [liveInputs, elBox, stateSub, sampleBag, docEditor],
-  components: {SampleView, SampleEditor, MediaGallery},
+  mixins:     [liveInputs, elBox, stateSub, sampleBag, banks, docEditor],
+  components: {SampleView, SampleEditor, MediaGallery, FaceFrame, BankTools},
 
   // The editor inside this one writes and steps through here, Ctrl-Z included
   // (see ui/kinds/sample/SampleEditor.vue)
@@ -263,9 +271,13 @@ export default {
     // Its own samples, plus every marker that is a live push rather than a port
     // value -- a play position, a record head (see ui/stateSub.js)
     subIndexes() {
-      return [this.config?._index,
+      return [this.config?._index, this.bankPort?._index,
         ...this.markers.filter(m => m.state).map(m => m.port._index)]
     },
+
+
+    // Which bank is playing, where the component says (see Sampler.update)
+    bankPort() {return pubState(this.comp, 'bank')},
 
 
     // A plot with nothing to grab stays a display, and the pointer goes on
@@ -274,9 +286,19 @@ export default {
     interactive() {return !!this.range.length},
 
 
-    // The element's config bag.  `data` is taken here: this view is sent the
-    // samples it draws under that name (see onMessage).
-    own() {return elValue(this.comp, this.ui)},
+    // The element's config bag, and the bank of it drawn.  `data` is taken
+    // here: this view is sent the samples it draws under that name (see
+    // onMessage).
+    bag() {return elValue(this.comp, this.ui)},
+    at()  {return elDataPath(this.comp, this.ui)},
+
+    drawn() {
+      const p = this.playing
+      const show = this.roomy || this.recording || this.keeping
+      return show || !this.bag?.banks?.[p] ? this.onShow : p
+    },
+
+    own() {return this.bag?.banks ? this.bag.banks[this.drawn] : this.bag},
 
 
     name() {return this.own?.name || this.comp.name || this.comp.type},
@@ -306,6 +328,8 @@ export default {
       states:   {},        // a state marker's payload, by element name
       browsing: false,
       caching:  0,         // a long sample being paged in, 0..1
+      playing:  -1,        // the newest note's bank, -1 where nothing picks it
+      keeping:  false,     // a take is being written, into the bank on show
     }
   },
 
@@ -324,6 +348,7 @@ export default {
   methods: {
     onMessage(msg) {
       if (msg.index == this.config._index) this.data = msg.data
+      else if (msg.index == this.bankPort?._index) this.playing = msg.data[0]
       else for (let marker of this.markers)
         if (msg.index == marker.port._index)
           this.states[marker.state] = msg.data
@@ -367,9 +392,14 @@ export default {
     },
 
 
-    // Where this element's bag lives, which is what the mixin commits into (see
+    // Where the bank drawn lives, which is what the mixin commits into (see
     // ui/kinds/sample/sampleBag.js)
-    dataPath() {return elDataPath(this.comp, this.ui)},
+    dataPath() {
+      return this.bag?.banks ? [...this.at, 'banks', this.drawn] : this.at
+    },
+
+
+    newBank() {return {src: null, name: null}},
 
 
     // --- Browsing ---------------------------------------------------------
@@ -416,7 +446,8 @@ export default {
     // from the store rather than handed over: twelve hours of it never exists
     // in one piece (see engine/samplePages.js, sampleStream.streamStore).
     async keepTake() {
-      this.busy = true
+      this.busy    = true
+      this.keeping = true
 
       try {
         const name  = partName(this.compID)
@@ -446,7 +477,7 @@ export default {
       } catch (e) {
         this.$root.message(`Could not keep the recording: ${e.message}`)
 
-      } finally {this.busy = false}
+      } finally {this.busy = this.keeping = false}
     },
 
 
@@ -576,12 +607,6 @@ export default {
     },
 
 
-    // Ctrl is the grid's copy drag: leave the press alone so it gets there.
-    // Letting pointerdown through is enough -- the grid captures the pointer,
-    // so the click never lands on the icon either.
-    onToolDown(e) {if (!ctrlKey(e)) e.stopPropagation()},
-
-
     // --- the play region ------------------------------------------------------
     // The editor moved a marker: onto the two inputs this component marks its
     // start and end with, as ONE undo step for the pair.  A step that put one
@@ -630,21 +655,24 @@ export default {
     @loop-range="onLoopRange", @root="setSib('root', $event)",
     @browse="browsing = $event || true",
     @msg="$root.message($event)")
+    //- The banks, on the editor's own bar: which is on show is what it edits
+    template(v-if="bag?.banks", #banks)
+      BankTools(:count="banks.length", :shown="onShow",
+        :help="'ui/SampleEditor:part.banks'", @bank="setBank",
+        @add="addBank", @del="delBank")
+      span.pb-rule
 
   //- A readout, and a click that opens the panel.  It marked a region out
   //- before, which is the editor's now -- so the press here has one meaning
-  //- again (see elBox, `sel`).
-  SampleView(v-else, :source="source", :marks="marks", :edges="edges",
-    layout="overlap", grid, :interactive="interactive", @click="onOpen")
-
-  //- A shortcut for loading one, on the FACE only: with room this is the editor,
-  //- whose own toolbar carries both loading and saving, and a second pair
-  //- floating over the corner just covers the readout (see SampleEditor).
-  //- What it is playing, over the readout's corner (Joseph, 2026-10-01)
-  .wf-name(v-if="!roomy && own?.src") {{fileName}}
-
-  .wf-tools(v-if="!roomy && ui.browse", @pointerdown="onToolDown")
-    i.fa.fa-folder-open(title="Browse the library", @click.stop="browse")
+  //- again (see elBox, `sel`).  On a face, in the frame: the banks and a
+  //- shortcut for loading over it, what it is playing under it.  With room this
+  //- is the editor, whose own toolbar carries both loading and saving.
+  FaceFrame(v-else, :count="banks.length", :shown="onShow", :playing="playing",
+    :name="own?.src ? fileName : ''", :bare="roomy",
+    :browse="ui.browse ? 'Browse the library' : ''", @bank="setBank",
+    @open="browse")
+    SampleView(:source="source", :marks="marks", :edges="edges",
+      layout="overlap", grid, :interactive="interactive", @click="onOpen")
 
   //- Paging a long sample in takes minutes, so it says how far it has got
   .wf-busy(v-if="busy")
@@ -674,38 +702,6 @@ export default {
   // With room it is the editor, on its own black field
   &.wf-big
     background var(--canvas-bg)
-
-  .wf-name
-    position absolute
-    left 3px
-    top 1px
-    max-width calc(100% - 24px)
-    overflow hidden
-    white-space nowrap
-    text-overflow ellipsis
-    font-size 9px
-    color var(--face-tool)
-    text-shadow 0 0 2px var(--face-tool-shadow)
-    pointer-events none
-
-  .wf-tools
-    position absolute
-    right 3px
-    top 2px
-    display flex
-    gap 6px
-    opacity 0.45
-
-    &:hover
-      opacity 1
-
-    i
-      color var(--face-tool)
-      font-size 12px
-      cursor pointer
-
-      &:hover
-        color var(--face-tool-hot)
 
   .wf-busy
     position absolute

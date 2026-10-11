@@ -24,7 +24,7 @@ import PitchTrace       from './PitchTrace.vue'
 import NoteMask         from './NoteMask.vue'
 import ChordGrid        from './ChordGrid.vue'
 import ChordBars        from './ChordBars.vue'
-import SeqFace          from './kinds/seq/SeqFace.vue'
+import SeqFace          from './kinds/seq/SeqFace.js'
 import VoiceSpread      from './VoiceSpread.vue'
 import PortLED          from './PortLED.vue'
 import CurveFace        from './kinds/curve/CurveFace.vue'
@@ -42,6 +42,7 @@ import EQView           from './EQView.vue'
 import WidthView        from './WidthView.vue'
 import XYPad            from './XYPad.vue'
 import Wavetable3D      from './Wavetable3D.vue'
+import Pm6Face          from './Pm6Face.vue'
 import Comment          from './Comment.vue'
 import Missing          from './Missing.vue'
 
@@ -99,6 +100,7 @@ export default {
   widthview:  WidthView,
   xypad:      XYPad,
   wavetable:  Wavetable3D,
+  pm6:        Pm6Face,
   comment:    Comment,
 }
 
@@ -124,6 +126,7 @@ export const MEDIA = {
   pianoroll: ['midi'],
   wavetable: ['wavetable'],
   waveform:  ['sample', 'recording'],
+  pm6:       ['pm6'],
 }
 
 

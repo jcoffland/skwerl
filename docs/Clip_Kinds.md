@@ -66,7 +66,7 @@ src/engine/kinds/
 src/ui/kinds/
   ClipUI.js       the base UI half, uiOf, drawClip, clipSpec
   note/    NoteUI.js  NoteEditor.vue  NoteFace.vue  noteEdit.js  noteTools.js
-  seq/     SeqUI.js   SeqEditor.js    SeqFace.vue
+  seq/     SeqUI.js   SeqEditor.js    SeqFace.js
   curve/   CurveUI.js CurveEditor.vue CurveFace.vue CurveCanvas.vue curveEdit.js
   sample/  SampleUI.js SampleEditor.vue SampleFace.vue SampleView.vue sampleBag.js
 src/ui/editor/    what every editor shares (below)

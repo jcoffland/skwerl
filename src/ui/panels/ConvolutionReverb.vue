@@ -3,6 +3,9 @@ import panelHost  from '../panelHost.js'
 import PanelView  from '../PanelView.vue'
 import PanelCtrls from '../PanelCtrls.vue'
 import PanelFile  from '../PanelFile.vue'
+import BankTools  from '../BankTools.vue'
+import editHost   from '../editHost.js'
+import banks      from '../banks.js'
 
 
 // A Convolution Reverb at panel size: the impulse across the whole panel with
@@ -15,10 +18,13 @@ import PanelFile  from '../PanelFile.vue'
 // That leaves the face plot a plain display, whose click reaches the grid and
 // opens this, instead of being swallowed by a drag it has no room for (see
 // audio/ConvolutionReverb.js).
+//
+// The impulses are BANKS, and what is shown and opened into is the bank on
+// show.
 export default {
   name:       'ConvolutionReverbPanel',
-  components: {PanelView, PanelCtrls, PanelFile},
-  mixins:     [panelHost],
+  components: {PanelView, PanelCtrls, PanelFile, BankTools},
+  mixins:     [panelHost, editHost, banks],
 
   // A toolbar over a picture: 47px of bar and the 80px every panel picture
   // floors at.  The HOST scrolls below that -- a panel that scrolls inside
@@ -29,9 +35,12 @@ export default {
 
 
   computed: {
-    // What is loaded.  The element's bag is the component's own here -- this
-    // panel is a class's, so there is no leaf between them (see elValue).
-    loaded() {return this.comp?.data?.name || 'No impulse response'},
+    // What is loaded into the bank on show.  The element's bag is the
+    // component's own here -- this panel is a class's, so there is no leaf
+    // between them (see elValue).
+    loaded() {return this.bank.name || 'No impulse response'},
+
+    at() {return ['data']},
 
     // Added here and not on the face; see above
     trim() {return {range: ['start', 'end']}},
@@ -43,6 +52,9 @@ export default {
     // browsing, auditioning and committing a sample, so the toolbar drives the
     // view it is a toolbar FOR (see SampleFace.browse).
     browse() {this.$refs.plot?.$refs?.view?.browse()},
+
+
+    newBank() {return {src: null, name: null}},
   },
 }
 </script>
@@ -55,6 +67,10 @@ export default {
   .cr-tools.panel-bar
     PanelFile(:save="false", openTitle="Load an impulse response",
       @open="browse")
+    span.pb-rule
+    BankTools(:count="banks.length", :shown="onShow",
+      :help="'ui/ConvolutionReverbPanel:part.banks'", @bank="setBank",
+      @add="addBank", @del="delBank")
 
     .cr-name(:title="loaded") {{loaded}}
 

@@ -1,4 +1,4 @@
-const MARG  = {l: 30, r: 8, t: 8, b: 16}
+const MARG  = {l: 30, r: 8, t: 8, b: 8}
 const TICKS = [-1, -0.5, 0, 0.5, 1]
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))

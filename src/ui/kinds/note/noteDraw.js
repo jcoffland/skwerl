@@ -3,6 +3,7 @@ import {elData, elValue, elDataPath} from '../../../components/uiElement.js'
 import {barBeats} from '../../../engine/transport.js'
 import stateSub   from '../../stateSub.js'
 import prefs      from '../../editor/prefs.js'
+import banks      from '../../banks.js'
 import T          from '../../theme.js'
 import {NoteKind} from '../../../engine/kinds/NoteKind.js'
 import {paintTimeGrid} from '../../editor/chrome.js'
@@ -64,7 +65,7 @@ function faceKeys() {
 
 
 export default {
-  mixins: [stateSub, prefs, rescaling()],    // the playhead push (see onMessage)
+  mixins: [stateSub, prefs, banks, rescaling()],    // the playhead push (see onMessage)
   prefsKind: 'note',
   // Beats into the pattern, and the bank it is in: -1 where nothing says
   data() {return {playhead: 0, playBank: -1}},
@@ -98,17 +99,30 @@ export default {
     // the moment a note clip was opened (Joseph, 2026-09-20).
     banked() {return Array.isArray(this.doc?.patterns)},
 
-    // Where the pattern being drawn LIVES, as a path into config.data: the one
-    // on show where there are banks, the one it was opened on where not
+    // ...which are its banks (see ui/banks.js)
+    bag()      {return this.doc},
+    at()       {return elDataPath(this.comp, this.ui)},
+    bankKeys() {return ['patterns', 'pattern']},
+
+    // Which bank is drawn: in the editor the one on show, on a face the one
+    // PLAYING where `bank` is wired (see docs/Face_Banks.md)
+    drawn() {
+      const p = this.playBank
+      return this.editing || !this.doc?.patterns?.[p] ? this.doc?.pattern ?? 0
+        : p
+    },
+
+    // Where the pattern being drawn LIVES, as a path into config.data: that
+    // bank where there are banks, the one it was opened on where not
     patPath() {
       const at = elDataPath(this.comp, this.ui)
-      return this.banked ? [...at, 'patterns', this.doc.pattern ?? 0] : at
+      return this.banked ? [...at, 'patterns', this.drawn] : at
     },
 
 
     pattern() {
       const d = this.doc
-      return (this.banked ? d.patterns[d.pattern ?? 0] : d) ??
+      return (this.banked ? d.patterns[this.drawn] : d) ??
         {notes: [], play: {from: 0, bars: 4}}
     },
 
@@ -135,7 +149,7 @@ export default {
 
     // Whether what it draws has PITCH.  A sequence's events have none: one
     // row as tall as the grid, an event as tall as it is struck hard, and no
-    // keys beside it (see ui/kinds/seq/SeqEditor.js, SeqFace.vue) -- and no
+    // keys beside it (see ui/kinds/seq/SeqEditor.js, SeqFace.js) -- and no
     // vertical bar, one row being all there is to see
     pitched()  {return true},
     crossBar() {return this.pitched},
@@ -187,6 +201,13 @@ export default {
 
 
   methods: {
+    // A bank added: an empty pattern as long as the one on show plays
+    newBank() {
+      return {notes: [], play: {from: 0,
+        bars: (this.loop.to - this.loop.from) / this.barBeats}}
+    },
+
+
     // `[head, bank]` from a Piano Roll or a Beat Seq (see PianoRoll.update)
     onMessage(msg) {
       this.playhead = msg.data[0]

@@ -8,6 +8,7 @@ import RingBuffer   from '../engine/RingBuffer.js'
 import {FREQ, GATE} from '../engine/note.js'
 import PlayHead, {playInput} from '../algo/PlayHead.js'
 import {HEAD, BLOCK, blockLen} from '../engine/sampleBlock.js'
+import {bankAt}     from '../algo/util.js'
 
 // `gate` starts playback and `play` says what follows (see PlayHead).  An
 // unwired gate falls back to the voice's own, so a sample plays on its note
@@ -85,6 +86,22 @@ const docKey = data =>
   JSON.stringify(data, (k, v) => k[0] == '_' ? undefined : v)
 
 
+// What a bank plays.  The component's fields of these names are the slot in
+// hand's (see `use`), so the code that reads one sample reads whichever bank a
+// voice is on, and outside a voice the bank on show's.
+const SLOT   = ['win', 'desc', 'samples', 'src', 'bag', 'doc', 'bars', 'pinned']
+const slotOf = () => ({
+  win:     null,   // the audio, held or paged
+  desc:    null,   // ...as a window descriptor, held or paged
+  samples: null,   // ...and its channels, where it is all here
+  src:     null,   // ...and what it plays out of that: its document
+  bag:     null,   // ...which is this, the bank's own data
+  doc:     null,   // ...as docKey has it
+  bars:    0,      // its loop, in bars, 0 for none (see loopLen)
+  pinned:  false,  // all a block reads is resident (see pin)
+})
+
+
 export default class Sampler {
   constructor(ctx) {
     this.nVoices   = ctx.voices.length
@@ -95,12 +112,16 @@ export default class Sampler {
     this.viz     = new Float32Array(this.vizRes * _CHS_)
     this.vout    = new Uint8Array(this.viz.buffer)
     this.env     = new Float32Array(this.vizRes * _CHS_)
-    this.win     = null      // the audio, held or paged
-    this.desc    = null      // ...as a window descriptor, held or paged
-    this.samples = null      // ...and its channels, where it is all here
-    this.src     = null      // ...and what it plays out of that: its document
-    this.doc     = null      // ...which, as docKey has it
-    this.take    = null      // the flush to disk, while recording
+    this.slots   = [slotOf()] // a bank each
+    this.slot    = this.slots[0]
+    this.edited  = 0          // the bank on show: recorded into, drawn
+    this.take    = null       // the flush to disk, while recording
+
+    // The newest note's bank, for the face, and whether anything picks it
+    this.last     = -1
+    this.wired    = false
+    this.msg      = new Float32Array(1)
+    this.msgBytes = new Uint8Array(this.msg.buffer)
 
     // Scratch for the grain loop: one read out of the window, and the block's
     // running sum.  Doubles, so the eight grains add at full precision and the
@@ -151,6 +172,7 @@ export default class Sampler {
   _makeVoices() {
     return Array.from({length: this.nVoices}, () => ({
       pos:     0,
+      bank:    0,       // which slot it plays, taken as a run starts
       head:    new PlayHead,
       from:    0,       // the resident span it may read, while streaming
       to:      0,
@@ -189,36 +211,65 @@ export default class Sampler {
   // enough to keep comes filled, one too long comes empty over the pages of its
   // cache, and a take being recorded arrives as somewhere to flush it to.
   //
-  // `samples` is the same memory read a channel at a time, for the one thing
-  // that needs it after the window has been replaced by a take's (see heldAt).
+  // A window a bank: `_banks[i]` is what was decoded for `banks[i]`, and one on
+  // the bag itself is an audition, heard on the bank on show.  A bag of the old
+  // shape -- one sample, no banks -- is one bank.
   onEdit(config) {
-    const data = config.data ?? {}
+    const data  = config.data ?? {}
+    const banks = data.banks?.length ? data.banks : [data]
 
     if (data._take !== this.taken) this.setTake(data._take ?? null)
+
+    this.edited = Math.min(banks.length - 1, Math.max(0, data.bank | 0))
+    while (this.slots.length < banks.length) this.slots.push(slotOf())
+    this.slots.length = banks.length
+
+    banks.forEach((bank, i) => {
+      const got = i == this.edited && data._window ? data
+        : data.banks ? data._banks?.[i] : data
+
+      this.load(i, {...bank, _window: got?._window, _frozen: got?._frozen})
+    })
+
+    this.use(this.edited)
+  }
+
+
+  // One bank's audio and document.  `samples` is the same memory read a channel
+  // at a time, for the one thing that needs it after the window has been
+  // replaced by a take's (see heldAt).
+  load(i, bag) {
+    this.use(i)
 
     // ...and the DOCUMENT over the same audio: an edit to its regions, its
     // loop or its fades arrives with the window it already had, and returning
     // on the window alone left every one of them drawn on the face and never
     // heard (Joseph, 2026-10-06)
-    const doc = docKey(data)
+    const doc = docKey(bag)
 
-    if (data._window === this.desc) {
+    if (bag._window === this.desc) {
       if (doc == this.doc) return
-      this.bag = data
+      this.bag = bag
       this.doc = doc
-      if (this.recording) return
+      if (i == this.edited && this.recording) return
 
       this.source()
-      if (!this.envOff) this.envDraw()
+      if (i == this.edited && !this.envOff) this.envDraw()
       return
     }
 
-    this.desc    = data._window ?? null
+    this.desc    = bag._window ?? null
     this.samples = chansOf(this.desc)
-    this.bag     = data
+    this.bag     = bag
     this.doc     = doc
-    this.reset()
+
+    if (i == this.edited) this.reset()
+    else this.fill()
   }
+
+
+  // The bank in hand, which every field in SLOT is read off
+  use(i) {this.slot = this.slots[Math.min(i, this.slots.length - 1)]}
 
 
   // What the component is set to, as a window over it.  One shape for both: a
@@ -232,10 +283,6 @@ export default class Sampler {
     if (!this.win) return
 
     this.win.length = desc.length
-    this.recHead = this.flushed = this.win.length
-
-    // Twelve hours is not scanned (see update); what is all here is, once
-    this.envOff = !this.win.held
     this.source()
 
     // The head of a paged clip, asked for straight away rather than on the
@@ -243,8 +290,15 @@ export default class Sampler {
     // played the moment a long sample loads has something to read, and an
     // offline render can have the pages in hand before its first block (see
     // RenderWorker).
-    if (this.envOff) this.src.want(0, this.win.capacity)
-    else this.envDraw()
+    if (!this.win.held) this.src.want(0, this.win.capacity)
+
+    // Recording and the plot are the bank on show's
+    if (this.slot != this.slots[this.edited]) return
+    this.recHead = this.flushed = this.win.length
+
+    // Twelve hours is not scanned (see update); what is all here is, once
+    this.envOff = !this.win.held
+    if (!this.envOff) this.envDraw()
   }
 
 
@@ -314,17 +368,20 @@ export default class Sampler {
           format: 'percent'},
         rec:      {type: 'signal'},
         dub:      {type: 'signal'},
+        bank:     {type: 'signal'},        // [0, 1] across the banks
       },
 
       outputs: {audio: {type: 'audio'}},
 
-      // `src` names a library sample; the samples themselves are fetched by
-      // MediaResolve and never travel through the command system
-      data: {src: null, name: null},
+      // A sample a bank: `src` names a library sample, and the samples
+      // themselves are fetched by MediaResolve and never travel through the
+      // command system.  `bank` is the one on show.
+      data: {banks: [{src: null, name: null}], bank: 0},
 
       state:   {
         waveform: {channels: 2},
         position: {},
+        bank:     {},
       },
 
     }
@@ -641,26 +698,37 @@ export default class Sampler {
   // is all here; a window is pinned to the region where the region fits, and
   // streamed where it does not -- and then every read is clamped into the run
   // that is actually resident, so a miss cannot be heard.
-  pin(inputs, ctx) {
+  //
+  // Per bank, the voices on it streaming out of its window
+  pinAll(inputs, ctx) {
+    for (let i = 0; i < this.slots.length; i++) {
+      this.use(i)
+      this.pin(inputs, ctx, i)
+    }
+  }
+
+
+  pin(inputs, ctx, i) {
     // Asked of the SOURCE and not of the window: a document reads a file at
     // positions of its own, so which pages a block will need is its question
     // (see engine/SampleSource.want)
-    const win = this.src
+    const win  = this.src
     if (!win || win.held) return this.pinned = true
+    const keep = i == this.edited ? this.flushed : Infinity
 
     const len   = this.loopLen(ctx, 0)
     const start = Math.max(0, Math.floor(inputs.start[0][0] * len))
     const end   = Math.min(len, Math.ceil(inputs.end[0][0] * len))
 
     if (start < end && win.fits(start, end)) {
-      win.want(start, end, this.flushed)
+      win.want(start, end, keep)
 
       return this.pinned = win.resident(start) && win.resident(end - 1)
     }
 
     // Streaming: each sounding voice's own lookahead, and the span it may read
     for (let vo = 0; vo < ctx.voices.length; vo++) {
-      if (!ctx.voices[vo].active) continue
+      if (!ctx.voices[vo].active || this.bankOf(vo) != i) continue
 
       const voice = this.voices[vo]
       const speed = inputs.speed[vo][0]
@@ -668,7 +736,7 @@ export default class Sampler {
       const back  = speed < 0
 
       win.want(back ? voice.pos - lead : voice.pos,
-        back ? voice.pos : voice.pos + lead, this.flushed)
+        back ? voice.pos : voice.pos + lead, keep)
 
       // A loop's turn is a jump, and the lookahead has to cover where it lands
       // or the first block after it is a read nothing asked for
@@ -677,8 +745,8 @@ export default class Sampler {
       if (left < lead) {
         const rest = lead - left
 
-        if (back) win.want(end - rest, end, this.flushed)
-        else win.want(start, start + rest, this.flushed)
+        if (back) win.want(end - rest, end, keep)
+        else win.want(start, start + rest, keep)
       }
 
       const span = win.span(voice.pos)
@@ -688,6 +756,10 @@ export default class Sampler {
 
     return this.pinned = false
   }
+
+
+  // The bank a voice plays, which a deleted bank may have left past the end
+  bankOf(vo) {return Math.min(this.voices[vo].bank, this.slots.length - 1)}
 
 
   // A position this voice can actually read.  Inside the pin, or inside the
@@ -1164,6 +1236,8 @@ export default class Sampler {
 
 
   update(config, ctx) {
+    this.use(this.edited)
+
     // A paged sample is not scanned: its envelope is on disk beside its pages
     // and the UI draws from there (see ui/kinds/sample/clipSource.js)
     if (this.dirty && !this.envOff) {
@@ -1184,10 +1258,17 @@ export default class Sampler {
     // Where each voice is playing.  Every note reads its own position -- its
     // own start, its own speed, its own place in a loop -- so the plot draws a
     // line for each rather than voice 0's and a guess (see VoiceValues).
-    const len = this.src ? this.loopLen(ctx, 0) : 0
+    this.heads.update(config, ctx, 'position', vo => {
+      this.use(this.bankOf(vo))
+      const len = this.src ? this.loopLen(ctx, 0) : 0
+      return len ? this.voices[vo].pos / len : NaN
+    })
 
-    this.heads.update(config, ctx, 'position',
-      vo => len ? this.voices[vo].pos / len : NaN)
+    // ...and which bank the newest note is playing -- -1 where nothing is
+    // wired to `bank`, which is the one on show (see PianoRoll.update)
+    this.use(this.edited)
+    this.msg[0] = this.wired ? this.last : -1
+    if (config.state.bank) ctx.update(config.state.bank._index, this.msgBytes)
   }
 
 
@@ -1210,6 +1291,9 @@ export default class Sampler {
 
 
   process(inputs, outputs, ctx) {
+    this.use(this.edited)
+    this.wired = !!inputs.bank?.connected
+
     // Recording, which owns the window while it runs.  The take is announced
     // rather than asked for: this side allocates it so the first sample after
     // the edge is kept, and the main thread attaches somewhere to flush it to
@@ -1244,9 +1328,7 @@ export default class Sampler {
       ctx.take?.(this.cid, {done: this.recHead})
     }
 
-    const win = this.src
-
-    if (!win?.length) {
+    if (!this.slots.some(slot => slot.src?.length)) {
       for (let vo = 0; vo < ctx.voices.length; vo++)
         for (let ch = 0; ch < _CHS_; ch++)
           outputs.audio[vo][ch].fill(0)
@@ -1279,13 +1361,20 @@ export default class Sampler {
       for (const v of this.voices) v.head.playing = false
     }
 
-    this.pin(inputs, ctx)
+    this.pinAll(inputs, ctx)
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       const voice    = this.voices[vo]
       if (!ctx.voices[vo].active) continue
 
+      // Its bank: whichever `bank` picks, taken as a run starts and as a loop
+      // comes round, so a note plays one sample through and a loop changes on
+      // its own boundary
       const head     = voice.head
+      const pick     = bankAt(inputs.bank, vo, this.slots.length, this.edited)
+      if (!head.playing) voice.bank = pick
+      this.use(this.bankOf(vo))
+
       const outs     = outputs.audio[vo]
       const gate     = inputs.note[vo][GATE]
       // A note with no pitch -- a sequence's, or a voice with no note under it
@@ -1309,6 +1398,11 @@ export default class Sampler {
       const ratioOf = f => shift && 0 < f ? f / root : 1
 
       for (let s = 0; s < _BLOCK_; s++) {
+        if (!this.src?.length) {
+          this.silence(outs, s)
+          continue
+        }
+
         // Playback, over the loop
         const loop  = this.loopLen(ctx, s)
         const start = inputs.start[vo][s] * loop
@@ -1336,13 +1430,20 @@ export default class Sampler {
           const rate = speed[s] * (repitch ? ratio : 1)
 
           // Gated, or normalled per mode as every player is (see
-          // algo/PlayHead.step) -- and a run that starts, starts the cloud
-          if (head.step(gateConn ? gate[s] : null, play, now, rate, len))
+          // algo/PlayHead.step) -- and a run that starts, starts the cloud, on
+          // the bank picked now
+          if (head.step(gateConn ? gate[s] : null, play, now, rate, len)) {
             this.newRun(voice)
+            this.use(this.last = voice.bank = pick)
+          }
 
           // A loop came round, or a bounce turned: the pass that was playing is
-          // over and the cloud starts the next one whole (see `respawn`)
-          if (head.turned) this.respawn(voice)
+          // over and the cloud starts the next one whole (see `respawn`) -- on
+          // the bank picked now too
+          if (head.turned) {
+            this.respawn(voice)
+            this.use(this.last = voice.bank = pick)
+          }
 
           if (!head.playing) {
             this.silence(outs, s)
@@ -1417,5 +1518,12 @@ export default class Sampler {
         this.formantPass(voice, outs, formant, this.formantPeriod(root,
           ratioOf(freq[0]), speed[0], repitch))
     }
+
+    this.use(this.edited)
   }
 }
+
+
+for (const k of SLOT)
+  Object.defineProperty(Sampler.prototype, k,
+    {get() {return this.slot[k]}, set(v) {this.slot[k] = v}})

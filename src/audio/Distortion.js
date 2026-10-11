@@ -4,7 +4,7 @@ import {docOf, blankFrame, renderFrame, posOf, DEF_SRC}
 import Oversampler, {FACTORS} from '../algo/Oversampler.js'
 import Hysteresis, {kOf}      from '../algo/Hysteresis.js'
 import VoicePlot              from '../engine/VoicePlot.js'
-import {dbToLevel, smooth, onePoleCoef} from '../algo/util.js'
+import {dbToLevel, smooth, onePoleCoef, bankAt} from '../algo/util.js'
 
 // Plot points per sweep direction, and what a voice's payload comes to: both
 // sweeps, plus the two that carry the level band.  A curve per voice at 30Hz, so
@@ -75,6 +75,15 @@ export default class Distortion {
     this.gen    = 0          // bumped by an edit; invalidates every table
     this.frames = [blankFrame()]
     this.nWas   = 1          // ...and how many there were before the last edit
+
+    // A document a bank, one of them playing: the bank on show, or what a
+    // wired `bank` says on the first voice
+    this.docs     = [{frames: this.frames}]
+    this.edited   = 0
+    this.bank     = 0
+    this.wired    = false
+    this.msg      = new Float32Array(1)
+    this.msgBytes = new Uint8Array(this.msg.buffer)
 
     // One rendered table per frame, made on demand: a document may hold 256 of
     // them and a patch usually sounds two, so rendering all of them on every
@@ -162,6 +171,10 @@ export default class Distortion {
         // ui/PanelCtrl.fallback)
         os:   {type: 'enum', choices: FACTORS.map(String), default: '2',
           labels: Object.fromEntries(FACTORS.map(f => [f, `${f}x`]))},
+
+        // One document for the component, so its first voice picks: its
+        // tables are shared by every voice
+        bank: {type: 'signal'},        // [0, 1] across the banks
       },
 
       outputs: {audio: {type: 'audio'}},
@@ -170,15 +183,20 @@ export default class Distortion {
       // no message -- it names the bar editor, which reads the document out of
       // `data` -- and it is declared so that the editor has a name to be
       // addressed by on a compound's face (see ui/panels/Distortion.vue).
-      state: {curve: {}, harm: {}},
+      state: {curve: {}, harm: {}, bank: {}},
 
-      // The document, and which frame is being EDITED -- which is not the
-      // `index` port and must not be: automating the index would otherwise drag
-      // the selection around under the user's hands.
+      // A document a bank, each with which frame is being EDITED -- which is
+      // not the `index` port and must not be: automating the index would
+      // otherwise drag the selection around under the user's hands.  `bank` is
+      // the one on show.
       data: {
-        frames: [blankFrame()],
-        frame:  0,
-        eq:     DEF_SRC,      // what a new equation frame starts from
+        banks: [{
+          name:   null,
+          frames: [blankFrame()],
+          frame:  0,
+          eq:     DEF_SRC,      // what a new equation frame starts from
+        }],
+        bank: 0,
       },
 
     }
@@ -196,9 +214,24 @@ export default class Distortion {
   // thirty times a second: a zipper.  So the vintage being replaced is kept and
   // faded out of over FADE, which costs a second table read for those 8ms and
   // nothing at all afterwards.
+  //
+  // A document a bank, and a bag of the old shape -- one document -- is one.
+  // The one playing is swapped whatever bank was edited: a fade between two
+  // identical tables is nothing to hear.
   onEdit(config) {
-    const doc = docOf(config.data)
+    const data  = config.data ?? {}
+    const banks = data.banks?.length ? data.banks : [data]
 
+    this.edited = Math.min(banks.length - 1, Math.max(0, data.bank | 0))
+    this.docs   = banks.map(b => docOf(b))
+    this.bank   = Math.min(this.wired ? this.bank : this.edited,
+      this.docs.length - 1)
+    this.swap(this.docs[this.bank])
+  }
+
+
+  // The document playing, with the crossfade from the one it replaces
+  swap(doc) {
     if (this.ready) {
       for (const e of this.tab) if (e && e.gen == this.gen) e.was.set(e.lut)
       for (const st of this.mix) if (st.cur) st.was.set(st.cur)
@@ -366,6 +399,11 @@ export default class Distortion {
 
 
   update(config, ctx) {
+    // Which bank is playing -- -1 where nothing is wired to `bank`, which is
+    // the one on show (see PianoRoll.update)
+    this.msg[0] = this.wired ? this.bank : -1
+    if (config.state.bank) ctx.update(config.state.bank._index, this.msgBytes)
+
     const ins = this.ins
     if (!ins) return
 
@@ -396,6 +434,10 @@ export default class Distortion {
 
   // --- audio -----------------------------------------------------------------
   process(inputs, outputs, ctx) {
+    this.wired = !!inputs.bank?.connected
+    const bank = bankAt(inputs.bank, 0, this.docs.length, this.edited)
+    if (bank != this.bank) this.swap(this.docs[this.bank = bank])
+
     const mode = inputs.mode
 
     // What update() draws from.  The buffers are this component's own, so

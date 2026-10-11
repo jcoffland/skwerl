@@ -1,0 +1,14 @@
+{
+  "name": "PM-6",
+  "cat": "instrument",
+  "width": 3,
+  "height": 2,
+  "resize": null,
+  "ui": [
+    {"state":"preset","ui":"pm6","l":0,"t":0,"w":312,"h":124,"units":"px","r":0,"b":42},
+    {"input":"bright","ui":"knob","l":0,"w":40,"h":40,"units":"px","b":0},
+    {"input":"note","ui":"port","color":"#f0abfc","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"bank","ui":"port","color":"#888","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
+}

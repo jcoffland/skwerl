@@ -219,6 +219,7 @@ const T = {
   faceTool:   '#9cf',                  // a tool drawn on a face...
   faceToolHot: '#fff',                 // ...under the pointer
   faceToolShadow: '#000',
+  faceName:   '#7aa',                  // what a face has loaded, and its bank
 
   // --- the Lanes face on the graph --------------------------------------------
   face:       '#000',                  // behind the lanes

@@ -183,10 +183,23 @@ export default {
     port() {return this.bagState},
 
 
-    bag() {
+    root() {
       return this.bagState ? pubState(this.comp, this.bagState).data
         : this.comp?.data
     },
+
+
+    // ...and the document in it: the bag itself, or where it holds BANKS the
+    // bank on show's (see docs/Face_Banks.md) -- which is where an edit goes
+    // and where an element finds it
+    shown() {
+      const n = this.root?.banks?.length ?? 1
+      return Math.min(n - 1, Math.max(0, this.root?.bank | 0))
+    },
+
+    bag()   {return this.root?.banks ? this.root.banks[this.shown] : this.root},
+    elAt()  {return this.root?.banks ? ['banks', this.shown] : []},
+    docAt() {return ['data', ...this.elAt]},
 
     bagFrame() {return this.bag?.frame},
 
@@ -302,13 +315,14 @@ export default {
 
 
     over() {
-      return {ui: 'framedoc', state: this.bagState, data: ['frames'],
-        hue: this.fam}
+      return {ui: 'framedoc', state: this.bagState,
+        data: [...this.elAt, 'frames'], hue: this.fam}
     },
 
     barsEl() {
       return {state: this.bagState ?? 'harm', hue: this.fam,
-        ui: BARS[this.basis] ?? BARS.cheb, data: ['frames', this.at]}
+        ui: BARS[this.basis] ?? BARS.cheb,
+        data: [...this.elAt, 'frames', this.at]}
     },
 
     // The plot of the frame being edited, which is the one entry here that is
@@ -316,7 +330,7 @@ export default {
     // drawn from its description and read-only (see ui/FrameSpline.vue).
     frameEl() {
       return {ui: FRAME[this.kind] ?? 'framecurve', state: this.bagState,
-        data: ['frames', this.at], hue: this.fam}
+        data: [...this.elAt, 'frames', this.at], hue: this.fam}
     },
 
     // The bar row's transforms, as a MENU: they are seven things that act on the
@@ -371,7 +385,8 @@ export default {
       if (!this._pickT) return
       clearTimeout(this._pickT)
       this._pickT = null
-      if (this.sel != null) this.hostSet([['set', ['data', 'frame'], this.at]])
+      if (this.sel != null)
+        this.hostSet([['set', [...this.docAt, 'frame'], this.at]])
     },
 
 
@@ -410,10 +425,10 @@ export default {
       // one frame, but an AUDITION writes the whole list -- which lands on the
       // copy's `frames` key and leaves the array untouched, so the levels went
       // out describing the frame that was there before (see mediaHolder)
-      const next = {data: {...this.bag, frames}}
+      const next = {data: this.withDoc({...this.bag, frames})}
       Patch.apply(next, patch)
 
-      const list = next.data.frames ?? frames
+      const list = this.docIn(next.data).frames ?? frames
       const ops  = [...patch,
         frameLevelOp(list[this.at], this.at, list.length)]
 
@@ -433,11 +448,21 @@ export default {
       // Which is what the commit's inverse has to be rescued from: this moves
       // the document under the view that is about to read it for one (see
       // `hostEdit` and ui/gestureSnap.js).
-      if (!this.bag) return
+      if (!this.root) return
 
-      this._snap ??= gestureSnap({data: this.bag})
-      Patch.apply({data: this.bag}, patch)
+      this._snap ??= gestureSnap({data: this.root})
+      Patch.apply({data: this.root}, patch)
     },
+
+
+    // The bag with `doc` as its document, and the document in a bag
+    withDoc(doc) {
+      const r = this.root
+      return r?.banks ? {...r, banks: r.banks.map((b, i) =>
+        i == this.shown ? doc : b)} : doc
+    },
+
+    docIn(data) {return data?.banks ? data.banks[this.shown] : data},
 
 
     // A gesture abandoned (Esc): the previews moved the document itself, so the
@@ -449,9 +474,9 @@ export default {
       if (this.editHost) return this.editHost.hostCancel?.()
 
       const snap = this._snap?.data
-      if (!snap || !this.bag) return
+      if (!snap || !this.root) return
 
-      this.hostPreview(restoreOps(snap, this.bag, ['data']))
+      this.hostPreview(restoreOps(snap, this.root, ['data']))
       this._snap = null
     },
 
@@ -463,10 +488,11 @@ export default {
     setDoc(op, at, desc) {
       const was = JSON.parse(JSON.stringify(this.frames))
       const lay = this.bag?.frames?.length ? []
-        : [['set', ['data', 'frames'], was]]
+        : [['set', [...this.docAt, 'frames'], was]]
 
-      this.hostEdit([...lay, op], [['set', ['data', 'frames'], was]], desc)
-      this.hostSet([['set', ['data', 'frame'], at]])
+      this.hostEdit([...lay, op], [['set', [...this.docAt, 'frames'], was]],
+        desc)
+      this.hostSet([['set', [...this.docAt, 'frame'], at]])
     },
 
 
@@ -493,7 +519,7 @@ export default {
         // the local override is held at what was committed, so the watcher above
         // lets go of it when the echo lands rather than flashing back first
         this.sel = this.at
-        this.hostSet([['set', ['data', 'frame'], this.sel]])
+        this.hostSet([['set', [...this.docAt, 'frame'], this.sel]])
       }, 150)
     },
 
@@ -511,14 +537,14 @@ export default {
         : this.frame
       const at   = this.at + 1
 
-      this.setDoc(['ins', ['data', 'frames', at], frameOf(made)], at,
+      this.setDoc(['ins', [...this.docAt, 'frames', at], frameOf(made)], at,
         item?.kind ? `add ${item.label} frame` : 'add frame')
     },
 
 
     del() {
       if (this.count < 2) return
-      this.setDoc(['del', ['data', 'frames', this.at]],
+      this.setDoc(['del', [...this.docAt, 'frames', this.at]],
         Math.min(this.at, this.count - 2), 'delete frame')
     },
 
@@ -537,16 +563,16 @@ export default {
         return
 
       const eq = this.bag?.eq || DEF_SRC
-      const at = ['data', 'frames', this.at]
+      const at = [...this.docAt, 'frames', this.at]
 
       // The basis is remembered on the document as well, for the same reason the
       // expression is: a frame converted to bars later lands in the one being
       // worked in.
       this.hostEdit(
         [['set', at, asKind(this.frame, kind, this.pos, eq, basis, this.at)],
-          ['set', ['data', 'basis'], basis]],
+          ['set', [...this.docAt, 'basis'], basis]],
         [['set', at, JSON.parse(JSON.stringify(this.frame))],
-          ['set', ['data', 'basis'], this.bag?.basis]],
+          ['set', [...this.docAt, 'basis'], this.bag?.basis]],
         `curve to ${item.label}`)
     },
 
@@ -581,12 +607,13 @@ export default {
     setSrc(src) {
       if (src == this.src || !this.checkSrc(src)) return
 
-      const at  = ['data', 'frames', this.at]
+      const at  = [...this.docAt, 'frames', this.at]
       const was = JSON.parse(JSON.stringify(this.frame))
 
       this.hostEdit(
-        [['set', at, {kind: 'equation', src}], ['set', ['data', 'eq'], src]],
-        [['set', at, was], ['set', ['data', 'eq'], this.bag?.eq ?? '']],
+        [['set', at, {kind: 'equation', src}],
+          ['set', [...this.docAt, 'eq'], src]],
+        [['set', at, was], ['set', [...this.docAt, 'eq'], this.bag?.eq ?? '']],
         'curve equation')
     },
 
@@ -607,8 +634,8 @@ export default {
     // rather than two.
     sweep() {
       const src  = this.$refs.eq?.value ?? this.src
-      const at   = ['data', 'eq']
-      const list = ['data', 'frames']
+      const at   = [...this.docAt, 'eq']
+      const list = [...this.docAt, 'frames']
       if (!this.checkSrc(src)) return
 
       this.hostEdit(
