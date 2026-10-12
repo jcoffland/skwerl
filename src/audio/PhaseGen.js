@@ -1,11 +1,13 @@
 // PhaseGen: the phase-generation half of an oscillator.  Integrates a
 // frequency signal (Hz) into a stereo phase bus (0..1 per voice/channel),
-// with linear/exponential FM, tempo sync, gate reset and stereo phase offset.
+// with linear/exponential FM, tempo sync, gate retrigger and stereo phase
+// offset.
 // Feed its output into a Waveshaper.  (The osc's 1-sample sync crossfade is
 // intentionally dropped -- it belongs to waveform readout, not phase.)
 //
-// `reset` pulses for one sample whenever the phase restarts, from a gate edge
-// or a tempo sync.  A restart is invisible in the phase signal itself -- 0.9
+// `retrig` restarts the phase on a rising gate; off, the phase free-runs
+// across notes.  `reset` pulses for one sample whenever the phase restarts,
+// from a gate edge or a tempo sync.  A restart is invisible in the phase signal itself -- 0.9
 // to 0.0 reads as a normal 0.1 increment -- so a reader that keeps its own
 // accumulators (Wavetable's unison stack) needs to be told.
 
@@ -56,6 +58,8 @@ export default class PhaseGen {
           max:     1,
           default: 0,
         },
+
+        retrig: {type: 'scalar', min: 0, max: 1, default: 0},
       },
 
       outputs: {
@@ -76,6 +80,7 @@ export default class PhaseGen {
       const sync   = inputs.sync[vo]
       const stereo = inputs.stereo[vo] * 0.5   // Target stereo offset
       const fmMode = inputs.fmMode[vo]
+      const retrig = 0 < inputs.retrig[vo]
       const out    = outputs.phase[vo]
       const rout   = outputs.reset[vo]
 
@@ -89,7 +94,7 @@ export default class PhaseGen {
         let restart = 0
 
         // Edge detect
-        if (0 < gate && lt <= 0) {
+        if (retrig && 0 < gate && lt <= 0) {
           ph      = 0
           restart = 1
         }

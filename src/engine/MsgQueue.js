@@ -1,5 +1,9 @@
 import MsgType from './MsgType.js'
 
+// type u8, index u32, data f32 (a BLOCK's length), aux f32 -- a VALUE's ramp
+// time in ms (see BufferEngine._ramp)
+const HDR = 13
+
 
 export default class MsgQueue {
   constructor(ringbuf, read = true) {
@@ -8,7 +12,7 @@ export default class MsgQueue {
 
     this.read    = read
     this.ringbuf = ringbuf
-    this.mem     = new ArrayBuffer(9)
+    this.mem     = new ArrayBuffer(HDR)
     this.hdr     = new Uint8Array(this.mem)
     this.hdrView = new DataView(this.mem)
     this.haveHdr = false
@@ -23,7 +27,7 @@ export default class MsgQueue {
   // losing the worklet over.  The UI checks before it gets here (see
   // AudioEngine.sendMsg), so a refusal is a bug in a component's ctx.update.
   // A RESET is about no index at all, and goes as 0.
-  push(type, index, data, length = data?.length) {
+  push(type, index, data, length = data?.length, aux = 0) {
     if (this.read) throw TypeError('Cannot write to read end of queue')
     if (type < 0 || 1 << 8 < type) throw TypeError('Message type out of range')
     if (1 << 30 < index) throw TypeError('Message index out of range')
@@ -31,7 +35,7 @@ export default class MsgQueue {
       return false
 
     const isBlock  = type == MsgType.BLOCK
-    const totalLen = 9 + (isBlock ? length : 0)
+    const totalLen = HDR + (isBlock ? length : 0)
 
     if (1 << 30 < totalLen)
       throw TypeError(`Message size ${totalLen} too large`)
@@ -43,6 +47,7 @@ export default class MsgQueue {
 
     if (isBlock) this.hdrView.setUint32(5, length)
     else this.hdrView.setFloat32(5, data)
+    this.hdrView.setFloat32(9, aux)
 
     this.ringbuf.push(this.hdr)
     if (isBlock) this.ringbuf.push(data, length)
@@ -88,6 +93,7 @@ export default class MsgQueue {
     }
 
     this.haveHdr = false
-    return {type, index, data: this.hdrView.getFloat32(5)}
+    return {type, index, data: this.hdrView.getFloat32(5),
+      aux: this.hdrView.getFloat32(9)}
   }
 }

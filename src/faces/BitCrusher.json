@@ -1,28 +1,14 @@
 {
- "cat": "fx",
- "width": 2,
- "height": 1,
- "ui": [
-  {
-   "input": "rate",
-   "ui": "knob",
-   "l": 0,
-   "t": 0,
-   "w": 0.66
-  },
-  {
-   "input": "bits",
-   "ui": "knob",
-   "l": 0.66,
-   "t": 0,
-   "w": 0.66
-  },
-  {
-   "input": "mix",
-   "ui": "knob",
-   "l": 1.33,
-   "t": 0,
-   "w": 0.66
-  }
- ]
+  "cat": "fx",
+  "width": 2,
+  "height": 2,
+  "resize": null,
+  "ui": [
+    {"input":"freq","ui":"knob","l":0,"w":47,"units":"px","h":50,"b":0},
+    {"input":"bits","ui":"knob","l":47,"w":47,"units":"px","h":50,"b":0},
+    {"input":"mix","ui":"knob","l":94,"w":47,"units":"px","h":50,"b":0},
+    {"input":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"l":-10},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10},
+    {"state":"signal","ui":"sigplot","units":"px","l":0,"t":0,"w":142,"h":60,"r":0,"b":54}
+  ]
 }

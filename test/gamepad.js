@@ -203,7 +203,7 @@ console.log("\na port's other source follows a move at once")
   const engine = {
     mapMIDI: (state, cb) => midi.map(state, cb),
     mapPad:  (state, cb) => pad.map(state, cb),
-    sendMsg() {},
+    sendValue() {},
   }
   const map = new CtrlMap(engine, {graph: {components: {c: {inputs: {freq: cfg}}}},
     addListener() {}}, () => {})

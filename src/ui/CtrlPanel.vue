@@ -3,7 +3,7 @@ import NumberField from './NumberField.vue'
 import MsgType     from '../engine/MsgType.js'
 import {elSpec, elConfig, elPort} from '../components/uiElement.js'
 import {curve, valueAt, lo, hi}   from '../engine/portCurve.js'
-import {round, restPercent, toPercent} from '../engine/portScale.js'
+import {round, restPercent, toPercent, glides} from '../engine/portScale.js'
 import {controlLabel}                  from '../engine/MIDIHandler.js'
 import {controlLabel as padLabel}      from '../engine/pad.js'
 import {armLearn, armedAt, cancelLearn, unmapCtrl} from './ctrlLearn.js'
@@ -161,7 +161,7 @@ export default {
       this.fromValue ??= this.cfg.value
       this.value      = value
       this.cfg.value  = value
-      this.sendMsg(this.cfg._index, value)
+      this.$root.engine.sendValue(this.cfg._index, value, glides(this.spec))
     },
 
 

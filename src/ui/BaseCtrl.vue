@@ -8,7 +8,7 @@ import {elSpec}  from '../components/uiElement.js'
 import {marksOf} from './voiceValues.js'
 import {modSpan, modModeOf} from './modSpan.js'
 import {portSub}  from './portSub.js'
-import {round, clamp, toPercent, fromPercent, restPercent}
+import {round, clamp, toPercent, fromPercent, restPercent, glides}
   from '../engine/portScale.js'
 
 
@@ -226,7 +226,9 @@ const BaseCtrl = {
     onValueMsg(msg) {
       this.actualVoices = msg.data?.length ? msg.data : undefined
     },
-    sendValue(value)     {this.sendMsg(this.config._index, value)},
+    sendValue(value) {
+      this.$root.engine.sendValue(this.config._index, value, glides(this.spec))
+    },
     valueChange(...args) {this.setValue('value', ...args)},
 
     // The depth, on its own index, so it lands per sample like the value does

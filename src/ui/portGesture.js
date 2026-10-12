@@ -1,5 +1,4 @@
-import MsgType from '../engine/MsgType.js'
-import {clamp} from '../engine/portScale.js'
+import {clamp, glides} from '../engine/portScale.js'
 
 // How long after the last wheel notch a gesture commits
 export const SETTLE = 350
@@ -43,7 +42,7 @@ export default {
       if (!cfg) return
 
       val = clamp(cfg, val)
-      this.$root.engine.sendMsg(MsgType.VALUE, cfg._index, val)
+      this.$root.engine.sendValue(cfg._index, val, glides(cfg))
       cfg.value = val
     },
 

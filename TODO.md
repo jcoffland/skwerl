@@ -18,9 +18,10 @@
 - Crossover 2 or 3 splits high, mid & low freqs.
 - PZ SVF (pole-zero state variable filtering)
 
-# Sampler
-- Sample banks
+# Sampler / WaveEditor
 - Allow drawing a pitch envelope instead of just flat pitch adjustment.
+- In loop play mode, allow audition other audio via media browser.
+- Waveeditor playback head looping in wrong place after reverse+stretch.
 
 # Delay
 - Add keep pitch feature.
@@ -30,11 +31,6 @@
 - I imported the lib component "Plucky Saw" then entered it's edit mode.  There I imported the lib comp "Wavetable Osc" and entered it's edit mode.  Suddenly everything went silent.  MIDI input now longer played any sound.  No errors in the console.  An app reload restored audio.
 - Directly after editing a face with profiling on, turning off profiling stops the profile update but the boxes remain.  Toggling profiling again removes the boxes.
 
-# WaveEditor
-- In loop play mode, allow audition other audio via media browser.
-- Show the "Decoding" message floating over the center of the wave view.
-- Waveeditor playback head looping in wrong place after reverse+stretch.
-
 # UI
 - There should be a progress bar when loading a project.
 
@@ -43,9 +39,6 @@
 - The face editor calls the first mapping "SOURCE", the second one "Y AXIS" and the third "AXIS 3". Is it assuming any extras in "more" are all called "axis"?  Also, there's no way to add additional targets for the others.
 - Can't set x/y defaults for xypad on face.
 - Modulation of X/Y via the a compound face, does not seem to work.  May not work directly either.  Dot position does not update.
-
-# BitCrush
-- Add a visualization of the transform.
 
 # Wavetable Osc
 - Phase knob clicks.
@@ -68,38 +61,3 @@
   - Length:   Random, grid   (Default grid)
   "keep" only randomizes already existing events.
   "on/off" randomly sets
-
-# Lanes
-
-
-# Lanes & Clips Refactor Review
-## Lanes
-### Face
-### Toolbar
-### Lane editing
-### Mouse and keyboard
-
-## Note clips
-### Lane View
-### PianoRoll Face
-### Toolbar
-### Mouse and keyboard
-
-## Sample clips
-### Lane View
-### Sampler Face
-### Toolbar
-### Mouse and keyboard
-
-## Curve clips
-### Lane View
-### Curve editor
-### Toolbar
-### Mouse and keyboard
-# Map, Curve & Wavetable Frame editors
-
-## Sequence clips
-### Lane View
-### BeatSeq Face
-### Toolbar
-### Mouse and keyboard

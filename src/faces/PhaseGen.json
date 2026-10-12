@@ -5,12 +5,14 @@
   "height": 1,
   "resize": null,
   "ui": [
-    {"input":"sync","ui":"knob","l":4,"t":3,"w":45,"h":50,"units":"px"},
-    {"input":"stereo","ui":"knob","l":94,"t":3,"w":45,"h":50,"units":"px"},
-    {"input":"fmMode","ui":"knob","label":"lin/exp","l":49,"t":3,"w":45,"h":50,"units":"px"},
+    {"input":"sync","ui":"knob","l":1,"t":3,"w":42,"h":50,"units":"px"},
+    {"input":"stereo","ui":"knob","l":85,"t":3,"w":42,"h":50,"units":"px"},
+    {"input":"fmMode","ui":"knob","label":"lin/exp","l":43,"t":3,"w":42,"h":50,"units":"px"},
     {"input":"note","ui":"port","color":"#888","units":"px","t":4,"l":-10,"w":8,"h":8},
     {"input":"fm","ui":"port","color":"#888","units":"px","t":16,"l":-10,"w":8,"h":8},
     {"output":"phase","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8},
-    {"output":"reset","ui":"port","color":"#888","units":"px","t":16,"r":-10,"w":8,"h":8}
+    {"output":"reset","ui":"port","color":"#888","units":"px","t":16,"r":-10,"w":8,"h":8},
+    {"input":"retrig","ui":"port","color":"#888","units":"px","t":28,"l":-10},
+    {"input":"retrig","ui":"button","units":"px","l":130,"t":32,"w":20,"h":20,"icon":"ArrowUp10"}
   ]
 }

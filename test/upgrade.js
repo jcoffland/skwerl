@@ -622,6 +622,49 @@ console.log('\nthe drive knobs that became a trim')
 }
 
 
+console.log('\nthe crusher rate that became a frequency')
+{
+  // A hold in samples, as the rate it resampled at.  The knob runs the other
+  // way, so a depth changes sign.
+  const project = {
+    version: '1.0',
+    components: {
+      bc:  {type: 'BitCrusher', x: 0, y: 0, inputs: {
+        bits: {value: 4},
+        rate: {value: 64, mod: 0.5, midi: {cc: 7}},
+      }},
+      off: {type: 'BitCrusher', x: 4, y: 0, inputs: {rate: {value: 1}}},
+      lfo: {type: 'Noise', x: 8, y: 0},
+    },
+    connections: [
+      {srcID: 'lfo', srcPort: 'signal', dstID: 'bc', dstPort: 'rate'},
+    ],
+  }
+
+  upgradeProject(project, 4)
+  const bc  = project.components.bc.inputs
+  const off = project.components.off.inputs
+
+  check('`rate` is gone', bc.rate === undefined)
+  check('...and is `freq`, in Hz', bc.freq?.value == 750, `${bc.freq?.value}`)
+  check('...`bits` is left alone', bc.bits?.value == 4)
+  check('...the MIDI mapping rides along', bc.freq?.midi?.cc == 7)
+  check('...and the depth is turned round and scaled to the new travel',
+    Math.abs(bc.freq?.mod + 0.5 * Math.log2(1025 / 2) / Math.log2(48001 / 21))
+      < 1e-9, `${bc.freq?.mod}`)
+
+  same('the wire follows the rename',
+    project.connections.map(c => c.dstPort), ['freq'])
+
+  check('a hold of 1 is off, the top of the new range',
+    off.freq?.value == 48000, `${off.freq?.value}`)
+
+  const once = JSON.stringify(project)
+  upgradeProject(project, 4)
+  check('idempotent', JSON.stringify(project) == once)
+}
+
+
 console.log('\nthe biquad filter that became the SVF')
 {
   // Same ports, same ranges, so everything but two carries over by name.  The

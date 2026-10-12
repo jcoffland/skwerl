@@ -58,7 +58,8 @@ function inSel(n, make = signal) {
   const comp = new InputSelect(ctx)
   comp.onEdit({data: {ins: n}, grow: InputSelect.config.grow})
 
-  const inputs = {gate: wire(signal(), false), phase: wire(signal(), false)}
+  const inputs = {gate: wire(signal(), false), phase: wire(signal(), false),
+    fade: scalar()}
 
   for (let i = 0; i < n; i++) {
     const buf = wire(make())
@@ -195,7 +196,7 @@ function outSel(n, make = signal) {
     else src[vo].fill(5)
 
   const inputs  = {in: src, gate: wire(signal(), false),
-    phase: wire(signal(), false)}
+    phase: wire(signal(), false), fade: scalar()}
   const outputs = {}
   for (let i = 0; i <= n; i++) outputs[`out${i}`] = wire(make())
 
@@ -251,6 +252,96 @@ console.log('\nan output nobody is on')
     `${on(s, 0, 7)}`)
   check('...and the one it moved to carries', on(s, 1, 7) == 5,
     `${on(s, 1, 7)}`)
+}
+
+
+// --- The fade -------------------------------------------------------------
+
+// An Input Select over `n` inputs whose phase names `path[i]` at sample i,
+// fading over `ms`, with input `one` held at 1 and the rest silent: what comes
+// out is that input's weight, sample by sample
+function weightOf(n, ms, path, one) {
+  const s = inSel(n)
+  s.inputs.phase.connected = true
+  s.inputs.fade[0] = ms
+
+  for (let i = 0; i < n; i++) s.inputs[`in${i}`][0].fill(i == one ? 1 : 0)
+  for (let i = 0; i < BLOCK; i++) s.inputs.phase[0][i] = (path[i] + 0.5) / n
+
+  s.comp.process(s.inputs, s.outputs, s.ctx)
+  return heard(s)
+}
+
+// The largest step between neighbouring samples
+const jump = a => Math.max(...a.slice(1).map((v, i) => Math.abs(v - a[i])))
+
+
+console.log('\nthe fade')
+{
+  // 1 ms at 48k is 48 samples: a switch at 32 has crossed by 80
+  const path = Array.from({length: BLOCK}, (_, i) => i < 32 ? 0 : 1)
+  const w0 = weightOf(2, 1, path, 0)
+  const w1 = weightOf(2, 1, path, 1)
+  const pw = w0.map((w, i) => w * w + w1[i] * w1[i])
+
+  same('on the first until the switch, on the second once crossed',
+    [w0[31], w1[31], w0[80], w1[80]], [1, 0, 0, 1])
+  check('...and half way there between', 0.1 < w1[56] && w1[56] < 0.9,
+    `${w1[56]}`)
+  check('equal power the whole way',
+    pw.every(p => Math.abs(p - 1) < 1e-6), `${Math.min(...pw)}`)
+  check('no step anywhere in it', jump(w1) < 0.05, `${jump(w1)}`)
+  same('0 ms is the cut it always was',
+    [weightOf(2, 0, path, 1)[31], weightOf(2, 0, path, 1)[32]], [0, 1])
+
+  // Back again a quarter of the way over: the gains turn where they are
+  const back = Array.from({length: BLOCK}, (_, i) => 32 <= i && i < 44 ? 1 : 0)
+  const b1   = weightOf(2, 1, back, 1)
+  check('a switch part way through turns without a step',
+    jump(b1) < 0.05 && b1[43] < 0.5, `${jump(b1)}, ${b1[43]}`)
+  check('...and settles back on the first', b1[127] == 0, `${b1[127]}`)
+
+  // Three in flight: the first fading out, the second turned round on its way
+  // in, the third on its way in -- the weights still hold the power
+  const three = Array.from({length: BLOCK},
+    (_, i) => i < 32 ? 0 : i < 50 ? 1 : 2)
+  const t  = [0, 1, 2].map(one => weightOf(3, 1, three, one))
+  const tp = t[0].map((w, i) => w * w + t[1][i] ** 2 + t[2][i] ** 2)
+  check('a switch over a switch keeps the power',
+    tp.every(p => Math.abs(p - 1) < 1e-6), `${Math.min(...tp)}`)
+  check('...and comes out on the last',
+    t[2][127] == 1 && !t[0][127] && !t[1][127], `${t[2][127]}`)
+
+  // A scalar is a value a block, so its fade steps a block at a time: 10 ms is
+  // 480 samples, four blocks of 128
+  const sc = inSel(2, scalar)
+  sc.inputs.phase.connected = true
+  sc.inputs.fade[0] = 10
+  const blocks = []
+  for (let b = 0; b < 6; b++) {
+    sc.inputs.phase[0].fill(b ? 0.9 : 0)
+    sc.comp.process(sc.inputs, sc.outputs, sc.ctx)
+    blocks.push(sc.outputs.out[0])
+  }
+
+  check('a scalar crosses a block at a time',
+    blocks[0] == 1 && 1 < blocks[1] && blocks[1] < blocks[2] &&
+    blocks[4] == 2, blocks.map(v => v.toFixed(3)).join(', '))
+
+  // The other side: the one input split across the outputs at equal power
+  const o = outSel(2)
+  o.inputs.phase.connected = true
+  o.inputs.fade[0] = 1
+  for (let i = 0; i < BLOCK; i++) o.inputs.phase[0][i] = i < 32 ? 0 : 0.9
+  o.comp.process(o.inputs, o.outputs, o.ctx)
+
+  const op = Array.from({length: BLOCK}, (_, i) => on(o, 0, i) ** 2 +
+    on(o, 1, i) ** 2)
+  check('an output select splits the input at equal power',
+    op.every(p => Math.abs(p - 25) < 1e-4) && 0 < on(o, 0, 56),
+    `${Math.min(...op)}, ${on(o, 0, 56)}`)
+  same('...and lands on the one it names', [on(o, 0, 80), on(o, 1, 80)],
+    [0, 5])
 }
 
 

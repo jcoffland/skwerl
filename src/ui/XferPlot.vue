@@ -4,7 +4,7 @@ import curveAxes   from './curveAxes.js'
 import elBox        from './elBox.js'
 import liveInputs  from './liveInputs.js'
 import stateSub    from './stateSub.js'
-import MsgType     from '../engine/MsgType.js'
+import {glides}    from '../engine/portScale.js'
 import {elValue}   from '../components/uiElement.js'
 import {docOf, renderFrame, posOf, docKey} from '../engine/frameDoc.js'
 import {readLut, LUT, xAt} from '../algo/Chebyshev.js'
@@ -241,7 +241,8 @@ export default {
       // Live to the worker, so the sound follows the gesture; the undoable
       // value is written once, on release (see ui/BaseCtrl.vue)
       if (this.biasIdx != undefined)
-        this.$root.engine.sendMsg(MsgType.VALUE, this.biasIdx, this.drag.at)
+        this.$root.engine.sendValue(this.biasIdx, this.drag.at,
+          glides(this.leaf.inputs.bias))
 
       this.draw()
     },

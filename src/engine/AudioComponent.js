@@ -3,6 +3,7 @@ import Updater           from './Updater.js'
 import MsgType           from './MsgType.js'
 import Patch             from './Patch.js'
 import {portType}        from './portType.js'
+import {rampTo}          from './portRamp.js'
 import {levelOf}         from './level.js'
 import {buildConfig, OWNED} from './strips.js'
 import TYPES, {widest}   from './portTypes/index.js'
@@ -370,7 +371,7 @@ class AudioComponent {
     switch (msg.type) {
     case MsgType.VALUE:
       if (cfg.type == 'enum') cfg.value = cfg.choices[msg.data]
-      else cfg.value = msg.data
+      else rampTo(cfg, msg.data, msg.aux)
       break
 
     case MsgType.PULSE:

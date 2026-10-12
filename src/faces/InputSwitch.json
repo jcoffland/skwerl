@@ -23,7 +23,7 @@
    "state": "sel",
    "index": 0,
    "units": "px",
-   "l": 4,
+   "l": 2,
    "t": 16.5,
    "w": 7,
    "h": 7
@@ -40,7 +40,7 @@
    "state": "sel",
    "index": 1,
    "units": "px",
-   "l": 4,
+   "l": 2,
    "t": 28.5,
    "w": 7,
    "h": 7
@@ -51,6 +51,16 @@
    "units": "px",
    "r": -10,
    "t": 4
+  },
+  {
+   "ui": "knob",
+   "input": "fade",
+   "noLabel": true,
+   "units": "px",
+   "l": 12.5,
+   "t": 15,
+   "w": 32,
+   "h": 32
   }
  ]
 }

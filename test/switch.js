@@ -16,6 +16,7 @@ const {default: InputSwitch}  = await import(join(WORK, 'audio/InputSwitch.js'))
 const {default: OutputSwitch} = await import(join(WORK, 'audio/OutputSwitch.js'))
 const {configFor}    = await import(join(WORK, 'engine/faces.js'))
 const {PORT_PX}      = await import(join(WORK, 'engine/portConfig.js'))
+const {portStack, PX_STACK} = await import(join(WORK, 'algo/portSwitch.js'))
 // The UI's half of the lamp, straight from src as the grid-side tests do
 const {marksOf} = await import('../src/ui/voiceValues.js')
 
@@ -65,6 +66,7 @@ function inSw(make = signal) {
     gate:    wire(signal(), false),
     signal0: fill(wire(make()), 1),
     signal1: fill(wire(make()), 2),
+    fade:    scalar(),
   }
 
   return {ctx, comp, inputs, outputs: {signal: wire(make())}}
@@ -175,6 +177,7 @@ function outSw(make = signal) {
   const inputs = {
     gate:   wire(signal(), false),
     signal: fill(wire(make()), 5),
+    fade:   scalar(),
   }
 
   return {ctx, comp, inputs,
@@ -242,6 +245,35 @@ console.log('\nwhatever shape the ports took')
 }
 
 
+console.log('\nthe fade')
+{
+  // 1 ms at 48k is 48 samples, from the flip at 32 to settled at 80
+  const s = inSw()
+  s.inputs.fade[0] = 1
+  s.inputs.gate.connected = true
+  for (let i = 0; i < BLOCK; i++) s.inputs.gate[0][i] = i < 32 ? 0 : 1
+  s.comp.process(s.inputs, s.outputs, s.ctx)
+
+  const at = heard(s)
+  check('the input switch crosses rather than cuts',
+    at[31] == 1 && 1 < at[56] && at[56] < 3 && at[80] == 2,
+    `${at[31]}, ${at[56]}, ${at[80]}`)
+
+  // The other side of the same fade: the input split across both, at equal
+  // power, then all on the second
+  const o = outSw()
+  o.inputs.fade[0] = 1
+  o.inputs.gate.connected = true
+  for (let i = 0; i < BLOCK; i++) o.inputs.gate[0][i] = i < 32 ? 0 : 1
+  o.comp.process(o.inputs, o.outputs, o.ctx)
+
+  const pow = on(o, 0, 56) ** 2 + on(o, 1, 56) ** 2
+  check('the output switch splits it at equal power',
+    0 < on(o, 0, 56) && Math.abs(pow - 25) < 1e-4, `${pow}`)
+  same('...and lands on the second', [on(o, 0, 80), on(o, 1, 80)], [0, 5])
+}
+
+
 // --- The face and the lamps -------------------------------------------------
 
 console.log('\nthe face')
@@ -250,14 +282,23 @@ for (const [name, type, side] of [['Input Switch', 'InputSwitch', 'input'],
   const cfg   = configFor(type, {})
   const ports = cfg.ui.filter(el => el.ui == 'port')
   const leds  = cfg.ui.filter(el => el.ui == 'led')
+  const knobs = cfg.ui.filter(el => el.ui == 'knob')
 
   check(`${name}: one cell`,
     cfg.layout.width == 1 && cfg.layout.height == 1,
     `${cfg.layout.width}x${cfg.layout.height}`)
   check(`${name}: no strips`, !cfg.grow, JSON.stringify(cfg.grow))
-  check(`${name}: a dot for every port`,
-    ports.length == Object.keys(cfg.inputs).length +
-      Object.keys(cfg.outputs).length, `${ports.length}`)
+  // A port is reached by its dot, or by the knob a wire is dropped on
+  check(`${name}: a dot or a knob for every port`,
+    ports.length + knobs.length == Object.keys(cfg.inputs).length +
+      Object.keys(cfg.outputs).length, `${ports.length} + ${knobs.length}`)
+
+  // The file is kept by hand, so it is held to the stack's own builders: the
+  // knob where the selectors put theirs, the lamps at the stack's inset
+  same(`${name}: the fade knob is the stack's`, knobs,
+    [portStack(PX_STACK).knob()])
+  check(`${name}: the lamps at the stack's inset`,
+    leds.every(el => el[side == 'input' ? 'l' : 'r'] == PX_STACK.inset), '')
 
   // Every dot inside the box it is placed on, or it draws outside the
   // component and the wire lands nowhere near the port

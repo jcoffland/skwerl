@@ -2011,6 +2011,10 @@
         },
         "bank": {
           "type": "signal"
+        },
+        "retrig": {
+          "type": "scalar",
+          "value": 0
         }
       },
       "outputs": {
@@ -2212,9 +2216,9 @@
           },
           "units": "px",
           "l": 165,
-          "t": 84,
+          "t": 96,
           "w": 24,
-          "h": 20,
+          "h": 24,
           "input": "bipolar",
           "r": null,
           "b": null
@@ -2228,9 +2232,9 @@
           },
           "units": "px",
           "l": 165,
-          "t": 122,
+          "t": 120,
           "w": 24,
-          "h": 20,
+          "h": 24,
           "input": "smooth",
           "r": null,
           "b": null
@@ -2293,6 +2297,22 @@
           "h": 8,
           "l": -10,
           "t": 40
+        },
+        {
+          "ui": "button",
+          "icon": "ArrowUp10",
+          "ref": {
+            "id": "pg",
+            "port": "retrig"
+          },
+          "units": "px",
+          "l": 167,
+          "t": 72,
+          "w": 20,
+          "h": 24,
+          "input": "retrig",
+          "r": null,
+          "b": null
         }
       ],
       "data": {
@@ -2330,6 +2350,13 @@
                   "max": 1,
                   "default": 0,
                   "value": 0
+                },
+                "retrig": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0
                 }
               },
               "outputs": {
@@ -2355,18 +2382,18 @@
                 {
                   "input": "sync",
                   "ui": "knob",
-                  "l": 4,
+                  "l": 1,
                   "t": 3,
-                  "w": 45,
+                  "w": 42,
                   "h": 50,
                   "units": "px"
                 },
                 {
                   "input": "stereo",
                   "ui": "knob",
-                  "l": 94,
+                  "l": 85,
                   "t": 3,
-                  "w": 45,
+                  "w": 42,
                   "h": 50,
                   "units": "px"
                 },
@@ -2374,9 +2401,9 @@
                   "input": "fmMode",
                   "ui": "knob",
                   "label": "lin/exp",
-                  "l": 49,
+                  "l": 43,
                   "t": 3,
-                  "w": 45,
+                  "w": 42,
                   "h": 50,
                   "units": "px"
                 },
@@ -2419,6 +2446,24 @@
                   "r": -10,
                   "w": 8,
                   "h": 8
+                },
+                {
+                  "input": "retrig",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 28,
+                  "l": -10
+                },
+                {
+                  "input": "retrig",
+                  "ui": "button",
+                  "units": "px",
+                  "l": 130,
+                  "t": 32,
+                  "w": 20,
+                  "h": 20,
+                  "icon": "ArrowUp10"
                 }
               ]
             },

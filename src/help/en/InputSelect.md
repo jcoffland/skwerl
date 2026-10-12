@@ -1,6 +1,6 @@
 N inputs, one output: whichever input the switch is on is what
-leaves.  Nothing is mixed and nothing is faded: at any sample
-exactly one input is on the output.
+leaves.  Settled, exactly one input is on the output; the knob is
+how long it takes to fade across to the next.
 
 It grows as it is wired: wiring `in0` reveals `in1`, and so on up
 to **32**.  The last dot is the spare, the reach for the next one.
@@ -30,6 +30,15 @@ each boundary belonging to the port above it.  Below **0** is the
 first, **1** and above the last.
 
 Wired, it wins.  `gate` goes on being tracked but decides nothing.
+
+## input.fade
+
+How long the switch takes to cross from one input to the next, in
+ms.  **0** is a cut, the switch as it always was.
+
+The cross is equal power, so two unrelated sources hold their level
+through it.  Switching again part way through carries on from where
+the fade had got to, with no step.
 
 ## input.in
 

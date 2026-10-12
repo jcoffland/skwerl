@@ -1,13 +1,14 @@
 import PortSelect   from '../algo/PortSelect.js'
+import PortFade, {fadeRate} from '../algo/PortFade.js'
 import VoiceValues  from '../engine/VoiceValues.js'
 import {growCount}  from '../engine/grow.js'
-import {portStack, PX_STACK, stackGrow, sample} from '../algo/portSwitch.js'
+import {portStack, PX_STACK, stackGrow, fadePort} from '../algo/portSwitch.js'
 
 const INS = 32
 
 // The face every port switch wears, and the count's own two (`gate` and
 // `phase`) above the inputs, which the box holds as well as the spare
-const {dot, led} = portStack(PX_STACK)
+const {dot, led, knob} = portStack(PX_STACK)
 const FIXED = 2                  // ports above the inputs it selects between
 
 
@@ -20,15 +21,17 @@ const FIXED = 2                  // ports above the inputs it selects between
 //
 // The ports take their type from what is wired to them (`auto`), and the output
 // is the widest of the inputs -- one audio input makes it a stereo switch, all
-// of them signals and it is a signal one.  Nothing is mixed and nothing is
-// faded: at any sample exactly one input is on the output, which is what makes
-// this a switch rather than a mixer.
+// of them signals and it is a signal one.  Settled, exactly one input is on the
+// output, which is what makes this a switch rather than a mixer; `fade` is how
+// long it takes to cross to the next, equal power (see algo/PortFade.js).
 //
 // Inputs are created as they are reached, one spare at a time (see
 // engine/strips.js); a middle one is deleted from the component's own menu.
 export default class InputSelect {
   constructor(ctx) {
     this.pick  = new PortSelect(ctx.voices.length)
+    this.fade  = new PortFade(ctx.voices.length, INS)
+    this.srcs  = new Array(INS)    // one voice's input buffers
     this.at    = new Int32Array(ctx.voices.length)   // where each voice ended
     this.shown = new VoiceValues(ctx.voices.length)  // ...for the lamps
     this.n     = 1     // inputs to choose between; onEdit says
@@ -46,6 +49,7 @@ export default class InputSelect {
       inputs: {
         gate:  {type: 'signal', note: 'gate'},   // rising edge = the next input
         phase: {type: 'signal'},   // ...or 0..1 across them, which wins
+        fade:  fadePort(),
 
         // One input per choice: `#` is the index, so this is `in0`, `in1`, ...
         // up to the count.  `in0` is declared again to say what only IT does --
@@ -78,7 +82,7 @@ export default class InputSelect {
         ui: [dot('input', 'gate', 0), dot('input', 'phase', 1),
           dot('output', 'out', 0),
           dot('input', 'in#', i => FIXED + i, {spare: true}),
-          led('input', i => i, i => FIXED + i)],
+          led('input', i => i, i => FIXED + i), knob()],
       },
     }
   }
@@ -98,35 +102,43 @@ export default class InputSelect {
   // The shape is read off the buffers, since the ports take it from whatever
   // they were wired to (see AutoBuffer).  A scalar switch is one value a block,
   // so it is read at the top of it; the rest switch per sample, which is what
-  // makes an audio-rate gate a switch and not a setting.
+  // makes an audio-rate gate a switch and not a setting.  A scalar's fade
+  // steps a block at a time for the same reason.
   process(inputs, outputs, ctx) {
     const out   = outputs.out
     const gate  = inputs.gate
     const phase = inputs.phase
     const wired = phase.connected
     const n     = this.n
+    const fade  = this.fade
+    const srcs  = this.srcs
 
     for (let vo = 0; vo < ctx.voices.length; vo++) {
       if (!ctx.voices[vo].active) continue
 
       const g = gate[vo]
       const p = phase[vo]
+      for (let i = 0; i < n; i++) srcs[i] = inputs[this.ports[i]][vo]
 
       if (typeof out[vo] == 'number') {
         const at = this.at[vo] = this.pick.at(vo, n, g[0], wired ? p[0] : null)
-        out[vo] = inputs[this.ports[at]][vo]
+        const k  = fade.step(vo, at,
+          fadeRate(inputs.fade[vo], ctx.rate, _BLOCK_), n)
+        out[vo] = fade.mix(vo, k, srcs, 0, 0)
         continue
       }
 
-      const dst = out[vo]
-      const chs = Array.isArray(dst) ? _CHS_ : 0
+      const dst  = out[vo]
+      const chs  = Array.isArray(dst) ? _CHS_ : 0
+      const rate = fadeRate(inputs.fade[vo], ctx.rate)
 
       for (let s = 0; s < _BLOCK_; s++) {
-        const at  = this.at[vo] = this.pick.at(vo, n, g[s], wired ? p[s] : null)
-        const src = inputs[this.ports[at]][vo]
+        const at = this.at[vo] = this.pick.at(vo, n, g[s], wired ? p[s] : null)
+        const k  = fade.step(vo, at, rate, n)
 
-        if (!chs) dst[s] = sample(src, 0, s)
-        else for (let ch = 0; ch < chs; ch++) dst[ch][s] = sample(src, ch, s)
+        if (!chs) dst[s] = fade.mix(vo, k, srcs, 0, s)
+        else for (let ch = 0; ch < chs; ch++)
+          dst[ch][s] = fade.mix(vo, k, srcs, ch, s)
       }
     }
   }

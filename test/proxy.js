@@ -444,10 +444,11 @@ console.log('\na control mapping made on the face')
 
     const engine = {
       mapMIDI: (state, cb) => midi.map(state, cb),
-      sendMsg(type, index, value) {
+      // A step, as the mapping's travel is what is measured here, not a ramp
+      sendValue(index, value) {
         sent.push([index, value])
         // Into the port's own mailbox, which is what the worker does with it
-        if (type == MsgType.VALUE) e.msgIdx.get(index)?.({type, data: value})
+        e.msgIdx.get(index)?.({type: MsgType.VALUE, data: value, aux: 0})
       },
     }
 

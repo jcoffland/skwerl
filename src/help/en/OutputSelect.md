@@ -1,5 +1,6 @@
 One input, N outputs: the input goes to whichever output the switch
-is on.  The other half of the Input Select, driven the same way.
+is on.  The other half of the Input Select, driven the same way;
+the knob is how long it takes to fade across to the next.
 
 An output nobody is on holds silence, not its last sample; Sample
 Hold is for a hold.
@@ -36,6 +37,16 @@ Names an output outright: **0**..**1** divided evenly between them,
 each boundary belonging to the port above it.
 
 Wired, it wins -- `gate` goes on being tracked but decides nothing.
+
+## input.fade
+
+How long the input takes to cross from one output to the next, in
+ms.  **0** is a cut, the switch as it always was.
+
+The cross is equal power: right where the outputs go to separate
+places, **+3** dB at its middle where they are summed again.
+Switching again part way through carries on from where the fade had
+got to, with no step.
 
 ## output.out
 

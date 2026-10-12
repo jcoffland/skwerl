@@ -11,6 +11,6 @@ beat rather than over a frequency.
 Wire `freq` first.  It has no value of its own, and with nothing there
 the ramp stands still and everything after it holds one sample for ever.
 
-`freq`, `gate`, `fm`, `sync`, `stereo` and `lin/exp FM` decide where the
+`freq`, `gate`, `fm`, `sync`, `retrig`, `stereo` and `lin/exp FM` decide where the
 ramp is; `mode`, `width`, `pm`, `smooth` and `bipolar` decide what is
 made of it.

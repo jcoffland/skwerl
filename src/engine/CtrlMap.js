@@ -1,5 +1,4 @@
-import MsgType                   from './MsgType.js'
-import {toPercent, fromPercent}  from './portScale.js'
+import {toPercent, fromPercent, glides} from './portScale.js'
 import {SOURCES, mappedPorts}    from './portConfig.js'
 
 
@@ -135,7 +134,7 @@ export default class CtrlMap {
 
     cfg.value = val                         // what the controls display
     if (cfg._index != undefined)
-      this.engine.sendMsg(MsgType.VALUE, cfg._index, val)
+      this.engine.sendValue(cfg._index, val, glides(cfg))
 
     // The port's other source follows now, not at the commit: a relative
     // control turned meanwhile would carry on from where the port was

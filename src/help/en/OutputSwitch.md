@@ -1,6 +1,6 @@
 One input, two outputs: `gate` says which one it goes to, and the
 other is silent.  The other half of the Input Switch, driven the
-same way.
+same way; the knob is how long it takes to fade across.
 
 The gate is a **level**, not an edge: **0** is `signal0` and
 anything above it `signal1`.  With nothing wired to it everything
@@ -25,6 +25,16 @@ The signal to route.  Its type is what both outputs become; nothing
 is converted on the way.
 
 Inactive, it passes to `signal0` and `signal1` reads **0**.
+
+## input.fade
+
+How long the input takes to cross from one output to the next, in
+ms.  **0** is a cut, the switch as it always was.
+
+The cross is equal power: right where the outputs go to separate
+places, **+3** dB at its middle where they are summed again.
+Switching again part way through carries on from where the fade had
+got to, with no step.
 
 ## output.signal0
 

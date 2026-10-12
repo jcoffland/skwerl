@@ -11,7 +11,8 @@ Wire `note` first: unwired, the ramp stands still.
 ## input.note
 
 What the ramp runs at, and what restarts it: the pitch lane sets the
-frequency and a rising gate restarts the phase and pulses `reset`.
+frequency and, with `retrig` on, a rising gate restarts the phase and
+pulses `reset`.
 
 Wire-only -- unwired it reads **0** and the phase never moves.  A
 frequency that is not finite is dropped, so the phase holds rather than
@@ -21,7 +22,7 @@ For an LFO, wire a `Freq Knob` straight in: its output says it is a
 pitch, so it lands on that lane and the gate never fires, which is
 exactly a free-running phase.
 
-Phase 0 is a zero crossing, so a gated sine starts near silence.  A
+Phase 0 is a zero crossing, so a retriggered sine starts near silence.  A
 constant **0.25** into Waveshaper's `pm` starts it at the peak.
 
 ## input.fm
@@ -57,6 +58,12 @@ by two to its power, so **1** on the `fm` signal is an octave up.
 
 It crossfades rather than switches: **0.5** is the average of the two.
 
+## input.retrig
+
+Restarts the phase on every rising gate, so each note starts at phase 0
+-- the same attack every time.  Off, the default, the phase free-runs
+across notes and each one starts wherever the ramp happens to be.
+
 ## output.phase
 
 The ramp: 0 to 1 once per cycle, one per voice and one per channel.  Meant
@@ -64,8 +71,8 @@ for a shaper -- Waveshaper, Wavetable, Harmonics -- and not audio.
 
 ## output.reset
 
-One sample at **1** whenever the phase restarts, from a gate edge or a
-tempo sync, **0** the rest of the time.
+One sample at **1** whenever the phase restarts, from a gate edge with
+`retrig` on or a tempo sync, **0** the rest of the time.
 
 A restart is invisible in the phase itself -- 0.9 to 0.0 reads like any
 other step -- so wire this to Wavetable's `gate` and its unison stack

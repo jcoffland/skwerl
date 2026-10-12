@@ -205,11 +205,19 @@ const FILT_DB = 54 / 58
 // algo/Decorrelate.js).  Same 0..1 range, so a stored depth carries over as it
 // stands; what it SOUNDS like changes, there being no honest conversion from a
 // comb to a phase scatter.
+//
+// The Bit Crusher's `rate` was how many samples a value was held, so turning
+// it up LOWERED the rate.  `freq` is the rate itself, in Hz, converted at
+// 48kHz.  The knob runs the other way, so a depth changes sign as well as
+// being scaled from one travel's octaves to the other's.
+const CRUSH_MOD = -Math.log2(1025 / 2) / Math.log2(48001 / 21)
+
 const RENAMED = {
   FilterSVF:     {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
   EQ:            {drive: {to: 'trim', value: linDb, mod: MOD_DB}},
   Filter:        {drive: {to: 'trim', value: linDb, mod: FILT_DB}},
   StereoWidener: {comb: {to: 'decorr', value: v => v}},
+  BitCrusher:    {rate: {to: 'freq', value: crushFreq, mod: CRUSH_MOD}},
 }
 
 
@@ -218,6 +226,12 @@ const RENAMED = {
 function linDb(v) {
   const db = 20 * Math.log10(Math.max(1e-6, +v || 1))
   return Math.max(-24, Math.min(34, Math.round(db * 100) / 100))
+}
+
+
+// A hold in samples as the rate it resampled at, over the range `freq` holds
+function crushFreq(v) {
+  return Math.max(20, Math.min(48000, 48000 / Math.max(1, +v || 1)))
 }
 
 

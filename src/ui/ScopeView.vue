@@ -3,8 +3,7 @@ import Canvas, {rescaling}     from './Canvas.js'
 import liveInputs from './liveInputs.js'
 import elBox      from './elBox.js'
 import stateSub   from './stateSub.js'
-import MsgType    from '../engine/MsgType.js'
-import {clamp}    from '../engine/portScale.js'
+import {clamp, glides} from '../engine/portScale.js'
 import {wheelAct, wheelPx} from './pointer.js'
 
 
@@ -266,7 +265,7 @@ export default {
       const p = this.leaf.inputs[port]
       val     = clamp(p, val)
 
-      this.$root.engine.sendMsg(MsgType.VALUE, p._index, val)
+      this.$root.engine.sendValue(p._index, val, glides(p))
       p.value             = val
       this.liveVals[port] = Float32Array.of(0, val)
     },

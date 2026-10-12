@@ -28,6 +28,13 @@ const REC  = 1 << 20  // floats in the record ring: ~10s of stereo at 48k
 // than after.
 const isIndex = i => Number.isInteger(i) && 0 < i
 
+// How long a control's value takes to ramp in, ms: over the gap since the
+// last one, so a drag's moves join up -- unless that gap is longer than GAP,
+// which is a new gesture (or a stalled UI) and takes the first move's RAMP
+// (see sendValue)
+const RAMP = 10
+const GAP  = 50
+
 
 // A value with its arrays and plain objects copied, so it can be posted: a
 // view auditions what it read off reactive state, and a Vue proxy cannot be
@@ -61,6 +68,7 @@ export default class AudioEngine {
     this.halts        = new Map()  // tag -> done, for a pending halt()
     this.haltTag      = 0
     this.initialized  = false
+    this.sentAt       = new Map    // index -> when sendValue last sent it
     this.msgs         = {}
     this.components   = []
     this.dumps        = new Map()  // tag -> resolve, for a pending dump()
@@ -580,5 +588,20 @@ export default class AudioEngine {
   sendMsg(type, index, value) {
     if (!isIndex(index)) return false
     return this.writeQ.push(type, index, value)
+  }
+
+
+  // A control's value, live.  One that moves continuously ramps to it rather
+  // than stepping (see engine/portRamp.js); `ramp` false is a step -- a stepped
+  // or discrete control, which must not pass through the values between.
+  sendValue(index, value, ramp) {
+    if (!isIndex(index)) return false
+
+    const now = performance.now()
+    const gap = now - (this.sentAt.get(index) ?? -Infinity)
+    this.sentAt.set(index, now)
+
+    const ms = !ramp ? 0 : gap < GAP ? gap : RAMP
+    return this.writeQ.push(MsgType.VALUE, index, value, 0, ms)
   }
 }

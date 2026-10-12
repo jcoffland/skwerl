@@ -27,5 +27,11 @@ export const fromPercent = (cfg, percent) =>
   clamp(cfg, valueAt(curve(cfg), percent))
 
 
+// Whether a control moving this port moves it continuously, and so ramps to
+// each value rather than stepping onto it (see AudioEngine.sendValue).  A
+// stepped port must land on its steps, and an enum has nothing in between.
+export const glides = cfg => cfg.step == undefined && cfg.type != 'enum'
+
+
 // Where the port rests, along the control's travel (see portCurve.rest)
 export const restPercent = cfg => toPercent(cfg, rest(cfg))

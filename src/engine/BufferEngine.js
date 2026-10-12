@@ -7,6 +7,7 @@ import {fastSqrt}   from '../algo/util.js'
 import {portType}   from './portType.js'
 import TYPES, {typeOf} from './portTypes/index.js'
 import {portVal}    from './portTypes/util.js'
+import {rampBase}   from './portRamp.js'
 import {CLOCK}      from './ProfileClock.js'
 
 
@@ -47,6 +48,10 @@ const modeOf = cfg => modModeOf(cfg.mod, cfg.modMode)
 // stale set of step ids can never be mistaken for the current one.
 let nextPlanVersion = 1
 
+// ...and the same for blocks, which is what a ramp counts whether it has
+// already been worked out in (see portRamp).
+let nextBlock = 1
+
 
 // Fraction of the real time a block covers that the profiling clock must have
 // seen pass.  Below it the clock worker was starved and every reading taken
@@ -83,6 +88,8 @@ export default class BufferEngine {
     this.plan   = null    // built on demand; see invalidate()
     this.prof   = null    // per step costs, while profiling is on
     this.planVersion = 0  // set by every compile, so a report can name its steps
+    this.rate    = ctx.rate
+    this.blk     = 0      // this block's number (see nextBlock)
     this.blockUS = _BLOCK_ / ctx.rate * 1e6
     this.spikeUS = this.blockUS * SPIKE_SHARE
   }
@@ -220,6 +227,7 @@ export default class BufferEngine {
   // (onDelComponent rebuilds `sinks`) can never leave a stale reference here.
   process(sinks, components, ctx) {
     const plan = this.plan ?? this.compile(sinks, components, ctx)
+    this.blk   = nextBlock++
     if (ctx.clock) return this._profile(plan, ctx)
 
     for (let i = 0; i < plan.length; i++) plan[i](ctx)
@@ -504,8 +512,13 @@ export default class BufferEngine {
     // Which accumulate this port needs is the destination type's, and it reads
     // the source through the source type's -- so neither knows anything about
     // the other's shape (see portTypes/).
+    //
+    // A knob ramping to a new value is a base too, moving along the travel
+    // (see portRamp) -- except raw, where the wire is the value and the knob
+    // has no say.
     return () => {
-      const base = fold && fold()
+      const base = fold ? fold()
+        : modeOf(dstCfg) != 'raw' ? this._ramp(dstCfg) : null
 
       dst.constant = (!base || base.constant === true) &&
         (srcConst || src.constant === true)
@@ -566,6 +579,15 @@ export default class BufferEngine {
         st.raw   = modeOf(st.cfg) == 'raw'
         st.pub   = st.cfg._subscribed ? this._pub(st.cfg) : null
         if (st.src.constant !== true && st.srcT.name != 'scalar') moving = true
+      }
+
+      // The outermost knob is the one whose own value counts, so its ramp is
+      // the one that moves the chain (see _layer)
+      const top = steps[0]
+      top.ramp  = this._ramp(top.cfg)?.[0]
+      if (top.ramp) {
+        top.c  = curve(top.cfg)
+        moving = true
       }
 
       for (let vo = 0; vo < this.voices.length; vo++) {
@@ -633,8 +655,10 @@ export default class BufferEngine {
       const st = steps[k]
       const x  = st.sv < 0 ? null : (st.lane ? st.lane[i] : st.val)
 
-      st.v = k == 0
-        ? (x == null ? portVal(st.cfg) : st.scale.one(x))
+      const r = k == 0 && st.ramp
+
+      st.v = r ? (x == null ? valueAt(st.c, r[i]) : st.scale.oneAt(x, r[i]))
+        : k == 0 ? (x == null ? portVal(st.cfg) : st.scale.one(x))
         : st.scale.oneAt(x == null ? (st.raw ? p : 0) : x, p)
 
       p = posOf(st.under, st.v)
@@ -809,7 +833,11 @@ export default class BufferEngine {
 
   // One value into every voice -- so the port is constant by construction,
   // which covers both an unwired input and a disabled component's outputs.
+  // A knob ramping to a new value is the exception: it is a moving base.
   _fill(buf, cfg) {
+    const ramp = this._ramp(cfg)
+    if (ramp) return this._copy(buf, ramp, cfg)
+
     const val = portVal(cfg)
 
     buf.constant = true
@@ -821,6 +849,10 @@ export default class BufferEngine {
         pub[vo + 1] = this.voices[vo].active ? val : NaN
     }
   }
+
+
+  // A knob's ramp to a new value this block, or null (see portRamp)
+  _ramp(cfg) {return cfg._ramp ? rampBase(cfg, this.blk, this.rate) : null}
 
 
   // Which source voice feeds this one, or -1 when none does: either past the

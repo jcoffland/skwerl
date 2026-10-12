@@ -1,6 +1,6 @@
-Two inputs, one output: `gate` says which one is on.  Nothing is
-mixed and nothing is faded -- at any sample exactly one input is
-on the output.
+Two inputs, one output: `gate` says which one is on.  Settled,
+exactly one input is on the output; the knob is how long it takes
+to fade across to the other.
 
 The gate is a **level**, not an edge: **0** is `signal0` and
 anything above it `signal1`.  So it is something you set as much as
@@ -21,6 +21,15 @@ block's first sample.
 
 Read per voice as well -- a switch behind a keyboard can be on a
 different input for each note.
+
+## input.fade
+
+How long the switch takes to cross from one input to the next, in
+ms.  **0** is a cut, the switch as it always was.
+
+The cross is equal power, so two unrelated sources hold their level
+through it.  Switching again part way through carries on from where
+the fade had got to, with no step.
 
 ## input.signal0
 

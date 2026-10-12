@@ -446,7 +446,9 @@ class AudioGraph extends ComponentGraph {
 
   // ...and a message to that port, passed on to it.  The face's own config is
   // what the UI reads back, so a value lands there as well -- layered that is
-  // the same object, and otherwise it is the copy the knob draws.
+  // the same object, and otherwise it is the copy the knob draws.  The same
+  // object is left to the leaf, whose ramp starts from the value it held (see
+  // portRamp).
   //
   // Passed on even where the config is the face's own, because a SUBSCRIPTION
   // has to live on a component in the plan: the knob has no port of its own in
@@ -454,7 +456,7 @@ class AudioGraph extends ComponentGraph {
   _faceMsg(id, name, cfg, msg) {
     const at = this._backing(id, name, cfg)
 
-    if (msg.type == MsgType.VALUE) cfg.value = msg.data
+    if (msg.type == MsgType.VALUE && at?.cfg !== cfg) cfg.value = msg.data
     if (at) at.comp.onInputMsg(msg, at.port, at.cfg, cfg._index)
   }
 
