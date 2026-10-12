@@ -1,12 +1,13 @@
 <script>
-import Dialog from './Dialog.vue'
+import Dialog      from './Dialog.vue'
+import ProgressBar from './ProgressBar.vue'
 
 // A modal bar for work worth waiting on.  Nested inside another open dialog is
 // fine: showModal() puts each one in the top layer, newest above.
 
 export default {
   name: 'ProgressDialog',
-  components: {Dialog},
+  components: {Dialog, ProgressBar},
 
 
   data() {
@@ -69,8 +70,7 @@ export default {
 Dialog.progress-dialog(ref="dialog", icon="hourglass-half", title="Working")
   .prog-label {{label}}
 
-  .prog-track
-    .prog-bar(:style="{width: percent + '%'}")
+  ProgressBar(:fraction="fraction")
 
   .prog-percent {{percent}}%
 
@@ -89,18 +89,6 @@ Dialog.progress-dialog(ref="dialog", icon="hourglass-half", title="Working")
     font-size 13px
     color #ccc
     margin-bottom 10px
-
-  .prog-track
-    height 8px
-    background #1a1a1a
-    border-radius 4px
-    overflow hidden
-
-    .prog-bar
-      height 100%
-      background #00f7ff
-      box-shadow 0 0 10px #00f7ff
-      transition width 0.1s linear
 
   .prog-percent
     margin-top 6px

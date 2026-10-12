@@ -1,12 +1,11 @@
-import registry, {isReferenced, stemName, joinPath, dirOf}
+import registry, {stemName, joinPath, dirOf}
   from '../engine/MediaRegistry.js'
 
 
-// What may be moved or renamed: the user's own, of a kind nothing holds the
-// address of -- which is projects and nothing else (see mediaKinds.js).  Every
-// other kind is referenced BY a project, so reorganising one breaks it.
-export const canMove = item =>
-  item?.source == 'user' && !isReferenced(item.kind)
+// What may be moved or renamed: the user's own, of any kind.  A project holds
+// the uri of what it uses, so a move breaks that reference; the error panel's
+// Locate… puts it back (Joseph, 2026-10-12: was projects only).
+export const canMove = item => item?.source == 'user'
 
 
 // The name only, in the folder it is already in.  The EXTENSION is kept: it is

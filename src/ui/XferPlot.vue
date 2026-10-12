@@ -83,6 +83,9 @@ export default {
     // The phosphor the face element asked for (see voiceColor.js)
     hue() {return elHue(this.ui)},
 
+    // On a face, the curve fills the box (see curveAxes)
+    bare() {return !this.roomy},
+
 
     // Where the frames are, which is not where this element points: the element
     // is the component's `curve` state and the document is its own data -- one

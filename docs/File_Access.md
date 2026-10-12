@@ -119,11 +119,11 @@ Three things do one: **Rename…**, which is a new name in the same folder;
 **Move…**, the folder picker.  The first two go through `LibraryTree.moveTo`, so
 they cannot come to differ.
 
-**All three are projects only** (Joseph, 2026-09-19).  `isReferenced(kind)` is
-the rule and it is in `mediaKinds.js`: everything but a project is held BY a
-project, by address, so moving one of those breaks whatever was using it with
-nothing to say so until that project is next loaded.  A project is the one thing
-nothing points at.
+**All three work on any of the user's own items** (Joseph, 2026-10-12).  They
+were projects only from 2026-09-19: everything but a project is held BY a
+project, by address, so moving one breaks whatever was using it until that
+project is next loaded and Locate… puts it back.  That is now accepted;
+`canMove` in `mediaRename.js` is the rule.
 
 `moveDir()` renames a folder, which is not a rename at all -- a folder is a
 prefix, so it re-keys every item under it, nested folders and the marker that

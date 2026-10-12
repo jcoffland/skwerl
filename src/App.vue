@@ -23,7 +23,7 @@ import VersionsDialog   from './components/VersionsDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
-import renderSong       from './engine/renderSong.js'
+import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import registry, {parse, format, baseName, KINDS, versionURI}
   from './engine/MediaRegistry.js'
@@ -1114,6 +1114,15 @@ export default {
       return await this.$refs.confirmDialog.open({title, message,
         buttons: [{name: 'accept', label, accept: true},
           {name: 'cancel', label: 'Cancel'}]}) == 'accept'
+    },
+
+
+    // A warning or an error, where it cannot be missed: the status bar is for
+    // what went right, and a refusal said there was not seen (Joseph,
+    // 2026-10-12)
+    async alert({title, message}) {
+      await this.$refs.confirmDialog.open({title, message,
+        buttons: [{name: 'ok', label: 'OK', accept: true}]})
     },
 
 
@@ -2400,7 +2409,8 @@ export default {
       }
 
       const rate = this.engine.ctx.sampleRate
-      const opts = await this.$refs.renderDialog.open(rate)
+      const opts = await this.$refs.renderDialog.open(rate,
+        renderName(this.project))
       if (!opts) return
 
       const span = opts.end - opts.start
@@ -2415,7 +2425,7 @@ export default {
           stopped:    () => r.stop,
         })
 
-        this.message('Rendered — see Recordings in the library')
+        this.message('Rendered — see Recordings › renders in the library')
 
       } catch (e) {
         if (e.name == 'AbortError') this.message('Render cancelled')

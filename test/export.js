@@ -60,14 +60,29 @@ const decode = sink => WaveFile.parse(new Uint8Array(
     p.buffer ?? p, p.byteOffset ?? 0, p.byteLength ?? p.length)))))
 
 
+// ...decoded again from the file, and off the float32 pages -- the cache IS
+// the audio, so the two must be the same samples (see sampleStream.streamBase).
+// Every export below is made both ways and any difference counted.
+let pageDiffs = 0, pageRuns = 0
+
 async function exported(doc, from = 0, to = doc.length) {
-  const sink = blobSink('audio/wav')
-  const src  = await openSource(blob)
+  const way = async src => {
+    const sink = blobSink('audio/wav')
 
-  await encodeStream('wav', streamPieces(src, store, doc, from, to),
-    store.rate, store.channels, sink, {frames: to - from})
+    await encodeStream('wav', streamPieces(src, store, doc, from, to),
+      store.rate, store.channels, sink, {frames: to - from})
 
-  return decode(sink)
+    return decode(sink)
+  }
+
+  const got   = await way(await openSource(blob))
+  const pages = await way(null)
+
+  pageRuns++
+  pageDiffs += pages.channels[0].length != got.channels[0].length ? 1
+    : same(pages.channels, got.channels, 0)
+
+  return got
 }
 
 
@@ -333,6 +348,12 @@ const same = (got, want, eps = 4e-5) => {
   check('a streamed mp4 written into the library reads back whole',
     n == COUNT, `${n} of ${COUNT}`)
 }
+
+
+// --- Off the pages ----------------------------------------------------------
+check('every export off the pages is the same samples as one decoded again',
+  store.bits == 32 && pageRuns && !pageDiffs,
+  `${pageDiffs} differ over ${pageRuns} exports, ${store.bits}-bit cache`)
 
 
 done('export')

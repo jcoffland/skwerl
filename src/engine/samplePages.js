@@ -26,6 +26,12 @@ import {TAKE_PAGE}  from '../audio/Sampler.js'
 // it saved (see MediaResolve.decode).
 export const HOLD_SECONDS = 5 * 60
 
+// ...and how long the wave editor will hold one, decoded for itself alone: a
+// half hour is 700MB of float32 stereo, once (see sampleBag.sampleBuf).  Past
+// it the editor pages the clip to disk and edits a list of pieces over it (see
+// SampleEditor.openPaged).
+export const EDIT_SECONDS = 30 * 60
+
 // How much of a longer one is resident.  A window this big holds 87 seconds of
 // a clip at 48k, and only a clip past HOLD_SECONDS ever allocates one -- one
 // short enough is held whole and costs its own length (see SampleWindow.hold).

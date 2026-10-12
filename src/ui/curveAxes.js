@@ -1,4 +1,5 @@
 const MARG  = {l: 30, r: 8, t: 8, b: 8}
+const BARE  = {l: 2, r: 2, t: 2, b: 2}     // on a face: no labels, edge to edge
 const TICKS = [-1, -0.5, 0, 0.5, 1]
 
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
@@ -11,14 +12,19 @@ const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 // be compared -- and comparing the frame being edited against the whole chain is
 // most of why both are on screen (see panels/Distortion.vue).
 //
-// The host sets `w`, `h` and `top` on itself before calling `axes()`.  None of
+// The host sets `w`, `h` and `top` on itself before calling `axes()`, and may
+// say it is `bare` -- a face, where the curve fills its box as every other
+// face's picture does and there is no room for labels.  None of
 // the three is reactive: all of them come out of a measurement taken inside
 // draw(), and a reactive write there would re-render from inside a render.
 export default {
   methods: {
+    marg() {return this.bare ? BARE : MARG},
+
     rect() {
-      return {x: MARG.l, y: MARG.t, w: Math.max(1, this.w - MARG.l - MARG.r),
-        h: Math.max(1, this.h - MARG.t - MARG.b)}
+      const m = this.marg()
+      return {x: m.l, y: m.t, w: Math.max(1, this.w - m.l - m.r),
+        h: Math.max(1, this.h - m.t - m.b)}
     },
 
 
@@ -80,7 +86,7 @@ export default {
       ctx.stroke()
       ctx.setLineDash([])
 
-      if (20 < MARG.l) {
+      if (20 < this.marg().l) {
         ctx.font      = '9px sans-serif'
         ctx.fillStyle = '#888'
         ctx.textAlign = 'right'

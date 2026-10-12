@@ -168,21 +168,34 @@ regions.
 ## tool.reverse
 
 Plays it backwards.  A range is cut at its edges first, so what is reversed is
-what was marked out.
+what was marked out.  With no region selected, every region.
 
 ## tool.invert
 
 Flips the phase.  Inaudible on its own; it matters against another copy of the
-same material.
+same material.  With no region selected, every region.
 
 ## tool.normalize
 
-Brings the peak up to full scale.
+Brings the peak up to full scale.  With no region selected, every region.
 
 ## tool.reset
 
-Puts every effect on the selected regions back to nothing.  The audio itself is
-untouched -- what goes is the settings over it.
+Puts every effect on the selected regions back to nothing -- on every region,
+with none selected.  The audio itself is untouched -- what goes is the settings
+over it.
+
+## tool.bounce
+
+Renders the sample as it plays -- one time round of its loop, every region and
+effect in it -- to an audio file under a name of its own.  **Save** writes the
+sample itself, which names the file it reads rather than holding it.
+
+## tool.edit-part
+
+On a clip too long to edit in regions -- more than half an hour -- writes the
+stretch marked out with Select to a file of its own and opens that in the full
+editor.  Half an hour at most.  The long clip is left as it was.
 
 ## tool.select-all
 

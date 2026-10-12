@@ -512,12 +512,12 @@ export default {
         // MediaResolve derives it for the worker
         const got = await this.sampleBuf()
         if (!got) return
-        const {chans, rate} = got
+        const {chans, rate, win} = got
 
         // Edits only.  The values go to the editor as values, not baked into
         // what it is shown -- it puts them on itself, so dragging one moves it
         // instead of adding another (see algo/sampleParams.js).
-        if (this.roomy) this.editing = {name: this.name, chans, rate}
+        if (this.roomy) this.editing = {name: this.name, chans, rate, win}
 
         this.file = {chans, rate}
         this.showDoc()

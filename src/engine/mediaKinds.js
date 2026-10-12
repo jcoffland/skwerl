@@ -6,19 +6,6 @@
 // evaluates, so a store importing back from it would find nothing there (the
 // same reason mediaPath.js exists).
 
-// Whether anything else holds the ADDRESS of an item of this kind.
-//
-// Everything but a project.  A project stores the uri of the sample it plays,
-// the wavetable it scans, the curve it draws -- so moving or renaming one of
-// those leaves the project finding nothing there, silently, until it is loaded
-// again.  The error panel's Locate… can put a reference back, but having to is
-// the thing this avoids.
-//
-// A project is the one thing nothing points at, so it is the one kind the
-// library lets you reorganise (Joseph, 2026-09-19).
-export const isReferenced = kind => kind != 'project'
-
-
 // `text` kinds are stored and returned as strings; the rest are bytes.  `exts`
 // is what an imported file is recognised by -- .wav belongs to two kinds, which
 // is why importing has to look inside one (see mediaImport.js).

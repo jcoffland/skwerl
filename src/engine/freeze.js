@@ -1,6 +1,7 @@
 import {freezing, fxOf, readOf, stretchOf, framesOf, playSecs} from './sampleDoc.js'
 import {renderParams} from '../algo/sampleParams.js'
 import SampleWindow from '../algo/SampleWindow.js'
+import {SHARED}     from '../algo/SampleBuffer.js'
 import SampleSource from './SampleSource.js'
 
 // A region RENDERED, because it asks for something the audio thread cannot do.
@@ -73,7 +74,8 @@ function render(r, chans, rate) {
   const out = renderParams(cut, rate, {stretch: fx.stretch, pitch: fx.pitch,
     algo: fx.algo})
 
-  return SampleWindow.of(out)
+  // Shared, so handing one to a worker is not a copy of it (see DocFeed)
+  return SampleWindow.of(out, SHARED)
 }
 
 

@@ -1268,3 +1268,39 @@ repitch but kept the click; a sample clip had neither.
 Tests: sampler.js (a pitchless note at the root; a document edited over the
 same audio is what plays -- both fail on the old code).  Not checked by ear:
 the headless browser has no audio.
+
+
+## 2026-10-12 -- library audio in regions, and the mix gone
+
+Joseph: Normalize with the pointer acted on a range nobody could see, and a wav
+opened from the library had no regions -- "all audio editing should have
+regions and show the same editor interface".
+
+- **The library opens audio as a document.**  `MediaPanel` hands a plain file
+  to `SampleDocEditor`, as a new document over it (`sampleFields`), unless it
+  is longer than `EDIT_SECONDS` (30 minutes, `samplePages.js`), which stays in
+  the plain, paged editor.  Saving one is a Save As to `.skwerl-samp`, never
+  the file it reads; **Bounce** (new, on the editor's bar in document mode)
+  renders one time round of the loop to audio.
+- **What a range acts on is what is ON SHOW** (`shownSel`, Select tool only).
+  In the plain editor Delete and Trim need one; the rest act on the whole clip.
+  In a document, Reverse/Invert/Normalize/Reset with no region selected act on
+  every region, each keeping the rest of its fx (`eachRegion`).
+- **One copy, not five.**  Measured at 30 minutes: the decode cache, a copy
+  for the edits, the editor's `copyOf`, the window `fileWin` built and the mix
+  -- 3.3GB.  `sampleBuf` now writes the file once into a SHARED window and
+  hands its views over with it; the editor adopts both (`load`), and a clip
+  past `HOLD_SECONDS` is decoded uncached (`mediaAudio.samples(.., keep)`).
+  660MB held at 30 minutes.
+- **No mix.**  `buildMix` rendered the whole document on every edit, undo and
+  audition: 0.7s for five minutes, 4.2s for thirty.  A document now plays out
+  of a `DocFeed` in the feeder worker, reading `SampleSource` a block at a
+  time into the same ring a paged clip uses (`RingFeed` is PagedFeed's
+  transport half, factored out).  An edit is a new document under the running
+  position -- no seek, so no gap -- heard within four blocks (the ring is kept
+  three deep).  Measure and save read only what they cover (`rendered`,
+  `docStream`).  The feed runs ~75x real time over 64 overlapping regions.
+
+Tests: docfeed.js (the feed against SampleSource across a region edge, the
+gap, a seek, a live edit, a loop, the end); feed.js still passes over the
+factored base.  Not checked in the browser.

@@ -18,7 +18,7 @@ import {KINDS} from './mediaKinds.js'
 // Re-exported, so nothing that reads them had to move.
 export {baseName, dirOf, joinPath, stemName, hidden, DIR, isDir}
   from './mediaPath.js'
-export {KINDS, isReferenced} from './mediaKinds.js'
+export {KINDS} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 

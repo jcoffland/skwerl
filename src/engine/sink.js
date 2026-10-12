@@ -48,17 +48,42 @@ export function fileSink(handle) {
 // be whole.  Chunked writing is why this talks to the store rather than to
 // registry.put -- there is no Blob to hand over (see docs/File_Access.md).
 //
-// It cannot seek, but it can patch a header: each write is a chunk of its own,
-// and putting a chunk again replaces it (see UserMedia.append).  So the chunks
-// at the head of the file are kept, which is where every container keeps the
-// length it only learns at the end -- an mdat's, a RIFF's.
-const HEAD = 4096     // bytes from the start of a file that can be patched
+// It cannot seek, but it can patch a header: putting a chunk again replaces it
+// (see UserMedia.append).  So the chunks at the head of the file are kept,
+// which is where every container keeps the length it only learns at the end --
+// an mdat's, a RIFF's.
+//
+// Writes are gathered into chunks of CHUNK before they are stored.  A write is
+// whatever the encoder handed over -- a decoded frame, a packet of a few
+// hundred bytes -- and each one stored as a chunk of its own was a transaction
+// apiece: ninety thousand of them for half an hour of Opus (Joseph,
+// 2026-10-12).
+const HEAD  = 4096     // bytes from the start of a file that can be patched
+const CHUNK = 1 << 20
 
 export function mediaSink(kind, path, meta = {}, source) {
   const store = registry.store(source)
-  const head  = []    // {at, bytes} of each chunk starting inside HEAD
-  let seq = 0
-  let at  = 0
+  const head  = []    // {seq, at, bytes} of each chunk starting inside HEAD
+  let parts   = []    // ...and what has been written since the last one
+  let held    = 0
+  let seq     = 0
+  let at      = 0     // bytes written, stored or not
+  let stored  = 0     // ...and stored
+
+  async function flush() {
+    if (!held) return
+
+    const bytes = new Uint8Array(held)
+    let off = 0
+    for (const p of parts) {bytes.set(p, off); off += p.length}
+
+    if (stored < HEAD) head.push({seq, at: stored, bytes: bytes.slice()})
+    await store.append(kind, path, seq++, new Blob([bytes]))
+
+    stored += held
+    parts   = []
+    held    = 0
+  }
 
   return {
     seekable: false,
@@ -68,22 +93,31 @@ export function mediaSink(kind, path, meta = {}, source) {
       await store.create(kind, path, meta)
     },
 
+    // Copied: what is handed over may be a view the caller goes on to reuse
     async write(bytes) {
-      if (at < HEAD) head.push({at, bytes: bytes.slice()})
-      await store.append(kind, path, seq++, new Blob([bytes]))
-      at += bytes.byteLength ?? bytes.length
+      const b = (ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer,
+        bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes)).slice()
+
+      parts.push(b)
+      held += b.length
+      at   += b.length
+
+      if (CHUNK <= held) await flush()
     },
 
     async patch(pos, bytes) {
-      const i = head.findIndex(c =>
-        c.at <= pos && pos + bytes.length <= c.at + c.bytes.length)
-      if (i < 0) throw new Error(`Cannot patch ${path} at ${pos}`)
+      await flush()
 
-      head[i].bytes.set(bytes, pos - head[i].at)
-      await store.append(kind, path, i, new Blob([head[i].bytes]))
+      const c = head.find(c =>
+        c.at <= pos && pos + bytes.length <= c.at + c.bytes.length)
+      if (!c) throw new Error(`Cannot patch ${path} at ${pos}`)
+
+      c.bytes.set(bytes, pos - c.at)
+      await store.append(kind, path, c.seq, new Blob([c.bytes]))
     },
 
     async close() {
+      await flush()
       await store.update(kind, path, {size: at, meta: {...meta, size: at},
         done: true})
     },

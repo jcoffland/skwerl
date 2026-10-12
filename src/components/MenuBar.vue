@@ -3,11 +3,12 @@ import MainMenu    from './MainMenu.vue'
 import RecordTimer from './RecordTimer.vue'
 import LevelMeter  from './LevelMeter.vue'
 import Input       from './Input.vue'
+import ProgressBar from './ProgressBar.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {MainMenu, RecordTimer, LevelMeter, Input},
+  components: {MainMenu, RecordTimer, LevelMeter, Input, ProgressBar},
 
 
   computed: {
@@ -88,8 +89,7 @@ export default {
     .render-lines
       .render-what {{$root.render.label}} · {{percent}}%
 
-      .render-track
-        .render-bar(:style="{width: percent + '%'}")
+      ProgressBar(:fraction="$root.render.fraction")
 
     button.render-stop(@click="$emit('action', 'cancel-render')",
       title="Cancel the render")
@@ -206,17 +206,10 @@ export default {
         overflow hidden
         text-overflow ellipsis
 
-      .render-track
+      .progress-bar
         height 5px
         background #000
         border-radius 3px
-        overflow hidden
-
-        .render-bar
-          height 100%
-          background #00f7ff
-          box-shadow 0 0 8px #00f7ff
-          transition width 0.1s linear
 
     button.render-stop
       font-size 16px

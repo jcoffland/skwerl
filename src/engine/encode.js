@@ -10,26 +10,27 @@ import {encodeWAV, wavStream}        from './wav.js'
 // codecs has no AAC at all, only Opus.  So the menu is whatever this browser
 // actually supports, WAV always being the floor.
 
-const FRAME = 1024        // samples per AudioData handed to the encoder
-const YIELD = 64          // frames between breaths, to bound the encode queue
-const QUEUE = 32          // ...and how deep the queue may be after one
+const FRAME    = 1024     // samples per AudioData handed to the encoder
+const YIELD    = 64       // frames between breaths, to bound the encode queue
+const QUEUE    = 32       // ...and how deep the queue may be after one
+const PROGRESS = 50       // ms between progress reports from a stream
 
 // `codec` is what WebCodecs is asked for, `mux` what wraps its packets
 const FORMATS = [
-  {id: 'aac', label: 'AAC', ext: 'm4a', mime: 'audio/mp4', bitrate: 192000,
-    codec: 'mp4a.40.2',
+  {id: 'aac', label: 'AAC-LC .m4a', ext: 'm4a', mime: 'audio/mp4',
+    bitrate: 192000, codec: 'mp4a.40.2',
     mux: (packets, desc, rate, chs) =>
       muxMP4(packets, desc ?? makeASC(rate, chs), rate, chs, 'aac')},
 
-  {id: 'mp4', label: 'MP4 Opus', ext: 'mp4', mime: 'audio/mp4',
+  {id: 'mp4', label: 'Opus .mp4', ext: 'mp4', mime: 'audio/mp4',
     bitrate: 128000, codec: 'opus',
     mux: (packets, desc, rate, chs) =>
       muxMP4(packets, desc, rate, chs, 'opus')},
 
-  {id: 'opus', label: 'Opus', ext: 'webm', mime: 'audio/webm', bitrate: 128000,
-    codec: 'opus', mux: muxWebM},
+  {id: 'opus', label: 'Opus .webm', ext: 'webm', mime: 'audio/webm',
+    bitrate: 128000, codec: 'opus', mux: muxWebM},
 
-  {id: 'wav', label: 'WAV', ext: 'wav', mime: 'audio/wav'},
+  {id: 'wav', label: '16-bit PCM .wav', ext: 'wav', mime: 'audio/wav'},
 ]
 
 
@@ -187,6 +188,7 @@ export async function encodeStream(id, blocks, rate, channels, sink,
   const out  = streamer(fmt, sink, rate, channels, frames)
   const wav  = !fmt.codec
   let done   = 0
+  let shown  = 0      // when progress was last said: a block can be 20ms of audio
 
   await sink.open()
 
@@ -205,7 +207,12 @@ export async function encodeStream(id, blocks, rate, channels, sink,
       }
 
       done += b.len
-      onProgress?.(frames ? Math.min(1, done / frames) : 0)
+      const now = performance.now()
+
+      if (PROGRESS <= now - shown) {
+        shown = now
+        onProgress?.(frames ? Math.min(1, done / frames) : 0)
+      }
 
       if (stopped?.()) throw new DOMException('Export cancelled', 'AbortError')
     }

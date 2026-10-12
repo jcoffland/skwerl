@@ -23,6 +23,11 @@ export const CR  = 2.5      // curvature handle radius (px)
 export const BR  = 2.5      // Bezier handle radius
 export const EPS = 1e-4     // min t gap / flat-segment threshold
 
+// The value grid is the time grid's division, never coarser than quarters: a
+// 1 bar grid snapping a level to only its floor or its ceiling would be a
+// snap nobody wants (Joseph, 2026-10-12)
+export const levelDiv = div => Math.max(4, div)
+
 // The most repetitions of one shape drawn on a lane.  Past this they are a few
 // pixels apart and the picture is the same whether they are drawn or not.
 const REP_CAP = 256
@@ -417,7 +422,8 @@ export class Lane {
   // touching the toolbar's toggle (see docs/Mouse_Input.md).
   snapV(v) {
     if (!this.snap || this.free) return v
-    return Math.round(v * this.gridDiv) / this.gridDiv
+    const div = levelDiv(this.gridDiv)
+    return Math.round(v * div) / div
   }
 
 

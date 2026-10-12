@@ -9,8 +9,7 @@ import SearchBox     from './SearchBox.vue'
 import pickList      from './pickList.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
-import registry, {KINDS, isReferenced, parseQuery, parse, baseName, dirOf,
-  joinPath}
+import registry, {KINDS, parseQuery, parse, baseName, dirOf, joinPath}
   from '../engine/MediaRegistry.js'
 import {sources, kindRows}           from '../engine/mediaTree.js'
 import {hideDragImage}  from './dragImage.js'
@@ -19,6 +18,7 @@ import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {importFiles}         from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
 import {canMove, renameMedia} from './mediaRename.js'
+import {lengthTitle, hoverLength} from './mediaLength.js'
 import {compHelp}            from './uiElement.js'
 
 
@@ -214,12 +214,9 @@ export default {
         if (t.source != 'user') return []
 
         const items = [{name: 'new-dir', label: 'New Folder…'}]
-        // Renaming a folder re-addresses everything in it, so it is offered
-        // where moving one item is (see canMove)
-        if (t.type == 'dir' && !isReferenced(t.kind))
-          items.push({name: 'ren-dir', label: 'Rename Folder…'})
         if (t.type == 'dir')
-          items.push({name: 'del-dir', label: 'Delete Folder'})
+          items.push({name: 'ren-dir', label: 'Rename Folder…'},
+            {name: 'del-dir', label: 'Delete Folder'})
 
         return items
       }
@@ -243,6 +240,10 @@ export default {
 
 
   methods: {
+    lengthTitle,
+    hoverLength,
+
+
     message(msg) {this.$root.message(msg)},
     refresh()    {this.$root.refreshLibs()},
 
@@ -587,7 +588,7 @@ export default {
     // and the drop itself filters to the items it can actually move.
     moveTarget(key, e) {
       const at = this.dropTarget(key)
-      if (!at.kind || isReferenced(at.kind)) return null
+      if (!at.kind) return null
 
       return dragKinds(e).includes(at.kind) ? at : null
     },
@@ -1041,7 +1042,8 @@ export default {
       .lt-row(v-for="row in rows", :key="row.key", :data-key="row.key",
         :class="rowClass(row)", v-help="rowHelp(row)",
         :style="{paddingLeft: `${6 + row.depth * 12}px`}",
-        :draggable="canDrag(row)",
+        :draggable="canDrag(row)", :title="lengthTitle(row.item)",
+        @mouseenter="hoverLength(row.item)",
         @click="onRow(row, $event)", @dblclick="onDblClick(row)",
         @contextmenu.prevent.stop="openMenu($event, row)",
         @dragstart="onRowDrag($event, row)", @dragend="onDragEnd")

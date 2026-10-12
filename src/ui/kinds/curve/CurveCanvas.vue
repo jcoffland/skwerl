@@ -8,7 +8,7 @@ import {ItemEdit}  from '../../editor/ItemEdit.js'
 import {toolModes, selTables} from '../../editor/tools.js'
 import {CurveEdit, clonePoints} from './curveEdit.js'
 import {CurveUI}   from './CurveUI.js'
-import {Lane, contentOf, sampleBuf, HR} from '../Lane.js'
+import {Lane, contentOf, sampleBuf, HR, levelDiv} from '../Lane.js'
 import {handleMode} from '../../../algo/CurveShape.js'
 import {paintPlot, paintHold, paintGrid, paintZero, paintHead, paintLabels,
   paintScale, paintHover, paintTimeGrid, TICKS} from '../../editor/chrome.js'
@@ -251,7 +251,9 @@ export default {
 
     // What this view puts on the toolbar above it, wherever that is
     tools() {
-      const div = [4, 8, 16, 32, 64, 128]
+      // Whole and half bars where the axis is a clip's bars; a shape that is
+      // its own length has no bar to take them from
+      const div = [...this.beats ? [1, 2] : [], 4, 8, 16, 32, 64, 128]
 
       return [
         // What the left button does, first: it governs every gesture on the
@@ -267,7 +269,8 @@ export default {
           on: () => this.snap,
           act: () => this.$emit('update:snap', !this.snap)},
         {key: 'grid', choices: div, title: 'Grid size',
-          labels: Object.fromEntries(div.map(d => [d, `1/${d}`])),
+          labels: Object.fromEntries(div.map(d =>
+            [d, d == 1 ? '1 bar' : `1/${d}`])),
           value: () => this.gridDiv,
           act: v => this.$emit('update:gridDiv', +v)},
         {sep: true},
@@ -290,7 +293,8 @@ export default {
     // Horizontal grid lines: always fractions of the value range
     hLines() {
       const out = []
-      for (let i = 1; i < this.gridDiv; i++) out.push({v: i / this.gridDiv})
+      const div = levelDiv(this.gridDiv)
+      for (let i = 1; i < div; i++) out.push({v: i / div})
       for (const v of TICKS) out.push({v, major: true})
 
       return out

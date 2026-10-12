@@ -12,6 +12,7 @@ import {sources, kindRows, matches} from '../engine/mediaTree.js'
 import {placeOf, recall, recallKind, remember} from '../engine/mediaPlaces.js'
 import {saveFormats, formatOf, withExt, AUDIO} from '../engine/mediaFormats.js'
 import {sizeText, count} from '../engine/mediaTree.js'
+import {lengthTitle, hoverLength} from './mediaLength.js'
 import {startMediaDrag} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {exportMedia, transcodeMedia} from '../engine/mediaSave.js'
@@ -392,6 +393,10 @@ export default {
 
 
   methods: {
+    lengthTitle,
+    hoverLength,
+
+
     isOpen(key)   {return this.searching || !!this.open[key]},
 
 
@@ -1055,6 +1060,8 @@ Dialog.media-gallery(ref="dialog", v-help)
 
           .mg-item(v-for="f in files", :key="f.uri", :draggable="canDrag(f)",
             :class="{selected: isPicked(f)}",
+            :title="list ? lengthTitle(f) : null",
+            @mouseenter="list && hoverLength(f)",
             @click="saving ? useSlot(f) : choose(f, $event)",
             @dblclick="loadOne(f)", @dragstart="onDrag($event, f)",
             @contextmenu.prevent.stop="openMenu($event, f)")

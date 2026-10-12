@@ -145,14 +145,13 @@ path; deciding what an overwrite means is `registry.move`'s, which asks the same
 question a save does and drops what stood there only once it has an answer.
 
 The uri changes either way, so a project referencing what moved no longer finds
-it.  That is why **moving and renaming are offered for projects and nothing
-else** — `isReferenced(kind)` in `mediaKinds.js` is the rule.  Every other kind
-is held BY a project, by address; a project is the one thing nothing points at,
-so it is the one kind that can be reorganised without breaking something
-silently.
+it, and the error panel's Locate… is what puts it back.  Moving and renaming
+were projects only from 2026-09-19 to avoid that; since 2026-10-12 any of the
+user's own items can be reorganised and the broken reference is accepted
+(`canMove` in `mediaRename.js`).
 
 New Folder, Rename…, Rename Folder…, Move… and Delete Folder are on the tree's
-context menu, and a project dragged onto one of the user's folders moves there —
+context menu, and an item dragged onto one of the user's folders moves there —
 the same mover either way (`LibraryTree.moveTo`).  Renaming a folder is
 `registry.moveDir`, which re-keys everything under the prefix and asks about
 collisions once rather than once per file.  The gallery's `folder` mode makes it
@@ -164,7 +163,8 @@ Automatic recordings are written into `recent`, and that folder is the whole of
 what the ten-clip limit and the quota guard can see (`RecordingStore`).  Moving
 a clip anywhere else is what keeping it means: nothing in the recorder can
 reach it again.  The folder is created with the first take and outlives the
-last one.
+last one.  A song render is written into `renders` instead, which nothing
+prunes (2026-10-12).
 
 ### The autosaved project
 

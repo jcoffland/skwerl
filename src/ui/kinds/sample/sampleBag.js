@@ -6,6 +6,7 @@ import registry, {parse, isSampleDoc, stemName}
   from '../../../engine/MediaRegistry.js'
 import {parseSamp} from '../../../engine/sampleDoc.js'
 import SampleBuffer        from '../../../algo/SampleBuffer.js'
+import SampleWindow, {chansOf} from '../../../algo/SampleWindow.js'
 import {replay}       from '../../../algo/sampleEdit.js'
 
 // A config bag that NAMES a sample: `src`, the list of what has been done to it,
@@ -73,8 +74,15 @@ export default {
     // not decoded for the worker: gigabytes an hour, which is not a thing a tab
     // holds (see engine/samplePages.js).  What a host does about that differs --
     // a Sampler draws it from its pages, a clip cannot play one at all -- so
-    // this only declines.
-    async sampleBuf() {
+    // this only declines.  `most` is how long a host will take: an editor with
+    // nothing else to hold takes longer, decoded for itself and not kept (see
+    // mediaAudio.samples).
+    //
+    // What comes back is ONE copy, on shared memory: `win`, which the regions
+    // are read from, and `chans`, views of the same samples for the editor to
+    // draw and measure.  It was four -- the cache, a copy for the edits, the
+    // editor's own and the window it built -- 2.6GB for half an hour.
+    async sampleBuf(most = HOLD_SECONDS) {
       const src = this.own?.src
       if (!src) return null
 
@@ -83,17 +91,24 @@ export default {
       this.busy  = true
 
       try {
-        if (HOLD_SECONDS < await clipSeconds(src)) return null
+        const sec = await clipSeconds(src)
+        if (most < sec) return null
 
-        const {channels} = await samples(src, rate)
+        const {channels} = await samples(src, rate, sec <= HOLD_SECONDS)
         if (key != this.editKey) return null      // an edit overtook this one
 
-        // Copied: these are the decode cache's own arrays, handed to every
-        // holder of the same file (see engine/mediaAudio.load)
-        const doc = new SampleBuffer(channels.map(ch => ch.slice()), rate)
-        replay(doc, this.own.edits)
+        // Copied first where there are edits to replay: these may be the decode
+        // cache's own arrays, handed to every holder of the same file (see
+        // engine/mediaAudio.load), and an edit can write in place
+        const edits = this.own.edits
+        const doc   = new SampleBuffer(edits?.length
+          ? channels.map(ch => ch.slice()) : channels, rate)
+        replay(doc, edits)
 
-        return {chans: doc.chans, rate}
+        const win = SampleWindow.of(doc.chans, true)
+        if (!win) return {chans: doc.chans, rate}      // nothing in the file
+
+        return {chans: chansOf(win).slice(0, doc.chans.length), rate, win}
 
       } finally {this.busy = false}
     },

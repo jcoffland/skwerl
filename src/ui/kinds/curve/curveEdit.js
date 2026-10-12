@@ -1,7 +1,8 @@
 import {handleMode, SMAX, sampleCurve, MAX_POINTS} from '../../../algo/CurveShape.js'
 import {ItemEdit} from '../../editor/ItemEdit.js'
 import {freeform} from '../../pointer.js'
-import {EPS, HR, CR, BR, handleAt, segAnchor, segMidVisible} from '../Lane.js'
+import {EPS, HR, CR, BR, handleAt, segAnchor, segMidVisible, levelDiv}
+  from '../Lane.js'
 
 // What an edit to a breakpoint curve DOES, as operations on a plain point array.
 //
@@ -623,7 +624,7 @@ export class CurveEdit extends ItemEdit {
   nudgeBy(e) {
     const h = this.host, s = e.shiftKey
     const t = s ? h.gridBase : h.gridBase / Math.max(1, h.gridDiv)
-    const v = s ? 0.1 : 1 / Math.max(1, h.gridDiv)
+    const v = s ? 0.1 : 1 / levelDiv(h.gridDiv)
 
     switch (e.key) {
     case 'ArrowUp':    return [0, v]
@@ -654,7 +655,7 @@ export class CurveEdit extends ItemEdit {
 
 
   snapV(v, e) {
-    const div = this.host.gridDiv
+    const div = levelDiv(this.host.gridDiv)
     return !this.host.snap || e && freeform(e) ? v : Math.round(v * div) / div
   }
 

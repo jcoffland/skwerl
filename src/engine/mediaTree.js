@@ -39,6 +39,19 @@ export const sizeText = size => size < 1024 ? `${size} B`
   : `${(size / 1048576).toFixed(1)} MB`
 
 
+// How long a clip runs: tenths under a minute, then m:ss and h:mm:ss
+export function secText(sec) {
+  if (sec < 59.95) return `${sec.toFixed(1)}s`
+
+  const t = Math.round(sec)
+  const h = Math.floor(t / 3600)
+  const m = Math.floor(t / 60) % 60
+  const s = String(t % 60).padStart(2, '0')
+
+  return h ? `${h}:${String(m).padStart(2, '0')}:${s}` : `${m}:${s}`
+}
+
+
 // Folders then files, depth first.  The gallery takes `dirsOnly`: its tree
 // navigates and its grid shows the files, so a file row there would be a
 // second, worse way to pick one.

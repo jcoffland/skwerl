@@ -116,12 +116,13 @@ export default class SampleWindow {
   // Sampler's own loader did, and a reader that has to ask how many channels a
   // window has is a reader with a branch in it.  The audio IS this memory, so
   // wrapping it in a SampleWindow copies nothing and every holder of the same
-  // file can share one.
-  static of(chans) {
+  // file can share one.  `shared` puts it where a worker can read it as it is
+  // (see engine/DocFeed.js).
+  static of(chans, shared = false) {
     const len = chans?.[0]?.length ?? 0
     if (!len) return null
 
-    const desc = SampleWindow.allocate(_CHS_, {length: len})
+    const desc = SampleWindow.allocate(_CHS_, {length: len, shared})
 
     new SampleWindow(desc).write(chans, len)
     desc.length = len

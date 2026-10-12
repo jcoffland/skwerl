@@ -20,6 +20,8 @@ export default {
     return {
       fmts:     [],
       fmt:      localStorage.getItem(FMT_KEY) || 'wav',
+      name:     '',
+      named:    '',          // ...what it is called if the field is cleared
       region:   false,
       accepted: false,
     }
@@ -61,11 +63,12 @@ export default {
 
 
   methods: {
-    // Resolves with {fmt, start, end}, or null if it was dismissed.  What this
-    // browser will encode depends on the rate it is asked about, so that comes
-    // from the engine that is going to render it.
-    async open(rate) {
+    // Resolves with {fmt, name, start, end}, or null if it was dismissed.  What
+    // this browser will encode depends on the rate it is asked about, so that
+    // comes from the engine that is going to render it.
+    async open(rate, name) {
       this.accepted = false
+      this.name     = this.named = name
       this.region   = this.marked
       this.fmts     = await formats(rate, 2)
       if (!this.fmts.some(f => f.id == this.fmt)) this.fmt = this.fmts[0].id
@@ -73,7 +76,8 @@ export default {
       await this.$refs.dialog.open()
       if (!this.accepted || this.span <= 0) return null
 
-      return {fmt: this.fmt, ...this.range}
+      return {fmt: this.fmt, name: this.name.trim() || this.named,
+        ...this.range}
     },
 
 
@@ -94,6 +98,11 @@ export default {
 
 <template lang="pug">
 Dialog.render-dialog(ref="dialog", icon="forward", title="Render Song")
+  .setting-group
+    label Name
+    input(v-model="name", spellcheck="false", :placeholder="named",
+      @keyup.enter="span <= 0 || close(true)")
+
   .setting-group
     label Range
     select(:value="region ? 'region' : 'song'",
@@ -133,7 +142,7 @@ Dialog.render-dialog(ref="dialog", icon="forward", title="Render Song")
       width 70px
       color #aaa
 
-    select
+    select, input
       flex 1
       background #1a1a1a
       color #e0e0e0

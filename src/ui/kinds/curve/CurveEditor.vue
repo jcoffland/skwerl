@@ -173,7 +173,9 @@ export default {
       const b = this.room * t
       if (this.reach < 1) return `${+(b * 4).toFixed(2)}b`
 
-      return `${+b.toFixed(Math.ceil(Math.log2(Math.max(1, this.gridDiv))))}`
+      // Numbered from 1, as the ruler above counts them
+      const places = Math.ceil(Math.log2(Math.max(1, this.gridDiv)))
+      return `${+(b + 1).toFixed(places)}`
     },
 
 

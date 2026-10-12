@@ -1381,8 +1381,14 @@ export default {
       const drag = this.drag
 
       // The view's own drag -- a bar, a pan, the ruler's zoom or a loop edge
-      if (drag?.mode)
-        return this.viewMove(drag, this.localX(e), this.localY(e), e)
+      if (drag?.mode) {
+        const x = this.localX(e)
+        const y = this.localY(e)
+        const far = Math.max(Math.abs(x - this.pressX), Math.abs(y - this.pressY))
+        if (SLOP < far) drag.moved = true
+
+        return this.viewMove(drag, x, y, e)
+      }
 
       if (drag && !this.source?.length) return
 
@@ -1567,6 +1573,11 @@ export default {
       const drag = this.drag
       if (!drag) return
       this.drag = null
+
+      // A press on the ruler that never became a zoom puts the playhead there,
+      // as one on the seconds below does
+      if (drag.mode == 'ruler' && !drag.moved)
+        this.$emit('click', clamp(this.xToSample(this.pressX), 0, this.max))
 
       if (drag.mode) return this.viewUp(drag)
       if (drag.knob) return this.$emit('fade-done')

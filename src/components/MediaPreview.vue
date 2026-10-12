@@ -10,7 +10,7 @@ import {uiForMedia, clipSpec, drawClip}    from '../ui/kinds/index.js'
 import {PHOSPHOR, hotColor} from '../ui/voiceColor.js'
 import T              from '../ui/theme.js'
 import {paintStrips} from '../ui/lanes/lanePaint.js'
-import {sizeText}     from '../engine/mediaTree.js'
+import {sizeText, secText} from '../engine/mediaTree.js'
 import {drawAlgo}     from '../ui/pm6Algo.js'
 
 
@@ -93,6 +93,15 @@ export default {
 
   computed: {
     kindLabel() {return KINDS[this.item?.kind]?.label ?? this.item?.kind},
+    audio()     {return this.data?.type == 'wave'},
+
+    // The name as the file has it.  A recording's path carries no extension,
+    // which is kept beside it (see RecordingStore).
+    fileName() {
+      const {name, meta} = this.item
+      return meta?.ext && !name.endsWith(`.${meta.ext}`)
+        ? `${name}.${meta.ext}` : name
+    },
 
 
     // Not a sample DOCUMENT: the player plays a file, and a document is a page
@@ -121,8 +130,8 @@ export default {
       // worth saying is how many shapes and how they were authored
       case 'wt':    return [`${d.frames} frame${d.frames == 1 ? '' : 's'}`,
         d.kinds].filter(Boolean)
-      case 'wave':  return [`${d.sec.toFixed(1)}s`,
-        `${d.channels == 1 ? 'mono' : 'stereo'}`, `${d.rate} Hz`]
+      case 'wave':  return [d.enc, secText(d.sec),
+        d.channels == 1 ? 'mono' : 'stereo', `${d.rate} Hz`].filter(Boolean)
       // A length only where the curve has one of its own (see mediaSave)
       case 'curve': return [`${d.points.length} points`,
         0 < d.bars ? `${+d.bars.toFixed(3)} bars` : ''].filter(Boolean)
@@ -437,6 +446,8 @@ export default {
   .mp-empty(v-if="!item") Select an item
 
   template(v-else)
+    //- Audio says what it is over the wave, where the foot has room for a name
+    .mp-head(v-if="audio") {{facts.join(' · ')}}
     .mp-msg(v-if="loading") Loading…
     .mp-msg(v-else-if="error") {{error}}
     .mp-info(v-else-if="data && data.type == 'info'")
@@ -451,9 +462,9 @@ export default {
     .mp-foot
       .fa.mp-play(v-if="canPlay", :class="playing ? 'fa-stop' : 'fa-play'",
         :title="playing ? 'Stop' : 'Play'", @click="togglePlay")
-      span.mp-name(:title="item.path") {{item.name}}
+      span.mp-name(:title="item.path") {{fileName}}
       span.mp-dir(v-if="folder") {{folder}}
-      span.mp-facts {{facts.join(' · ')}}
+      span.mp-facts(v-if="!audio") {{facts.join(' · ')}}
       span.mp-size(v-if="sized") {{size(item.size)}}
 </template>
 
@@ -466,12 +477,23 @@ export default {
   align-items center
   justify-content center
   min-height 0
+  // Else as wide as the foot's text, which the canvas then stretches to
+  min-width 0
   padding 6px
   gap 4px
 
   .mp-empty, .mp-msg
     color var(--bar-dim)
     font-size 9pt
+
+  .mp-head
+    flex-shrink 0
+    align-self stretch
+    font-size 8pt
+    color var(--bar-dim)
+    overflow hidden
+    text-overflow ellipsis
+    white-space nowrap
 
   .mp-canvas
     flex 1
@@ -513,6 +535,7 @@ export default {
     gap 6px
     font-size 8pt
     color var(--bar-dim)
+    overflow hidden
 
     .mp-play
       flex-shrink 0
@@ -535,11 +558,13 @@ export default {
       white-space nowrap
       direction rtl        // keep the leaf folder visible when it doesn't fit
 
+    // Kept whole: the name is what gives way
     .mp-facts
-      flex 1
-      overflow hidden
+      flex 1 0 auto
       white-space nowrap
 
+    // Right, whether or not facts are there to push it
     .mp-size
       flex-shrink 0
+      margin-left auto
 </style>

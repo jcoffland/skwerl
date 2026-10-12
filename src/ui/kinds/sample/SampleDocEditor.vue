@@ -1,13 +1,18 @@
 <script>
 import SampleEditor from './SampleEditor.vue'
 import MediaGallery from '../../../components/MediaGallery.vue'
+import ProgressBar  from '../../../components/ProgressBar.vue'
 import Patch        from '../../../engine/Patch.js'
 import sampleBag, {sampleFields} from './sampleBag.js'
-import {stemName}   from '../../../engine/MediaRegistry.js'
+import {stemName, isSampleDoc} from '../../../engine/MediaRegistry.js'
+import {EDIT_SECONDS} from '../../../engine/samplePages.js'
 
 
 // A sample document, opened straight out of the library with no project around
-// it (see engine/sampleDoc.js).  The same wave editor a lane's sample clip opens,
+// it (see engine/sampleDoc.js) -- and any other audio in the library, which
+// opens as a new document over the file: every sample is edited in regions
+// (Joseph, 2026-10-12).  Saving one of those is a new .skwerl-samp, never the
+// file it reads.  The same wave editor a lane's sample clip opens,
 // on the same kind of bag (see SampleClipEditor.vue) -- what is here is only
 // what a file needs and a clip does not: reading one, saving one, and a dirty
 // flag.
@@ -17,7 +22,7 @@ import {stemName}   from '../../../engine/MediaRegistry.js'
 // edits and Ctrl-Z in the editor means this document.
 export default {
   name:       'SampleDocEditor',
-  components: {SampleEditor, MediaGallery},
+  components: {SampleEditor, MediaGallery, ProgressBar},
   mixins:     [sampleBag],
   emits:      ['msg'],
 
@@ -98,7 +103,9 @@ export default {
       if (!this.own?.src) return this.editing = this.blank()
 
       try {
-        const got = await this.sampleBuf()
+        // As long as the editor will hold, not a component: there is nothing
+        // else here to share the memory with (see samplePages.EDIT_SECONDS)
+        const got = await this.sampleBuf(EDIT_SECONDS)
         this.editing = got ? {name: this.name, ...got} : null
 
       } catch (e) {
@@ -155,8 +162,14 @@ export default {
     // Over the file it was opened from, which is what Save means.  Written by the
     // editor, which holds the document measured against its file (see
     // SampleEditor.saveDoc); Save As is the editor's own Save.
+    //
+    // Unless that file is the AUDIO: a document written over it would be a page
+    // of JSON where the sample was, so it is a Save As, under a name of its own.
     save() {
-      return this.$refs.wave?.saveDoc({kind: 'sample', path: this.item.path,
+      const wave = this.$refs.wave
+      if (!isSampleDoc(this.item.path)) return wave?.openSave() ?? null
+
+      return wave?.saveDoc({kind: 'sample', path: this.item.path,
         source: 'user'}) ?? null
     },
 
@@ -192,7 +205,11 @@ export default {
     @edit="onEdit", @params="onParams", @doc="onDoc", @saved="dirty = false",
     @browse="browsing = $event || 'open'", @msg="$emit('msg', $event)")
 
-  .sd-empty(v-else) {{empty}}
+  //- The decode says nothing of how far it has got, so the bar sweeps (see
+  //- SampleEditor's own, for a clip it reads itself)
+  .sd-empty(v-else)
+    | {{empty}}
+    ProgressBar(v-if="busy && !error")
 
   MediaGallery(v-if="browsing", :mode="browsing", place="sample",
     :name="name", format="sample", :alt="replaceAlt",
@@ -211,7 +228,12 @@ export default {
   .sd-empty
     flex 1
     display flex
+    flex-direction column
     align-items center
     justify-content center
+    gap 10px
     color var(--empty)
+
+    .progress-bar
+      width min(360px, 80%)
 </style>

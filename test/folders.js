@@ -12,7 +12,7 @@
 import user from '../src/engine/UserMedia.js'
 import {tree, DIR, isDir} from '../src/engine/MediaRegistry.js'
 import {check, done} from './lib/check.js'
-import recordings, {FOLDER, MAX_RECORDINGS}
+import recordings, {FOLDER, RENDERS, MAX_RECORDINGS}
   from '../src/engine/RecordingStore.js'
 
 // The item store, in memory.  Only what these modules reach for.
@@ -102,9 +102,9 @@ console.log('listing')
 // --- Recordings -------------------------------------------------------------
 console.log('recordings')
 
-const take = async (items, name, date, sec = 60) => {
+const take = async (items, name, date, sec = 60, folder) => {
   const path = await recordings.create({name, project: 'p', mime: 'audio/webm',
-    ext: 'webm', slice: 5})
+    ext: 'webm', slice: 5}, folder)
 
   items.get(path).meta.date = date
   await recordings.finish(path, sec, 1000)
@@ -150,6 +150,22 @@ const take = async (items, name, date, sec = 60) => {
     !items.has(`${FOLDER}/p 1`) && !items.has(`${FOLDER}/p 2`))
   check('the kept clip is untouched', items.has('mine/p 0'))
   check('the folder itself survives', items.has(`${FOLDER}/${DIR}`))
+}
+
+{
+  // A render is kept from the start: not in `recent`, so nothing prunes it
+  const items  = fakeStore()
+  const render = await take(items, 'p render', 0, 60, RENDERS)
+  for (let i = 1; i <= 2; i++) await take(items, `p ${i}`, i)
+
+  check('a render lands in `renders`', render == `${RENDERS}/p render`,
+    `-> ${render}`)
+  check('...which exists on its own', items.has(`${RENDERS}/${DIR}`))
+  check('...and is not listed', !(await recordings.list())
+    .some(r => r.id == render))
+
+  await recordings.prune(0)
+  check('...nor pruned', items.has(render))
 }
 
 {

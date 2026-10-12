@@ -22,10 +22,10 @@ export const context = () => ctx ??= new AudioContext()
 
 // A wav or a flac decodes without the audio stack, which keeps its declared
 // rate rather than resampling to the context's (see algo/audioFile.js)
-async function decode(uri) {
-  const bytes = await registry.bytes(uri)
-  const c     = context()
-  const file  = readAudio(bytes)
+async function decode(uri, bytes = null, file = null) {
+  bytes ??= await registry.bytes(uri)
+  file  ??= readAudio(bytes)
+  const c = context()
 
   if (!file) return c.decodeAudioData(bytes)
 
@@ -105,8 +105,19 @@ export const isPlaying = uri => !!voice && (!uri || voice.uri == uri)
 
 // Channel data at a given rate, for loading into a component.  A file recorded
 // at 48k dropped into a 44.1k engine has to be resampled or it plays sharp.
-export async function samples(uri, rate) {
-  let buf = await load(uri)
+//
+// `keep` false is decoded for the caller alone and not held: a half hour clip
+// opened once to edit is 700MB the session cache would keep for as long as the
+// page lives.  A wav or a flac at the rate wanted is then its own channels,
+// with no AudioBuffer made to copy them through.
+export async function samples(uri, rate, keep = true) {
+  const bytes = keep ? null : await registry.bytes(uri)
+  const file  = bytes && readAudio(bytes)
+
+  if (file?.rate == rate)
+    return {channels: file.channels, rate, sec: file.channels[0].length / rate}
+
+  let buf = await (keep ? load(uri) : decode(uri, bytes, file))
 
   if (buf.sampleRate != rate) {
     const off = new OfflineAudioContext(buf.numberOfChannels,

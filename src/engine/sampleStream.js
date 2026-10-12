@@ -2,11 +2,17 @@ import {SILENCE} from '../algo/PieceList.js'
 
 // The samples a paged clip really is, in order, at full resolution.
 //
-// What the editor draws and monitors comes off the int16 pages; what it SAVES
-// cannot, because that is what a Sampler will play (see samplePage.js).  So an
-// export walks the piece list and decodes each stretch again from the original
-// file, using the index the import wrote to start reading at the right place
-// rather than at the beginning (see SampleCache).
+// A cache written since 2026-09-22 is float32 and IS the audio, decoded once
+// in order (see SampleCache.writeCache) -- so an export reads its pieces
+// straight off the pages, with nothing decoded again.  That is `src` null.
+//
+// An older int16 cache is only a picture of the audio, and what is SAVED
+// cannot come off it, because that is what a Sampler will play (see
+// samplePage.js).  So there the export decodes each stretch again from the
+// original file, using the index the import wrote to start reading at the
+// right place rather than at the beginning (see SampleCache).  Decoding half an
+// hour again was most of what a save from a long clip cost (Joseph,
+// 2026-10-12).
 //
 // It hands out blocks and never an array of the whole thing: twelve hours of
 // float32 is sixteen gigabytes, and the point of all of this is that no part
@@ -22,9 +28,10 @@ const REV  = 4 * 48000
 
 // Blocks covering [from, from + len) of the ORIGINAL clip.  Views into what the
 // decoder handed over, not copies: the caller has them until it asks for the
-// next one.
+// next one.  Off the pages where there is no source to decode.
 export async function *streamBase(src, store, from, len) {
   if (len <= 0) return
+  if (!src) return yield *streamStore(store, from, from + len)
 
   // The last index entry at or before what is wanted.  What lies between it
   // and the audio is thrown away, and is also the pre-roll (see SampleCache).

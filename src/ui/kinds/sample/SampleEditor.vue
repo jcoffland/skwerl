@@ -1,13 +1,16 @@
 <script>
-import {markRaw}              from 'vue'
+import {markRaw, toRaw}       from 'vue'
 import SampleView             from './SampleView.vue'
 import ProgressDialog         from '../../../components/ProgressDialog.vue'
+import ProgressBar            from '../../../components/ProgressBar.vue'
+import {plain}                from '../../banks.js'
 import MediaGallery           from '../../../components/MediaGallery.vue'
 import previewURL              from '../../../engine/SamplePreview.js?worker&url'
 import FFT                     from '../../../algo/FFT.js'
 import {format}    from '../../../engine/MediaRegistry.js'
 import {saveMediaTo} from '../../../engine/mediaSave.js'
-import SampleBuffer, {copyOf, isShared} from '../../../algo/SampleBuffer.js'
+import SampleBuffer, {copyOf, isShared, SHARED}
+  from '../../../algo/SampleBuffer.js'
 import * as edit              from '../../../algo/sampleEdit.js'
 import * as pieceEdit         from '../../../algo/pieceEdit.js'
 import {encodeStream}          from '../../../engine/encode.js'
@@ -22,6 +25,7 @@ import openSource from '../../../engine/audioSource.js'
 import editorKeys from '../../editorKeys.js'
 import Select     from '../../../components/Select.vue'
 import {SAMPLE_MODES, SAMPLE_SEL, SAMPLE_VALUE} from './sampleTools.js'
+import {selTables}  from '../../editor/tools.js'
 import {typing}   from '../../keys.js'
 import {ctrlKey}  from '../../pointer.js'
 import {DIVISIONS, beatsFor, barBeats} from '../../../engine/MusicalTime.js'
@@ -41,6 +45,7 @@ import {sampOf, extentOf, fxOf, trimFx, isPlain, endOf, eraseIn, keepIn,
   from '../../../engine/sampleDoc.js'
 import SampleSource, {regionsOf} from '../../../engine/SampleSource.js'
 import SampleWindow from '../../../algo/SampleWindow.js'
+import {EDIT_SECONDS} from '../../../engine/samplePages.js'
 import {freezeDoc}  from '../../../engine/freeze.js'
 import {onsetsIn}   from '../../../algo/onsets.js'
 import {SAMP} from '../../../engine/mediaFormats.js'
@@ -55,7 +60,7 @@ import {SAMP} from '../../../engine/mediaFormats.js'
 //
 // Decoding costs rate * channels * 4 bytes a second: a gigabyte and a half an
 // hour, and sixteen for twelve hours, which is not a thing a tab holds.  So
-// past MEM_SECONDS the clip is not decoded into memory at all.  It is paged
+// past EDIT_SECONDS the clip is not decoded into memory at all.  It is paged
 // onto disk once (see SampleCache) and read back as the view and the transport
 // ask for it -- drawn from an envelope, played out of a ring a worker fills.
 //
@@ -64,7 +69,6 @@ import {SAMP} from '../../../engine/mediaFormats.js'
 // PagedDoc, pieceEdit.js).  What is given up is the tools that resynthesise --
 // a stretch, a pitch shift -- because those have to produce samples, and there
 // is nowhere for twelve hours of new samples to go.
-const MEM_SECONDS = 30 * 60
 
 const clamp = (v, lo, hi) => Math.max(lo, Math.min(hi, v))
 
@@ -90,6 +94,14 @@ const STRETCH = {min: 1 / 8, max: 8}
 // Tools whose preview cannot be a multiplier, so they have to be rendered
 const SLOW = new Set(['stretch', 'pitch'])
 
+// ...and what a clip on disk cannot do at all, so it is not offered: a stretch
+// or a pitch has to produce samples and there is nowhere for twelve hours of
+// them to go, and a cut splits a REGION, which a paged clip has none of.  They
+// were in the list and did nothing (Joseph, 2026-10-12).
+const PAGED_OFF = new Set(['cut', 'pitch', 'stretch'])
+const PAGED_SEL = selTables(SAMPLE_MODES.filter(m => !PAGED_OFF.has(m.id)),
+  m => SAMPLE_MODES.indexOf(m) + 1)
+
 // What was left set last time, or the default.  The one place this editor
 // reaches localStorage (see components/panelState.js, which does the same for
 // the bottom panel).
@@ -112,8 +124,8 @@ const NORM = -0.3
 export default {
   name: 'SampleEditor',
   mixins: [editorKeys],
-  components: {SampleView, ProgressDialog, MediaGallery, EditorBar, PopupMenu,
-    RegionEdit, Select},
+  components: {SampleView, ProgressDialog, ProgressBar, MediaGallery, EditorBar,
+    PopupMenu, RegionEdit, Select},
 
   // Whoever owns the scope owns the step, and reporting to a host is exactly
   // that: the samples here are the host's buffer and what is made here is a
@@ -171,7 +183,7 @@ export default {
   // dropped both -- which read as the play region refusing to be moved
   // (Joseph, 2026-09-22).
   emits: ['msg', 'edit', 'params', 'browse', 'loop-range', 'doc', 'live',
-    'back', 'root', 'saved'],
+    'back', 'root', 'saved', 'edit-part'],
 
 
   data() {
@@ -232,7 +244,6 @@ export default {
       picked:   0,
       picks:    [],
       pend:     null,          // what was committed, until the prop says so
-      mix:      null,          // the document rendered, for the transport
       moving:   null,          // ...and where a drag has one, mid-gesture
       copied:   null,          // regions cut or copied, waiting to be pasted
       band:     null,          // what was selected when a rubber band started
@@ -252,12 +263,15 @@ export default {
       // 2026-09-22).
       hoverAt:  null,
       browsing: null,          // the save browser's mode while it is up
+      bouncing: false,         // ...and it is writing audio, not the document
+      saveName: null,          // ...under a name other than the clip's
       savePart: 'all',         // ...and what its footer control says to write
       busy:    '',
       // The clip is on disk rather than in memory: {store, key}.  Everything
       // that differs between the two modes keys off this being set.
       paged:   null,
       caching: 0,             // ...and how far an import has got, 0..1
+      failed:  false,         // the load gave up, and `busy` says why
     }
   },
 
@@ -398,12 +412,19 @@ export default {
     // all there.  What is not is anything that has to RENDER samples -- a
     // stretch, a pitch shift -- for a clip whose samples are on disk.
     canRender() {return !this.paged},
+    // Played out of a feed rather than handed to the worklet whole: a clip on
+    // disk, and a document read through its regions (see RingFeed)
+    fed()       {return !!this.paged || !!this.sampleDoc},
     ready()     {return !!this.doc},
+    // Nothing else is busy before there is a document: this is the load
+    loading()   {return !this.ready && !!this.busy},
 
     // Paste is the one edit that cannot be described, only carried -- so it is
     // not something a host keeping a list of descriptions can be handed
     // Nothing set: no fade, no gain, no shift, no stretch
     plain() {return isDefault(this.params)},
+    // ...and every region, which is what Reset acts on with none selected
+    allPlain() {return this.allHave(isPlain)},
 
 
     // The project's own headroom trim, as a level.  Everything the engine plays
@@ -467,8 +488,8 @@ export default {
     // timeline it draws, and the worklet reads the unstretched clip
     sourceRegion() {
       const {start, end} = this.region
-      // A document's mix IS the editor's own timeline, so there is nothing to
-      // scale: what the markers say is where the samples are (see buildMix)
+      // A document IS the editor's own timeline, so there is nothing to scale:
+      // what the markers say is where the samples are (see DocFeed)
       const to = this.sampleDoc ? 1 : 1 / (this.params.stretch || 1)
 
       return [Math.round(start * to), Math.round(end * to)]
@@ -486,18 +507,26 @@ export default {
     region() {return {start: 0, end: this.length}},
 
 
+    // The selection as it is ON SHOW, which is only while the Select tool is in
+    // hand.  Kept under the others, but a range you cannot see is not one an
+    // edit may act on: Normalize with the pointer normalized a stretch nobody
+    // could see (Joseph, 2026-10-12).
+    shownSel() {return this.ranging ? this.sel : null},
+
+
     // Whether the markers are around the whole clip, which is what the labels
     // and the range-only buttons key off.  With a document there may be no
     // range at all, and none is not "all of it" -- it is nothing marked out.
     whole() {
-      return !this.sel || (this.sel.start <= 0 && this.length <= this.sel.end)
+      const s = this.shownSel
+      return !s || (s.start <= 0 && this.length <= s.end)
     },
 
 
     // What an edit acts on: the selection, or all of it where there is none.
     // Every op reads this, so "Normalize" with nothing selected normalizing
     // the whole clip is one rule and not twelve.
-    range() {return this.sel ?? {start: 0, end: this.length}},
+    range() {return this.shownSel ?? {start: 0, end: this.length}},
 
 
     // --- the grid ---------------------------------------------------------
@@ -513,16 +542,13 @@ export default {
     divs() {return DIVISIONS},
 
     // The tool dropdown, and what it says it is.  A tool that cannot run here
-    // is still in the list and still says why -- a paged clip has nowhere to
-    // put resynthesised samples (see `canRender`).
-    toolSel() {return SAMPLE_SEL},
+    // is not in it (see PAGED_OFF); the rest keep their digits.
+    toolSel() {return this.paged ? PAGED_SEL : SAMPLE_SEL},
 
     toolTip() {
       const t = SAMPLE_MODES.find(m => m.id == this.tool)
 
-      return `${t?.name ?? 'Pointer'} — ${t?.hint ?? ''}` +
-        (SLOW.has(this.tool) && !this.canRender
-          ? ' (not on a clip this long)' : '')
+      return `${t?.name ?? 'Pointer'} — ${t?.hint ?? ''}`
     },
 
     // ...and where its lines fall across what is on show.  The bar ruler above
@@ -700,9 +726,9 @@ export default {
 
 
     // The committed document changed -- an edit landed, an undo took one back,
-    // or the file under it was replaced.  The mix is what the transport plays,
-    // so it is rebuilt here and handed over where something is playing (see
-    // buildMix).  A DRAG does not come through here: `sampleDoc` is the prop's
+    // or the file under it was replaced.  The feed is what the transport plays,
+    // so it is handed the new one, which it reads from the next block on (see
+    // DocFeed).  A DRAG does not come through here: `sampleDoc` is the prop's
     // document and a gesture is folded in over it (see liveDoc).
     // ...and the markers with it: a document's play region is its own, so an
     // edit or an undo moves them.  ONE watcher, because a second entry under
@@ -716,7 +742,7 @@ export default {
       // hold read as still pending and went on showing the edit that had just
       // been undone -- which is undo drawing nothing (Joseph, 2026-09-22).
       this.pend = null
-      this.buildMix()
+      this.sendDoc()
       this.showLoop()
       this.settlePick()
       if (was) this.resume(was)
@@ -752,9 +778,9 @@ export default {
     this.winOf    = null    // the channels `fileWin` was built over
     this.winNow   = null    // ...and the window over them
     this.deriving = false   // a live render is running
-    this.tookMs   = 0       // ...and how long the last one took
     this.auditAt  = 0       // ...and the audition waiting to run (see audition)
     this.turn     = 0       // which run of the transport is the current one
+    this.ringOn   = false   // the worklet is reading the feed's ring
   },
 
 
@@ -781,15 +807,42 @@ export default {
     // A PROMISE, because leaving asks whether the work was kept and the browser
     // is a mounted component rather than something to await.  It resolves with
     // the uri saved to, or null if the dialog was dismissed.
-    openSave() {
-      this.savePart = 'all'
+    openSave(part = 'all', name = null) {
+      this.savePart = part
+      this.saveName = name
       this.browsing = 'save'
 
       return new Promise(resolve => {this.saveDone = resolve})
     },
 
 
+    // A stretch of a clip too long to edit in regions, written out as a file of
+    // its own for the full editor to open -- as much of it as that editor will
+    // hold (Joseph, 2026-10-12).  The host opens it (see MediaPanel).
+    async editPart() {
+      const s = this.shownSel
+      if (!s) return
+      if (EDIT_SECONDS * this.rate < s.end - s.start)
+        return this.$root.alert({title: 'Too long to edit',
+          message: `The full editor holds ${EDIT_SECONDS / 60} minutes at ` +
+            `most.  Select ${clock((s.end - s.start) / this.rate, false)} ` +
+            `down to that or less.`})
+
+      const uri = await this.openSave('sel', `${this.name} part`)
+      if (uri) this.$emit('edit-part', uri)
+    },
+
+
+    // A document rendered to audio: what Save is for a plain clip, since Save
+    // on a document writes the document (see engine/mediaFormats.saveFormats)
+    openBounce() {
+      this.bouncing = true
+      return this.openSave()
+    },
+
+
     settleSave(uri) {
+      this.bouncing = false
       this.saveDone?.(uri)
       this.saveDone = null
 
@@ -808,8 +861,20 @@ export default {
       // to read behind it -- a Sampler's buffer is not a file (see SampleFace)
       // -- so this is the whole of the load.
       if (this.audio) {
-        const {chans, rate} = this.audio
-        return this.take(chans.map(copyOf), rate)
+        // Raw: it is the host's reactive state, and a proxy over the window
+        // is one the feed cannot be posted (see openFeed)
+        const {chans, rate, win} = toRaw(this.audio)
+
+        // A document's samples come over as they are, with the window they are
+        // views of: the regions read from it and nothing here writes to it, so
+        // it is the one copy there is (see sampleBag.sampleBuf).  Without one,
+        // the buffer is edited in place and has to be ours.
+        if (!win || !this.bag) return this.take(chans.map(copyOf), rate)
+
+        this.winOf  = chans
+        this.winNow = new SampleWindow(win)
+
+        return this.take(chans, rate)
       }
 
       this.busy = 'Reading'
@@ -820,7 +885,7 @@ export default {
         // Asked of the file rather than of the library: a recording knows how
         // long it is and a sample file does not say, and the difference
         // between those two matters here more than anywhere else
-        if (MEM_SECONDS < await this.seconds(this.clip.uri))
+        if (EDIT_SECONDS < await this.seconds(this.clip.uri))
           return this.openPaged()
 
         this.busy = 'Decoding'
@@ -841,7 +906,8 @@ export default {
         this.busy = ''
 
       } catch (e) {
-        this.busy = `Could not decode this clip: ${e.message}`
+        this.busy   = `Could not decode this clip: ${e.message}`
+        this.failed = true
       }
     },
 
@@ -864,7 +930,7 @@ export default {
       try {
         const {store} = await cacheOf(uri)
 
-        this.busy = store ? '' : 'Preparing'
+        this.busy = store ? 'Opening' : 'Preparing'
 
         // The same open a component's plot does, so the cache and the source
         // are built one way (see ui/kinds/sample/clipSource.js)
@@ -874,6 +940,7 @@ export default {
 
         this.caching = 0
         this.paged   = markRaw({key, store: held})
+        if (PAGED_OFF.has(this.tool)) this.tool = 'pointer'
         this.doc     = markRaw(doc)
         this.source  = markRaw(source)
 
@@ -883,7 +950,8 @@ export default {
 
       } catch (e) {
         this.caching = 0
-        this.busy = `Could not open this clip: ${e.message}`
+        this.busy    = `Could not open this clip: ${e.message}`
+        this.failed  = true
       }
     },
 
@@ -900,11 +968,47 @@ export default {
         if (e.data.error) this.$emit('msg', `Cannot play: ${e.data.error}`)
       }
 
-      this.feed.postMessage({open: {key: this.paged.key, ring: this.ring,
-        pieces: this.doc.plain}})
+      this.openFeed()
 
       return this.feed
     },
+
+
+    // What the feed reads: the cache a paged clip is in, or a document over the
+    // file's window -- which is the same memory the editor holds, so opening one
+    // copies nothing (see sampleBag.sampleBuf).  Again whenever that window is
+    // replaced, which is a new file under the same document.
+    openFeed() {
+      if (!this.feed) return
+
+      if (this.paged)
+        return this.feed.postMessage({open: {key: this.paged.key,
+          ring: this.ring, pieces: this.doc.plain}})
+
+      const doc = this.sampleDoc
+      const win = this.fileWin()
+      if (!doc || !win) return
+
+      this.feed.postMessage({open: {win: win.desc, rate: this.rate,
+        ring: this.ring, doc: plain(doc), frozen: this.frozenOf(doc)}})
+    },
+
+
+    // ...and a document to read from the next block on: no seek, so what is
+    // sounding goes on and the edit is heard as soon as what is queued is
+    // through (see DocFeed)
+    sendDoc(doc = this.sampleDoc) {
+      if (!this.feed || !doc || this.paged) return
+
+      // Plain: the document is read off the host's reactive bag, and a Proxy
+      // cannot be cloned (see engine/guardProxy.js).  A page of numbers.
+      this.feed.postMessage({doc: plain(doc), frozen: this.frozenOf(doc)})
+    },
+
+
+    // The regions a document wants rendered for a vocoder, which the feed and
+    // a measurement both read (see engine/freeze.js)
+    frozenOf(doc) {return freezeDoc(doc, this.doc.chans, this.rate)},
 
 
     // A document over these samples, keeping where the view and the markers
@@ -924,12 +1028,20 @@ export default {
       this.sel = sel
       this.refresh()
 
-      // The transport plays the MIX, and the mix is the document rendered over
-      // THESE samples -- so new audio means a new mix.  It was rebuilt on the
-      // document's own stamp alone, which says nothing about the file: replace
-      // the audio with another take of the same length and the editor went on
-      // playing the one it had rendered (Joseph, 2026-09-23).
-      this.buildMix()
+      // The transport plays the document over THESE samples -- so new audio is
+      // a new feed.  It followed the document's own stamp alone, which says
+      // nothing about the file: replace the audio with another take of the same
+      // length and the editor went on playing the one it had (Joseph,
+      // 2026-09-23).
+      //
+      // A new feed starts from nothing, so one opened under a running transport
+      // is put where the playhead is.  Here and not in openFeed: the first play
+      // opens one too, and a seek there took a second turn under the play's own
+      // -- every position it reported was then from a stale run, and dropped.
+      if (this.sampleDoc && this.feed) {
+        this.openFeed()
+        if (this.playing) this.sendFeed()
+      }
       this.view = view
         ? clampView(view.start, view.end, this.source,
           Math.max(this.room, view.end))
@@ -1121,51 +1233,53 @@ export default {
     },
 
 
-    // The DOCUMENT rendered, which is what the transport plays and what an
-    // export writes.  Drawing does not go through this -- the view maps the
-    // file through each region as it draws (see SampleView.drawParts) -- but a
-    // worklet cannot: it is handed one buffer and one set of values, and a
-    // document is neither.
-    //
-    // Over the whole EXTENT and not the play region: the editor's playhead runs
-    // over everything it shows, and what plays past the region markers is the
-    // question they are there to answer.
-    //
-    // Rebuilt when the COMMITTED document changes and not while one is being
-    // dragged: this is a read per frame per channel, and a drag is a gesture
-    // (see docStamp).
-    // The file as a window: what a region is READ from and measured against.
-    // Held against the channels it was built over, since building one copies
-    // them and both the drawing and the mix want the same one.
+    // The file as a window: what a region is READ from and measured against,
+    // and what the feed plays a document out of.  Held against the channels it
+    // was built over, since building one copies them -- which a host that hands
+    // its own over saves (see load).  Shared, so the feed reads it as it is.
     fileWin() {
       const chans = this.doc?.chans
       if (!chans?.length || this.paged) return null
 
       if (this.winOf !== chans) {
         this.winOf  = chans
-        this.winNow = new SampleWindow(SampleWindow.of(chans))
+        this.winNow = new SampleWindow(SampleWindow.of(chans, SHARED))
       }
 
       return this.winNow
     },
 
 
-    buildMix(from = null) {
-      const doc = from ?? this.sampleDoc
-      const len = this.docLen
+    // The DOCUMENT as the DSP plays it, from its own zero and over the file's
+    // window.  It used to be rendered whole into a mix on every change, for the
+    // worklet; now the feed reads it as it plays (see DocFeed), and a
+    // measurement or a save reads what it covers and no more.
+    docSource(doc = this.sampleDoc) {
+      const win = this.fileWin()
+      if (!doc || !win) return null
 
-      if (!doc || this.paged || !this.doc?.chans?.length || !len)
-        return this.mix = null
+      return new SampleSource({...doc, play: {from: 0, bars: 1}}, win,
+        this.rate, this.frozenOf(doc))
+    },
 
-      const chans = this.doc.chans
-      const win   = this.fileWin()
-      const src   = new SampleSource({...doc, play: {from: 0, bars: len / this.bar}},
-        win, this.rate, freezeDoc(doc, chans, this.rate))
-      const out   = Array.from({length: _CHS_}, () => new Float32Array(len))
 
-      src.read(out, len)
+    // ...and `len` frames of it from `from`, in the file's own channels
+    rendered(from, len, src = this.docSource()) {
+      const out = Array.from({length: _CHS_}, () => new Float32Array(len))
+      src?.read(out, len, from)
 
-      return this.mix = out
+      return out.slice(0, this.doc.channels)
+    },
+
+
+    // ...and all of a stretch out a slice at a time, so a save never holds it
+    async *docStream(from, to, size = 1 << 15) {
+      const src = this.docSource()
+
+      for (let at = from; at < to; at += size) {
+        const len = Math.min(size, to - at)
+        yield {chans: this.rendered(at, len, src), from: 0, len}
+      }
     },
 
 
@@ -1209,14 +1323,18 @@ export default {
     // The edited list, and where the transport should pick up in it.  The run
     // goes with it: what is already in the ring is audio from a clip that no
     // longer reads that way, and the worklet drops it as it comes past.
-    sendPieces(at = this.pos) {
+    //
+    // A document's feed is told where to be and nothing else: its document is
+    // the one `sendDoc` gave it.
+    sendFeed(at = this.pos) {
       if (!this.feed) return
 
       const turn = ++this.turn
       const {start, end} = this.region
 
-      this.feed.postMessage({pieces: this.doc.plain, seek: Math.round(at),
-        run: turn, region: [start, end], loop: this.repeat})
+      this.feed.postMessage({...this.paged ? {pieces: this.doc.plain} : {},
+        seek: Math.round(at), run: turn, region: [start, end],
+        loop: this.repeat})
       this.wave?.port.postMessage({run: turn, turn})
     },
 
@@ -1227,10 +1345,14 @@ export default {
     resume(was) {
       if (this.paged) {
         this.pos = clamp(was?.pos ?? this.pos, 0, this.length)
-        this.sendPieces()
+        this.sendFeed()
 
         return
       }
+
+      // A document's edit is already on its way to the feed, and the position
+      // goes on under it (see sendDoc, openFeed)
+      if (this.sampleDoc) return
 
       if (!was || !this.wave) return
 
@@ -1302,19 +1424,51 @@ export default {
     // is either reversed or it is not.
     reverse() {
       if (!this.sampleDoc) return this.run({op: 'reverse'})
+      if (!this.onRegions_().length)
+        return this.eachRegion({reverse: !this.allHave(fx => fx.reverse)},
+          'reverse')
+
       this.setParams({...this.params, reverse: !this.params.reverse}, 'reverse')
     },
 
     invert() {
       if (!this.sampleDoc) return this.run({op: 'invert'})
+      if (!this.onRegions_().length)
+        return this.eachRegion({invert: !this.allHave(fx => fx.invert)},
+          'invert')
+
       this.setParams({...this.params, invert: !this.params.invert}, 'invert')
     },
 
     normalize() {
       if (!this.sampleDoc) return this.run({op: 'normalize'})
+      if (!this.onRegions_().length)
+        return this.eachRegion({norm: this.allHave(fx => fx.norm != null)
+          ? null : NORM}, 'normalize')
 
       this.setParams({...this.params,
         norm: this.params.norm == null ? NORM : null}, 'normalize')
+    },
+
+
+    // With no region selected an effect goes on every one of them -- the whole
+    // sample, which is what a button with nothing selected means (Joseph,
+    // 2026-10-12).  The one value is changed on each and the rest of what each
+    // is set to kept, where setRegion hands the selection one set of values.
+    eachRegion(change, desc) {
+      const doc = this.sampleDoc
+      if (!doc?.regions?.length) return
+
+      this.emitDoc({...doc, regions: doc.regions.map(r =>
+        ({...r, fx: trimFx({...fxOf(r.fx), ...change})}))}, desc)
+    },
+
+
+    // ...and whether all of them have it, which is what a toggle over all of
+    // them turns off
+    allHave(test) {
+      const rs = this.sampleDoc?.regions ?? []
+      return !!rs.length && rs.every(r => test(fxOf(r.fx)))
     },
 
 
@@ -1337,6 +1491,9 @@ export default {
     // empty the whole document (Joseph, 2026-09-22).
     del() {
       if (!this.sampleDoc) {
+        // ...and only what is on show: all of it is not something to delete
+        if (!this.shownSel)
+          return this.$emit('msg', 'Select what to delete first')
         this.run({op: 'delete'})
 
         return this.sel = null
@@ -1350,7 +1507,7 @@ export default {
 
     trim() {
       if (this.sampleDoc) return this.rangeTrim()
-      if (!this.sel) return this.$emit('msg', 'Select what to keep first')
+      if (!this.shownSel) return this.$emit('msg', 'Select what to keep first')
 
       this.run({op: 'trim'})
       this.sel  = null
@@ -1557,10 +1714,8 @@ export default {
     // document is sent as a preview edit: no undo entry, and the real one
     // replaces it on the drop (see ui/editHost.hostPreview).
     //
-    // Rate limited by what it COST rather than by a fixed interval.  Rendering a
-    // document is a read per frame per channel: nothing for a hit, tens of
-    // milliseconds for a break.  A drag must not become a slideshow because the
-    // thing being dragged happens to be long (Joseph, 2026-09-23).
+    // Rate limited, though what it costs now is a message: the feed reads the
+    // document as it plays rather than rendering it (see DocFeed).
     audition() {
       if (!this.sampleDoc || this.paged || this.auditAt) return
       if (!this.playing && !this.$root.playing) return
@@ -1572,14 +1727,8 @@ export default {
         if (!doc) return
 
         this.$emit('live', doc)
-        if (!this.playing) return
-
-        const t0 = performance.now()
-
-        this.buildMix(doc)
-        this.tookMs = performance.now() - t0
-        if (this.wave) this.sendClip(this.wave, Math.round(this.pos))
-      }, Math.min(400, Math.max(60, this.tookMs * 4)))
+        if (this.playing) this.sendDoc(doc)
+      }, 60)
     },
 
 
@@ -1625,6 +1774,7 @@ export default {
 
       if (0 <= i && i < SAMPLE_MODES.length && !ctrlKey(e) && !typing(e.target)) {
         e.preventDefault()
+        if (this.paged && PAGED_OFF.has(SAMPLE_MODES[i].id)) return
         this.tool = SAMPLE_MODES[i].id
         this.pending = this.dragFrom = null
         this.note = ''
@@ -2321,7 +2471,12 @@ export default {
 
 
     // Back to untouched, which is one move and not an unwinding
-    resetParams() {this.setParams(DEFAULTS)},
+    resetParams() {
+      if (this.sampleDoc && !this.onRegions_().length)
+        return this.eachRegion(fxOf(null), 'reset')
+
+      this.setParams(DEFAULTS)
+    },
 
 
     // --- Transients, and chopping on them --------------------------------------
@@ -2402,16 +2557,18 @@ export default {
 
 
     // --- Measuring -----------------------------------------------------------
-    // What is UNDER the range, as something the measuring code can read.  With
-    // a document that is the mix and not `doc.chans`: the file is what the
-    // regions read FROM, and a range is a stretch of the document's own axis --
-    // measuring the file over document positions measures the wrong audio (see
-    // buildMix).
-    measured() {
-      return this.sampleDoc && this.mix
-        ? {chans: this.mix, channels: this.mix.length, length: this.docLen,
-          rate: this.rate}
-        : this.doc
+    // What is UNDER the range, as something the measuring code can read, and
+    // where in it the range starts.  With a document that is the document read
+    // over the range and not `doc.chans`: the file is what the regions read
+    // FROM, and a range is a stretch of the document's own axis -- measuring
+    // the file over document positions measures the wrong audio.
+    measured(start, end) {
+      if (!this.sampleDoc) return {on: this.doc, at: start}
+
+      const chans = this.rendered(start, end - start)
+
+      return {at: 0, on: {chans, channels: chans.length, length: end - start,
+        rate: this.rate}}
     },
 
 
@@ -2431,9 +2588,9 @@ export default {
         msg = `Peak ${pieceEdit.dbOf(peak).toFixed(1)}dB (from the envelope)`
 
       } else {
-        const on = this.measured()
-        const {peak, rms} = edit.peakRMS(on, start, end - start)
-        root = edit.rootKey(on, start, end - start)
+        const {on, at} = this.measured(start, end)
+        const {peak, rms} = edit.peakRMS(on, at, end - start)
+        root = edit.rootKey(on, at, end - start)
 
         msg = `Peak ${edit.dbOf(peak).toFixed(1)}dB · ` +
           `RMS ${edit.dbOf(rms).toFixed(1)}dB · ` +
@@ -2565,15 +2722,23 @@ export default {
       this.wave.connect(this.gain)
       this.wave.port.onmessage = e => this.onPos(e.data)
 
-      // A paged clip is not handed over, it is pointed at: the worklet pops
-      // blocks a worker has read ahead of it (see PagedFeed)
-      if (this.paged) {
-        this.feeder()
-        this.wave.port.postMessage(
-          {ring: {buffer: this.ring, channels: this.paged.store.channels}})
-      }
-
       return this.wave
+    },
+
+
+    // A fed clip is not handed over, it is pointed at: the worklet pops blocks
+    // a worker has read ahead of it (see RingFeed).  Asked on every play, since
+    // a host can move from one to the other under the same editor -- a Sampler
+    // with nothing in it is a buffer, and one with a file a document.
+    useRing(node) {
+      if (this.ringOn == this.fed) return
+      this.ringOn = this.fed
+
+      if (!this.fed) return node.port.postMessage({ring: null})
+
+      this.feeder()
+      node.port.postMessage({ring: {buffer: this.ring, channels: this.paged
+        ? this.paged.store.channels : this.fileWin().chans}})
     },
 
 
@@ -2605,10 +2770,9 @@ export default {
     // sent the new ones and never sees a half-written one.  Where there is no
     // cross-origin isolation there is nothing to share: copies, transferred.
     sendClip(node, at) {
-      // The MIX where there is one: a document's regions and effects are in it
-      // already, so the worklet is handed audio rather than a file and a set of
-      // values it could not apply (see buildMix, liveValues)
-      const base  = this.mix ?? this.doc.chans
+      // Never a document's: those are read through their regions by the feed
+      // (see DocFeed), a buffer and one set of values being what this is
+      const base  = this.doc.chans
       const chans = isShared(base[0]) ? base : base.map(ch => ch.slice())
       const bufs  = chans.map(ch => ch.buffer)
 
@@ -2624,8 +2788,8 @@ export default {
       const p = this.pending ?? this.params
 
       // Nothing, with a document: every value is a region's and is already in
-      // the mix, so applying one over the whole buffer would be applying the
-      // picked region's stretch to every other region as well
+      // what the feed reads, so applying one over the whole buffer would be
+      // applying the picked region's stretch to every other region as well
       if (this.sampleDoc)
         return {stretch: 1, pitch: 0, algo: p.algo, loop: this.repeat}
 
@@ -2637,7 +2801,7 @@ export default {
     // Posted rather than rendered: this is the whole of what makes a drag
     // audible as it happens
     sendValues() {
-      if (this.paged) {
+      if (this.fed) {
         const {start, end} = this.region
 
         return this.feed?.postMessage({region: [start, end], loop: this.repeat})
@@ -2651,7 +2815,7 @@ export default {
 
 
     // Follows the drag, smoothed so it does not zip.  Nothing but the headroom
-    // with a document: every gain and fade is a region's and already in the mix,
+    // with a document: every gain and fade is a region's and already read in,
     // a drag's included (see liveDoc, audition) -- applied here as well, the
     // picked region's went over every region a second time.
     liveGain(now = false) {
@@ -2700,7 +2864,9 @@ export default {
       // stamps what it reads with it and the worklet plays only what matches,
       // so what is already in the ring from the last run is dropped rather
       // than heard (see sampleBlock.js)
-      if (this.paged) {
+      this.useRing(node)
+
+      if (this.fed) {
         this.feed.postMessage({region: [start, end], loop: this.repeat,
           seek: Math.round(from), run: turn})
         node.port.postMessage({run: turn, playing: true, turn})
@@ -2768,14 +2934,20 @@ export default {
     async *outFor(from, to) {
       const p    = paramsOf(this.params)
       const len  = this.length
-      // A document's mix already carries every one of them, each on its own
-      // region: putting the picked region's on top would be the second time
+      // A document read through its regions already carries every one of
+      // them, each on its own: putting the picked region's on top would be the
+      // second time
       const flat = !!this.sampleDoc || isDefault(p)
 
-      const src = this.paged
-        ? streamPieces(await openSource(await blobOf(this.clip.uri)),
-          this.doc.store, this.doc, from, to)
-        : streamChans(this.mix ?? this.out, from, to)
+      // Off the pages where they are the audio itself, which a float32 cache
+      // is; an older int16 one is a picture of it, so the file is decoded again
+      // (see sampleStream.streamBase)
+      const store = this.doc.store
+      const src   = this.paged
+        ? streamPieces(store.bits < 32 ? await openSource(await blobOf(
+          this.clip.uri)) : null, store, this.doc, from, to)
+        : this.sampleDoc ? this.docStream(from, to)
+        : streamChans(this.out, from, to)
 
       let at = from
 
@@ -2862,8 +3034,11 @@ export default {
       // engine/sampleDoc.sampFile).
       if (dest.format?.id == SAMP.id) return this.saveDoc(dest)
 
-      const {start, end} = this.savePart == 'sel' && this.sel
-        ? this.sel : {start: 0, end: this.length}
+      // A document's bounce is what it PLAYS, one time round of its loop, as
+      // a lane's Bounce is (see LanesEditor.bounceClip)
+      const all = {start: 0, end: this.length}
+      const {start, end} = this.sampleDoc ? this.loop ?? all
+        : this.savePart == 'sel' && this.shownSel ? this.shownSel : all
 
       return this.settleSave(await this.saveTo(dest, start, end))
     },
@@ -2912,6 +3087,10 @@ export default {
       @open="$emit('browse')", @save="openSave", @undo="hostUndo",
       @redo="hostRedo")
 
+    button(v-if="sampleDoc", v-help="'tool.bounce'", @click="openBounce",
+      :disabled="!ready || !!busy", title="Bounce: render it to an audio file")
+      .fa.fa-download
+
     //- Whatever the host keeps beside the file: a Sampler's banks
     slot(name="banks")
 
@@ -2955,9 +3134,6 @@ export default {
       @change="snapDiv = $event.target.value")
       option(v-for="d in divs", :value="d") {{d}}
 
-    //- What the sample is CALLED, in a space of its own on the right, with the
-    //- readout after it (Joseph, 2026-09-22)
-    label.we-name(:title="name") {{name}}
     label.info(:class="{dirty}") {{busy || selInfo}}
 
   //- ...and a second row for what is DONE: the tool's own commands, chopping,
@@ -3014,7 +3190,8 @@ export default {
         .fa.fa-info-circle
 
     template(v-else)
-      button(v-help="'tool.del'", @click="del", :disabled="!!busy",
+      button(v-help="'tool.del'", @click="del",
+        :disabled="!!busy || (!sampleDoc && !shownSel)",
         :title="sampleDoc ? 'Delete the selected regions' : 'Delete'")
         .fa.fa-eraser
       button(v-if="!sampleDoc", v-help="'tool.trim'", @click="trim",
@@ -3040,17 +3217,17 @@ export default {
         title="Repeat the selected regions after themselves")
         .fa.fa-clone
       button(v-help="'tool.reverse'", @click="reverse",
-        :disabled="!!busy || (sampleDoc && !picks.length)", title="Reverse")
+        :disabled="!!busy", title="Reverse")
         .fa.fa-exchange
       button(v-help="'tool.invert'", @click="invert",
-        :disabled="!!busy || (sampleDoc && !picks.length)",
+        :disabled="!!busy",
         title="Flip the phase")
         .fa.fa-adjust
       button(v-help="'tool.normalize'", @click="normalize",
-        :disabled="!!busy || (sampleDoc && !picks.length)", title="Normalize")
+        :disabled="!!busy", title="Normalize")
         .fa.fa-sliders
       button(v-help="'tool.reset'", @click="resetParams",
-        :disabled="!!busy || plain || (sampleDoc && !picks.length)",
+        :disabled="!!busy || (sampleDoc && !picks.length ? allPlain : plain)",
         title="Put every effect back to nothing")
         .fa.fa-refresh
 
@@ -3081,6 +3258,11 @@ export default {
         title="Level and root key")
         .fa.fa-info-circle
 
+    button(v-if="paged", v-help="'tool.edit-part'", @click="editPart",
+      :disabled="!shownSel || !!busy",
+      title="Edit the selection: write it to a file of its own and open that")
+      .fa.fa-external-link
+
     button(v-if="!sampleDoc", v-help="'tool.select-all'", @click="selectAll",
       :disabled="!ready || whole",
       title="Put the markers back around the whole clip")
@@ -3095,11 +3277,18 @@ export default {
       :disabled="!ready || mono", title="Stack or overlap the channels")
       .fa(:class="layout == 'stack' ? 'fa-bars' : 'fa-minus'")
 
-  .too-long(v-if="caching")
-    | Preparing {{name}} — {{Math.round(caching * 100)}}%
-    br
-    | It is too long to hold in memory, so it is being written to disk once.
-    | Opening it again will be immediate.
+    label.we-name(:title="name") {{name}}
+
+  //- In the view's place, which has nothing to draw until there is a document.
+  //- No fraction is a decode that does not report, or a length not yet known.
+  .wave-loading(v-if="loading")
+    .load-label
+      | {{busy}}
+      template(v-if="caching")  — {{Math.round(caching * 100)}}%
+    ProgressBar(v-if="!failed", :fraction="caching || null")
+    .load-note(v-if="busy == 'Preparing'")
+      | This file is too long to hold in memory, so it is being written to disk
+      | once. Opening it again will be immediate.
 
   //- TWO pairs of markers, and they are different things: `sel` is the range an
   //- edit acts on and is thrown away after, `loop` is what the host plays.
@@ -3142,8 +3331,10 @@ export default {
   //- The one save dialog, with a control of this editor's own in its footer:
   //- how much of the clip to write.  The footer draws it and this owns what it
   //- means (see components/MediaGallery.vue).
-  MediaGallery(v-if="browsing", :mode="browsing", place="sample", :name="name",
-    :doc="!!sampleDoc", @save="onSaveAudio", @close="closeSave")
+  MediaGallery(v-if="browsing", :mode="browsing", place="sample",
+    :name="saveName ?? name",
+    :doc="!!sampleDoc && !bouncing", :title="bouncing ? 'Bounce' : null",
+    @save="onSaveAudio", @close="closeSave")
     //- Which part of the AUDIO is written; a document is written whole
     template(v-if="!sampleDoc", #tools)
       select.we-part(v-model="savePart")
@@ -3213,6 +3404,8 @@ export default {
     // ...and the readout hard right, so the row reads left to right and what
     // the pointer is on is where the eye ends up
     .info
+      flex 1
+      min-width 0
       font-family monospace
       font-size 11px
       color var(--bar-dim)
@@ -3248,9 +3441,22 @@ export default {
     min-height 80px
     border-radius 4px
 
-  .too-long
-    padding 20px
+  .wave-loading
+    flex 1
+    min-height 80px
+    display flex
+    flex-direction column
+    align-items center
+    justify-content center
+    gap 10px
     color var(--bar-dim)
     font-size 12px
     text-align center
+
+    .progress-bar
+      width min(360px, 80%)
+
+    .load-label
+      color var(--bar-ink)
+      font-size 13px
 </style>

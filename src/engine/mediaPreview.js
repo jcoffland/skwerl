@@ -3,6 +3,7 @@ import {unpackProject} from './projectFile.js'
 import {context} from './mediaAudio.js'
 import WaveFile  from '../algo/WaveFile.js'
 import readAudio from '../algo/audioFile.js'
+import {demux}   from './demux.js'
 import WaveTable from '../algo/WaveTable.js'
 import MIDIFile  from '../algo/MIDIFile.js'
 import {eqCurve} from './eqCurve.js'
@@ -27,7 +28,7 @@ const TCOL = 128   // ...and samples per frame
 // shape this file reduced it to -- so a preview built by older code would be
 // served for the life of the item, however the format has moved on since.  Bump
 // this whenever a preview's contents change and stale ones are rebuilt.
-const VERSION = 8
+const VERSION = 9
 
 const memo = new Map()   // uri -> Promise<preview>
 
@@ -60,8 +61,29 @@ export function peaks(channels, cols = COLS) {
 }
 
 
-const wave = (channels, rate, sec) =>
-  ({type: 'wave', peaks: peaks(channels), channels: channels.length, rate, sec})
+const wave = (channels, rate, sec, enc = '') =>
+  ({type: 'wave', peaks: peaks(channels), channels: channels.length, rate, sec,
+    enc})
+
+
+// What a codec string names, as the preview says it
+const CODECS = {opus: 'Opus', vorbis: 'Vorbis', mp3: 'MP3', flac: 'FLAC',
+  'mp4a.40.2': 'AAC-LC', 'mp4a.40.5': 'HE-AAC', 'mp4a.40.29': 'HE-AAC v2'}
+
+
+// How the bytes are encoded: off the header of a wav or a flac `readAudio` has
+// already read, else the codec the container names.  '' where none says.
+async function encodingOf(bytes, file) {
+  if (file?.format)
+    return `${file.bits}-bit ${file.format == 3 ? 'float' : 'PCM'}`
+  if (file) return `${file.bits}-bit FLAC`
+
+  try {
+    const codec = (await demux(new Blob([bytes]))).config?.codec ?? ''
+    return CODECS[codec] ?? codec
+
+  } catch (e) {return ''}
+}
 
 
 // A wav or a flac decodes without the audio stack; anything else is a
@@ -69,24 +91,26 @@ const wave = (channels, rate, sec) =>
 // kind: a sample is any container the app can read, so deciding on the kind
 // drew nothing at all for an imported mp3 (see algo/audioFile.js).
 async function audioPreview(uri) {
-  const {chans, rate} = await decoded(uri)
+  const {chans, rate, enc} = await decoded(uri)
 
-  return wave(chans, rate, chans[0].length / rate)
+  return wave(chans, rate, chans[0].length / rate, enc)
 }
 
 
 async function decoded(uri) {
   const bytes = await registry.bytes(uri)
   const file  = readAudio(bytes)
+  // Before the decode, which detaches `bytes`
+  const enc   = await encodingOf(bytes, file)
 
-  if (file) return {chans: file.channels, rate: file.rate}
+  if (file) return {chans: file.channels, rate: file.rate, enc}
 
   const buf   = await context().decodeAudioData(bytes)
   const chans = []
   for (let ch = 0; ch < buf.numberOfChannels; ch++)
     chans.push(buf.getChannelData(ch))
 
-  return {chans, rate: buf.sampleRate}
+  return {chans, rate: buf.sampleRate, enc}
 }
 
 

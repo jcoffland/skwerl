@@ -15,7 +15,7 @@
 // whole and is written once.
 
 import RenderWorkerURL from './RenderWorker.js?worker&url'
-import recordings      from './RecordingStore.js'
+import recordings, {RENDERS} from './RecordingStore.js'
 import resolveMedia    from './MediaResolve.js'
 import {expandRefs}    from './Libraries.js'
 import {stamp}         from './AutoRecorder.js'
@@ -85,14 +85,19 @@ async function collectMedia(graph, rate) {
 }
 
 
+// What a render is called unless it is given a name
+export const renderName = project => `${project} render ${stamp()}`
+
+
 // `project` is what App.getProject() returns.  `start` and `end` bound what is
 // rendered -- the whole song, or a marked region -- in beats or in seconds when
 // `timed`, exactly as the transport takes them.  `fmt` is a format id (see
-// encode.js).  Resolves to the finished recording's id.
+// encode.js), and `name` what the recording is called.  Resolves to the
+// finished recording's id.
 export default async function renderSong(project, opts = {}) {
   const {start = 0, end, timed = false, timeSig = '4/4', rate = 48000,
-    nVoices = 4, fmt = 'wav', onProgress = () => {},
-    stopped = () => false} = opts
+    nVoices = 4, fmt = 'wav', name = renderName(project.project),
+    onProgress = () => {}, stopped = () => false} = opts
   const format = findFormat(fmt)
   const bpm    = project.bpm
   const est    = estimateFrames(end - start, timed, bpm, rate)
@@ -101,11 +106,11 @@ export default async function renderSong(project, opts = {}) {
   const media = await collectMedia(graph, rate)
 
   const id = await recordings.create({
-    name:    `${project.project} render ${stamp()}`,
+    name,
     project: project.project,
     mime:    format.mime,
     ext:     format.ext,
-  })
+  }, RENDERS)
 
   // Chunk 0 is the WAV header; the PCM follows it.  Its size is the estimate
   // until the render says otherwise, so a clip a crash leaves behind still
@@ -182,7 +187,6 @@ export default async function renderSong(project, opts = {}) {
     // What it turned out to be, now that the song has run
     if (!format.codec) await header(frames)
     await recordings.finish(id, frames / rate, size)
-    await recordings.prune()
     onProgress(1)
 
     return id

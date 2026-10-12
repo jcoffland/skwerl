@@ -14,10 +14,13 @@ import {isDir}  from './mediaPath.js'
 // A take is written into `recent`, and that folder is the whole of what the
 // limit and the quota act on.  Moving a clip out of it -- into a folder of the
 // user's own -- is what keeping one means: nothing here can then reach it.
+// A song render is kept from the start: it goes into `renders`, which nothing
+// prunes.
 
 const KIND = 'recording'
 
-export const FOLDER = 'recent'
+export const FOLDER  = 'recent'
+export const RENDERS = 'renders'
 export const MAX_RECORDINGS = 10
 export const MIN_SECONDS    = 2      // shorter than this isn't worth keeping
 
@@ -44,8 +47,8 @@ class RecordingStore {
   // The name is the path, so it cannot carry a separator or hide itself.  A
   // repeat within the same second gets a suffix rather than overwriting the
   // take in progress.
-  async path(name) {
-    name = PREFIX + name.replace(/\//g, '-').replace(/^\.+/, '')
+  async path(name, folder) {
+    name = `${folder}/` + name.replace(/\//g, '-').replace(/^\.+/, '')
 
     const taken = new Set((await this.store.all(KIND)).map(i => i.path))
     if (!taken.has(name)) return name
@@ -56,12 +59,12 @@ class RecordingStore {
 
 
   // meta: {name, project, mime, ext, slice}
-  async create(meta) {
-    const path = await this.path(meta.name)
+  async create(meta, folder = FOLDER) {
+    const path = await this.path(meta.name, folder)
 
     // So the folder is there to move clips out of before there is anything in
     // it to move, and stays once the last take has been pruned
-    await this.store.mkdir(KIND, FOLDER)
+    await this.store.mkdir(KIND, folder)
 
     return this.store.create(KIND, path,
       {...meta, date: Date.now(), sec: 0, chunks: 0})

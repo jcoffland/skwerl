@@ -13,8 +13,9 @@ import {HEAD, blockLen}      from './sampleBlock.js'
 //
 // A clip too long to hold arrives the other way round: it is not here at all,
 // and blocks of it are popped from a ring a worker fills from disk (see
-// PagedFeeder).  Which one is running is only a question of whether a ring was
-// handed over.  Everything after that -- the fade in and out, the position
+// PagedFeeder).  So does a sample DOCUMENT, read through its regions as it
+// plays (see DocFeed).  Which one is running is only a question of whether a
+// ring was handed over.  Everything after that -- the fade in and out, the position
 // going back to the editor, running out at the end -- is the same code, which
 // is the point of doing it here rather than in two transports.
 //
@@ -107,7 +108,9 @@ class SamplePreview extends AudioWorkletProcessor {
       this.block   = new Float32Array(blockLen(this.chans))
       this.frames  = this.at = 0
       this.done    = false
-    }
+
+    // ...and back to holding one, where the host has gone back to a buffer
+    } else if (msg.ring === null) this.ring = null
 
     // Which run of the transport the blocks worth playing belong to.  Anything
     // in the ring from before it is audio from where the playhead used to be.
