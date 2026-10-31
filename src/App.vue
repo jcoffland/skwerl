@@ -388,6 +388,7 @@ export default {
     document.addEventListener('visibilitychange', this.onHide)
     window.addEventListener('wheel', this.onWheel, {passive: false, capture: true})
     document.addEventListener('contextmenu', this.onMenu, true)
+    document.addEventListener('keydown', this.onSelectAll, true)
   },
 
 
@@ -398,6 +399,7 @@ export default {
     document.removeEventListener('visibilitychange', this.onHide)
     window.removeEventListener('wheel', this.onWheel, {capture: true})
     document.removeEventListener('contextmenu', this.onMenu, true)
+    document.removeEventListener('keydown', this.onSelectAll, true)
     clearInterval(this._recInt)
 
     // What the minute has not written yet (see storeProject).  In dev this is
@@ -2513,6 +2515,16 @@ export default {
     // Copy is the point (see HelpPanel).
     onMenu(e) {
       if (!typing(e.target) && !e.target.closest?.('.markdown')) e.preventDefault()
+    },
+
+
+    // ...and Ctrl-A's select-all of the page's text, outside a text field.
+    // Capture and preventDefault only, as above, so a dialog that stops the
+    // key still loses the select-all and every select-all of the app's own
+    // still hears it (see Grid, MediaGallery, LibraryTree).
+    onSelectAll(e) {
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() == 'a' &&
+        !typing(e.target)) e.preventDefault()
     },
 
 

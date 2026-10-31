@@ -1,5 +1,6 @@
 <script>
 import {dismissOn} from '../ui/dismiss.js'
+import {keepWheel} from '../ui/pointer.js'
 export default {
   name: 'Popup',
   inheritAttrs: false,
@@ -29,6 +30,9 @@ export default {
 
 
   methods: {
+    keepWheel,
+
+
     async open(e, x, y) {
       if (e) e.stopPropagation()
 
@@ -70,7 +74,7 @@ export default {
 <template lang="pug">
 teleport(:to="host")
   .popup(ref="popup", v-show="isOpen", :style="style", v-bind="$attrs",
-      @pointerdown.stop)
+      @pointerdown.stop, @wheel="keepWheel($event, $refs.popup)")
     slot
 </template>
 

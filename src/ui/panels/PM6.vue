@@ -82,7 +82,8 @@ export default {
       //- edits, as a Wavetable's
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/PM6Panel:part.banks'", @bank="setBank", @add="addBank",
-        @del="delBank")
+        @del="delBank",
+        @clear="clearBanks")
       span.f6-name {{bankName}}
 
     .f6-body

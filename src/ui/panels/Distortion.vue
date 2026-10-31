@@ -95,7 +95,8 @@ export default {
     template(#tools)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/DistortionPanel:part.banks'", @bank="setBank",
-        @add="addBank", @del="delBank")
+        @add="addBank", @del="delBank",
+        @clear="clearBanks")
       span.pb-rule
 
     //- ...and the document as the SIGNAL reads it, in place of the plain

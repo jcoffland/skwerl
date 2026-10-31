@@ -18,6 +18,8 @@ import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {exportMedia, transcodeMedia} from '../engine/mediaSave.js'
 import {importFiles, ACCEPT} from '../engine/mediaImport.js'
 import {canMove, renameMedia} from './mediaRename.js'
+import {isFTM}       from '../engine/nesFile.js'
+import {ftiOfFTM}    from '../algo/famitracker.js'
 
 
 // The one file dialog.  Opening, saving and picking a folder are the same three
@@ -353,6 +355,8 @@ export default {
       out.push({name: 'export', label: `${verb('Export', n)}…`})
       if (this.convert)
         out.push({name: 'transcode', label: `${verb('Transcode', n)}…`})
+      if (this.picks.every(f => isFTM(f.path)))
+        out.push({name: 'extract', label: 'Extract instruments'})
       if (del) out.push({name: 'delete', label: verb('Delete', del)})
 
       return out
@@ -550,6 +554,14 @@ export default {
         return this.cancel()
       }
 
+      // Every file in the folder on show, where more than one can be opened
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() == 'a') {
+        e.preventDefault()
+        e.stopPropagation()
+        if (!this.writeOnly) this.pickAll(this.files)
+        return
+      }
+
       if (e.key == 'Enter' && (this.writeOnly || this.sel)) {
         e.preventDefault()
         e.stopPropagation()
@@ -647,8 +659,10 @@ export default {
       this.pickOnly(file)             // ...and it highlights, as a slot picked
       this.saveName = stemName(file.path)
 
+      // ...unless the type picked already writes it: two can share one
+      // extension, an NES preset and its banks
       const has = this.fmts.find(f => file.path.toLowerCase().endsWith(f.ext))
-      if (has) this.fmtID = has.id
+      if (has && has.ext != this.fmt?.ext) this.fmtID = has.id
     },
 
 
@@ -835,6 +849,7 @@ export default {
       case 'rename':    return this.onRename()
       case 'export':    return this.onExport()
       case 'transcode': return this.onTranscode()
+      case 'extract':   return this.onExtract()
       case 'delete':    return this.onDelete()
       }
     },
@@ -899,6 +914,33 @@ export default {
 
         await transcodeMedia(file.uri, dest, fmt, opts)
       })
+    },
+
+
+    // A FamiTracker module's 2A03 instruments, each as a `.fti` with the DPCM
+    // it plays, into a folder beside it named for it (see algo/famitracker.js)
+    async onExtract() {
+      let wrote = 0
+
+      await this.run('Extracting', async file => {
+        const files = ftiOfFTM(await registry.bytes(file.uri))
+        const dir   = joinPath(this.folder(file), stemName(file.path))
+
+        for (const f of files) {
+          const path = joinPath(dir, f.name.replace(/[/\\]/g, '-') + '.fti')
+
+          if (await registry.exists('nes', path, registry.defaultSource) &&
+            !await this.ask('Replace?',
+              `“${path}” is already here.  Replace it?`, 'Replace')) continue
+
+          await registry.write('nes', path, new Blob([f.bytes]), undefined,
+            registry.defaultSource)
+          wrote++
+        }
+      })
+
+      const s = wrote == 1 ? '' : 's'
+      this.$root.message(`Extracted ${wrote} instrument${s}`)
     },
 
 

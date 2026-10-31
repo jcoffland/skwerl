@@ -10,6 +10,7 @@ import {eqCurve} from './eqCurve.js'
 import {docPreview, docKinds, frameCount} from './frameDoc.js'
 import {SeqKind}   from './kinds/SeqKind.js'
 import {readPresets} from './pm6File.js'
+import {nesBanks}    from './nesFile.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -289,6 +290,8 @@ async function make(uri, kind, path) {
   case 'project':   return projectPreview(uri)
   case 'library':   return libraryPreview(uri)
   case 'pm6':       return pm6Preview(uri)
+  // Every preset it holds: the preview draws one and plays a note of it
+  case 'nes':       return {type: 'nes', presets: await nesBanks(uri)}
   }
 
   return null

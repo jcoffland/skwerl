@@ -10,13 +10,15 @@ projects, recordings, and the components a library ships.
 - **Delete** removes what is selected, after asking.  Only your own: what ships
   with the app cannot be deleted.
 - **Ctrl** or **Shift** click to select several at once.
+- **Ctrl-A** selects every item in the folder the cursor is in.
 
 Drop files anywhere in the tree to import them.  Right-click **Libraries** to
 start a new library of your own.
 
 The preview plays a sample from its play button, and shows a library component
-as its face -- double-click the face to edit it.  Drag the bar above the preview
-to share the column differently.
+as its face -- double-click the face to edit it.  An NES instrument plays a note
+of the preset on show; **‹ ›** step through a file of several.  Drag the bar
+above the preview to share the column differently.
 
 **Only projects can be moved or renamed**, folders of them included.  Everything
 else is held by address: a project stores the uri of the sample it plays and the

@@ -1752,7 +1752,8 @@ export default {
     template(v-if="banked")
       .pb-rule
       BankTools(:count="banks.length", :shown="onShow", :playing="headBank",
-        :help="bankHelp", @bank="setBank", @add="addBank", @del="delBank")
+        :help="bankHelp", @bank="setBank", @add="addBank", @del="delBank",
+        @clear="clearBanks")
 
     label.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag its edges in the ruler")

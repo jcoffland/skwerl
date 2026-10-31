@@ -1,0 +1,52 @@
+{
+  "nes": 2,
+  "name": "Incomplete 11",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          3,
+          6,
+          9,
+          12,
+          15
+        ],
+        "loop": 0,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          0,
+          12,
+          -12,
+          -12,
+          -12,
+          0,
+          0,
+          0
+        ],
+        "loop": 2,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

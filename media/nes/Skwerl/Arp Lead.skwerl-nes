@@ -1,0 +1,53 @@
+{
+  "nes": 2,
+  "name": "Arp Lead",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          12,
+          12,
+          11,
+          10,
+          0
+        ],
+        "loop": -1,
+        "release": 3
+      },
+      "arp": {
+        "steps": [
+          0,
+          0,
+          4,
+          4,
+          7,
+          7
+        ],
+        "loop": 0,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          1,
+          2
+        ],
+        "loop": 0,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

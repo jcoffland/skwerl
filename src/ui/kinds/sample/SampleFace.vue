@@ -659,7 +659,8 @@ export default {
     template(v-if="bag?.banks", #banks)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/SampleEditor:part.banks'", @bank="setBank",
-        @add="addBank", @del="delBank")
+        @add="addBank", @del="delBank",
+        @clear="clearBanks")
       span.pb-rule
 
   //- A readout, and a click that opens the panel.  It marked a region out

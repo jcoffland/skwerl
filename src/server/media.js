@@ -22,9 +22,13 @@ export const KINDS = {
   project:   {dir: 'projects',   exts: ['.skwerl']},
   library:   {dir: 'libraries',  exts: ['.skwerl-lib']},
   pm6:       {dir: 'pm6',        exts: ['.skwerl-pm6', '.syx']},
+  nes:       {dir: 'nes',        exts: ['.skwerl-nes', '.fti', '.ftm']},
+  dmc:       {dir: 'dmc',        exts: ['.dmc']},
 }
 
-const MIME = {'.wav': 'audio/wav', '.flac': 'audio/flac', '.mid': 'audio/midi'}
+const MIME = {'.wav': 'audio/wav', '.flac': 'audio/flac', '.mid': 'audio/midi',
+  '.dmc': 'application/octet-stream', '.fti': 'application/octet-stream',
+  '.ftm': 'application/octet-stream'}
 
 export const mimeOf = file =>
   MIME[path.extname(file).toLowerCase()] ?? 'application/json'

@@ -11,4 +11,5 @@ one document for the whole distortion, which changes over in a few
 milliseconds' crossfade.
 
 **+** adds a bank of one blank curve, **⧉** a copy of the one on show, and
-**✕** deletes the one on show.
+**✕** deletes the one on show -- the last one is reset instead -- and the
+bin deletes them all, after asking.

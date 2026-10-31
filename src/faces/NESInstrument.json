@@ -1,0 +1,18 @@
+{
+  "name": "NES Instrument",
+  "cat": "instrument",
+  "width": 3,
+  "height": 2,
+  "resize": {"minX":3,"minY":2,"maxX":12,"maxY":8},
+  "ui": [
+    {"state":"play","ui":"nes","l":0,"t":0,"w":212,"h":116,"r":0,"b":47,"units":"px"},
+    {"input":"vibrato","ui":"knob","l":0,"w":45,"h":45,"b":0,"units":"px"},
+    {"input":"glide","ui":"knob","l":43,"w":45,"h":45,"b":0,"units":"px"},
+    {"input":"tremolo","ui":"knob","l":86,"w":45,"h":45,"b":0,"units":"px"},
+    {"input":"bend","ui":"knob","l":129,"w":45,"h":45,"b":0,"units":"px"},
+    {"input":"filter","ui":"select","r":0,"w":50,"h":20,"b":16,"units":"px"},
+    {"input":"note","ui":"port","color":"#f0abfc","units":"px","t":4,"l":-10,"w":8,"h":8},
+    {"input":"bank","ui":"port","color":"#888","units":"px","t":16,"l":-10,"w":8,"h":8},
+    {"output":"audio","ui":"port","color":"#4ade80","units":"px","t":4,"r":-10,"w":8,"h":8}
+  ]
+}

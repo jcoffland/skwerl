@@ -62,15 +62,40 @@ registry.onChange((source, kind, path) =>
 // Play from the start.  The context is resumed before anything is awaited, so
 // it still counts as happening in the click that asked for it.
 export async function play(uri, onStop) {
+  const mine = await begin()
+  const buf  = await load(uri)
+  if (mine != token) return 0
+
+  return start(buf, uri, onStop)
+}
+
+
+// ...samples made here rather than read from a file: a note rendered for a
+// preview (see engine/nesAudition.js).  `uri` is what `isPlaying` answers to.
+export async function playSamples(chans, rate, uri, onStop) {
+  const mine = await begin()
+  if (mine != token) return 0
+
+  const buf = context().createBuffer(chans.length, chans[0].length, rate)
+  chans.forEach((ch, i) => buf.copyToChannel(ch, i))
+
+  return start(buf, uri, onStop)
+}
+
+
+async function begin() {
   stop()
 
   const mine = ++token
   const c    = context()
   if (c.state == 'suspended') await c.resume()
 
-  const buf = await load(uri)
-  if (mine != token) return 0
+  return mine
+}
 
+
+function start(buf, uri, onStop) {
+  const c     = context()
   const node  = c.createBufferSource()
   node.buffer = buf
   node.connect(c.destination)

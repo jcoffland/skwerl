@@ -48,6 +48,14 @@ export const KINDS = {
   // `text`, or an imported `.syx` would be stored as a string.
   pm6:       {label: 'PM Presets', disk: true,  exts: ['.skwerl-pm6', '.syx'],
     icon: 'fa-keyboard-o', versions: true},
+  // An NES Instrument's step sequences: one instrument a `.skwerl-nes`, and
+  // FamiTracker's `.fti` and `.ftm`, read by their magic.  Not `text`, or a
+  // FamiTracker file would be stored as a string.
+  nes:       {label: 'NES Instruments', disk: true,
+    exts: ['.skwerl-nes', '.fti', '.ftm'], icon: 'fa-gamepad', versions: true},
+  // An NES DMC's 1-bit samples, as FamiTracker writes them: the bytes alone
+  dmc:       {label: 'DPCM Samples', disk: true, exts: ['.dmc'],
+    icon: 'fa-signal'},
   curve:     {label: 'Curves',     disk: true,  exts: ['.skwerl-curve'],
     icon: 'fa-line-chart', text: true},
   seq:       {label: 'Sequences',  disk: true,  exts: ['.skwerl-seq'],

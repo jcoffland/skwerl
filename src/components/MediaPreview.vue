@@ -12,6 +12,8 @@ import T              from '../ui/theme.js'
 import {paintStrips} from '../ui/lanes/lanePaint.js'
 import {sizeText, secText} from '../engine/mediaTree.js'
 import {drawAlgo}     from '../ui/pm6Algo.js'
+import {paintPreset}  from '../ui/nesView.js'
+import {renderNote}   from '../engine/nesAudition.js'
 
 
 // What a media item looks like: a canvas for the kinds that draw as something,
@@ -43,16 +45,19 @@ export default {
   data() {
     // `clip` is the file as a LANE would hold it, for a kind a lane can hold --
     // which is then drawn exactly as the lane draws it (see ui/kinds/index.drawClip)
+    // `bank` is which of a file's NES presets is on show and plays
     return {data: null, clip: null, error: null, loading: false, seen: false,
-      playing: false, pos: 0}
+      playing: false, pos: 0, bank: 0}
   },
 
 
   watch: {
     'item.uri': {immediate: true, handler() {
       this.stopPlay()
+      this.bank = 0
       this.load()
     }},
+    bank() {this.draw()},
     data() {this.$nextTick(() => this.draw())},
     // ...and again when what the clip is drawn FROM arrives: a sample's picture
     // is fetched on first sight (see SampleUI.clipArt)
@@ -105,11 +110,16 @@ export default {
 
 
     // Not a sample DOCUMENT: the player plays a file, and a document is a page
-    // of JSON naming one
+    // of JSON naming one.  An NES preset plays a note of itself.
     canPlay() {
-      return this.transport && this.data?.type == 'wave' &&
-        !isSampleDoc(parse(this.item?.uri ?? '')?.path)
+      return this.transport && (this.nes || this.data?.type == 'wave' &&
+        !isSampleDoc(parse(this.item?.uri ?? '')?.path))
     },
+
+
+    nes()     {return this.data?.type == 'nes'},
+    presets() {return this.nes ? this.data.presets : []},
+    preset()  {return this.presets[this.bank]},
 
 
     // The clip as the lanes would draw it, one time round of it
@@ -151,6 +161,8 @@ export default {
         d.shift ? `shift ${d.shift > 0 ? '+' : ''}${d.shift} st` : '',
         d.mix != 1 ? `mix ${(d.mix * 100).toFixed(0)}%` : ''].filter(Boolean)
       case 'pm6':   return 1 < d.presets ? [`${d.presets} presets`] : []
+      case 'nes':   return 1 < d.presets.length && !this.transport
+        ? [`${d.presets.length} presets`] : []
       }
 
       return []
@@ -184,7 +196,8 @@ export default {
 
       try {
         // Zero back means a newer click overtook this one, so it never started
-        const secs = await player.play(uri, () => this.onStopped())
+        const secs = await (this.nes ? this.playNote(uri)
+          : player.play(uri, () => this.onStopped()))
         if (secs && this.item?.uri == uri) this.tick()
         else this.playing = false
 
@@ -192,6 +205,22 @@ export default {
         this.playing = false
         this.error   = `Cannot play: ${e.message}`
       }
+    },
+
+
+    // A note of the preset on show, rendered at the player's own rate
+    playNote(uri) {
+      const rate = player.context().sampleRate
+      const out  = renderNote(this.preset, {rate})
+      return player.playSamples([out, out], rate, uri, () => this.onStopped())
+    },
+
+
+    // Another of a file's presets on show
+    step(by) {
+      const n = this.presets.length
+      this.stopPlay()
+      this.bank = (this.bank + by + n) % n
     },
 
 
@@ -280,6 +309,7 @@ export default {
       case 'eq':    return this.drawEq(cv)
       case 'pm6':   return drawAlgo(cv.ctx, this.data.algorithm,
         {x: 4, y: 4, w: cv.w - 8, h: cv.h - 8}, hotColor())
+      case 'nes':   return paintPreset(cv.ctx, this.preset, cv.w, cv.h)
       }
     },
 
@@ -462,6 +492,11 @@ export default {
     .mp-foot
       .fa.mp-play(v-if="canPlay", :class="playing ? 'fa-stop' : 'fa-play'",
         :title="playing ? 'Stop' : 'Play'", @click="togglePlay")
+      span.mp-banks(v-if="transport && 1 < presets.length")
+        .fa.fa-chevron-left(title="The one before", @click="step(-1)")
+        span {{bank + 1}}/{{presets.length}}
+        .fa.fa-chevron-right(title="The next", @click="step(1)")
+        span.mp-bank {{preset?.name ?? ''}}
       span.mp-name(:title="item.path") {{fileName}}
       span.mp-dir(v-if="folder") {{folder}}
       span.mp-facts(v-if="!audio") {{facts.join(' · ')}}
@@ -544,6 +579,23 @@ export default {
 
       &:hover
         color var(--face-tool-hot)
+
+    .mp-banks
+      flex-shrink 0
+      display flex
+      align-items center
+      gap 4px
+      color var(--bar-ink)
+
+      .fa
+        color var(--strip)
+        cursor pointer
+
+        &:hover
+          color var(--face-tool-hot)
+
+      .mp-bank
+        color var(--strip)
 
     .mp-name
       color var(--bar-ink)

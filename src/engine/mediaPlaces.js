@@ -37,6 +37,9 @@ export const PLACES = {
   lanes:      {kinds: ['lanes', 'curve', 'seq', 'midi', 'sample', 'recording']},
   eq:         {kinds: ['eq']},
   pm6:        {kinds: ['pm6']},
+  nes:        {kinds: ['nes']},
+  // A DMC opens its own samples, and audio, which it encodes
+  dmc:        {kinds: ['dmc', 'sample', 'recording']},
   project:    {kinds: ['project']},
   library:    {kinds: ['library']},
 }

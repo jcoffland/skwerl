@@ -10,4 +10,5 @@ like one; `bank` picks one while the patch runs, read from its first voice --
 one impulse for the whole reverb, which changes over without a click.
 
 **+** adds an empty bank, **⧉** a copy of the one on show, and **✕** deletes
-the one on show.
+the one on show -- the last one is reset instead -- and the bin deletes them
+all, after asking.

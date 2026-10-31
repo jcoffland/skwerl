@@ -1,0 +1,47 @@
+{
+  "nes": 2,
+  "name": "Closed Hat",
+  "layers": [
+    {
+      "target": "noise",
+      "vol": {
+        "steps": [
+          10,
+          6,
+          3,
+          1,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          74
+        ],
+        "loop": -1,
+        "release": -1,
+        "mode": "fixed"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          2
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

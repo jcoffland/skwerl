@@ -94,3 +94,15 @@ export const NOTCH = 100
 
 const LINE = 33.33
 const PAGE = 400
+
+
+// A wheel over a menu is the menu's: it scrolls the list where the list has
+// more to show that way, and otherwise nothing -- never what is behind it,
+// which went on scrolling under a menu that stayed where it was, nor anyone
+// listening further up (a lane view's zoom).  `el` is what scrolls.
+export function keepWheel(e, el) {
+  e.stopPropagation()
+  const room = e.deltaY < 0 ? 0 < el.scrollTop
+    : el.scrollTop + el.clientHeight < el.scrollHeight
+  if (!room || e.deltaX) e.preventDefault()
+}

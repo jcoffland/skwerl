@@ -1,0 +1,66 @@
+{
+  "nes": 2,
+  "name": "Button1 (Jazz)",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          12,
+          11,
+          10,
+          9,
+          8,
+          7,
+          6,
+          5,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          0,
+          7,
+          12,
+          0,
+          -7,
+          -12,
+          0,
+          7,
+          12,
+          0,
+          -7
+        ],
+        "loop": 0,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          1,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

@@ -1,0 +1,48 @@
+{
+  "nes": 2,
+  "name": "Pulse 1b (Lead)",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          6,
+          9,
+          12
+        ],
+        "loop": 0,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          0,
+          -12,
+          -12,
+          0
+        ],
+        "loop": 0,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          3
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

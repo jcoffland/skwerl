@@ -70,7 +70,8 @@ export default {
     span.pb-rule
     BankTools(:count="banks.length", :shown="onShow",
       :help="'ui/ConvolutionReverbPanel:part.banks'", @bank="setBank",
-      @add="addBank", @del="delBank")
+      @add="addBank", @del="delBank",
+      @clear="clearBanks")
 
     .cr-name(:title="loaded") {{loaded}}
 

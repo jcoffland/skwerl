@@ -4,8 +4,8 @@ export const plain = v => v && JSON.parse(JSON.stringify(v))
 
 
 // A component's banks, for a view of them: which is on show, and the edits a
-// view makes to them -- switch, add, duplicate, delete -- each one undoable
-// step.  Which is on show is what plays where nothing is wired to `bank`.
+// view makes to them -- switch, add, duplicate, delete, delete them all --
+// each one undoable step.  Which is on show is what plays where nothing is wired to `bank`.
 //
 // The host has a `bag` and `at`, the edit path to it, and `newBank()`, what an
 // added bank holds.  `bankKeys` names the list and the index in the bag where
@@ -66,9 +66,14 @@ export default {
     },
 
 
+    // The one on show, gone.  The last one left is put back as a new one
+    // instead: there is always a bank.
     delBank() {
-      if (this.banks.length < 2) return
       const i = this.onShow
+
+      if (this.banks.length < 2)
+        return this.banksEdit([['set', [...this.listAt, 0], this.newBank()]],
+          [['set', [...this.listAt, 0], plain(this.bank)]], 'reset bank')
 
       this.banksEdit(
         [['del', [...this.listAt, i]],
@@ -76,6 +81,20 @@ export default {
         [['ins', [...this.listAt, i], plain(this.bank)],
           ['set', this.shownAt, i]],
         'delete bank')
+    },
+
+
+    // Every one, after asking, and a new one in their place
+    async clearBanks() {
+      const n = this.banks.length
+      if (!await this.$root.confirm({title: 'Delete every bank?',
+        message: `All ${n} bank${n == 1 ? '' : 's'} will be deleted, and one ` +
+          'new one left in their place.', label: 'Delete'})) return
+
+      this.banksEdit(
+        [['set', this.listAt, [this.newBank()]], ['set', this.shownAt, 0]],
+        [['set', this.listAt, plain(this.banks)],
+          ['set', this.shownAt, this.onShow]], 'delete every bank')
     },
   },
 }

@@ -1,5 +1,6 @@
 <script>
 import {dismissOn} from '../ui/dismiss.js'
+import {keepWheel} from '../ui/pointer.js'
 // A drop-down menu: a labelled button that opens a list under itself.
 //
 // The app's own hamburger is the reference for how one behaves and how one looks
@@ -45,6 +46,9 @@ export default {
 
 
   methods: {
+    keepWheel,
+
+
     open() {
       if (this.show) return
       this.show = true
@@ -106,7 +110,8 @@ export default {
     span.dm-label(v-if="label") {{label}}
     span.dm-caret ▾
 
-  .dm-list(v-if="show", :class="{flip}", @click.stop)
+  .dm-list(ref="list", v-if="show", :class="{flip}", @click.stop,
+    @wheel="keepWheel($event, $refs.list)")
     template(v-for="(item, i) in items", :key="i")
       .dm-div(v-if="item.type == 'separator'")
       .dm-item(v-else, :class="{off: item.disabled}", @click="pick(item)")

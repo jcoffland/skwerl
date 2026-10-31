@@ -149,7 +149,8 @@ export default {
     template(#tools)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/WavetablePanel:part.banks'", @bank="setBank", @add="addBank",
-        @del="delBank")
+        @del="delBank",
+        @clear="clearBanks")
       span.pb-rule
     template(#wave)
       PanelView.fe-vis(key="wave", :el="waveEl")

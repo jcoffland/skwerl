@@ -1,0 +1,43 @@
+{
+  "nes": 2,
+  "name": "Pulse1a (Blues)",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          10
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          0
+        ],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          2
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

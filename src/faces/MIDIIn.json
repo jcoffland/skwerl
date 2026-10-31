@@ -6,6 +6,7 @@
   "resize": null,
   "controls": [{"path":["channel"],"label":"MIDI channel","ui":"select","choices":["<channels>"]}],
   "ui": [
-    {"output":"note","ui":"port","color":"#f0abfc","units":"px","t":4,"r":-10,"w":8,"h":8}
+    {"output":"note","ui":"port","color":"#f0abfc","units":"px","t":4,"r":-10,"w":8,"h":8},
+    {"ui":"icon","icon":"midi","units":"px","l":-4,"t":2,"w":57,"h":57}
   ]
 }

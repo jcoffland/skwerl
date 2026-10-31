@@ -1,0 +1,64 @@
+{
+  "nes": 2,
+  "name": "Triangleb (Tom) (Hectic)",
+  "layers": [
+    {
+      "target": "triangle",
+      "vol": {
+        "steps": [
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          14,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [
+          15
+        ],
+        "loop": 0,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

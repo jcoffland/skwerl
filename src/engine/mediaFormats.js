@@ -24,6 +24,14 @@ const PM6 = [
   {id: 'syx', ext: '.syx',        label: 'DX7 Bulk Dump'},
 ]
 
+// ...and an NES instrument's: ours, the preset on show or every bank, and
+// FamiTracker's
+const NES = [
+  {id: 'nes',   ext: '.skwerl-nes', label: 'Skwerl NES Instrument'},
+  {id: 'banks', ext: '.skwerl-nes', label: 'Skwerl NES Banks'},
+  {id: 'fti',   ext: '.fti',        label: 'FamiTracker Instrument'},
+]
+
 // A sample that is a DOCUMENT goes out as one: the file it reads and the
 // regions it plays of it, which is what a chopped-up break IS (see
 // engine/sampleDoc.js).  The only form offered for one -- audio is what a Bounce
@@ -40,6 +48,7 @@ export async function saveFormats(kind, rate = 48000, channels = 2,
     doc = false) {
   if (kind == 'wavetable') return WAVETABLE
   if (kind == 'pm6') return PM6
+  if (kind == 'nes') return NES
 
   // A sample that is a DOCUMENT is saved as one, and only as one: it is a page
   // of JSON naming a file, and turning it into audio is a different act with a

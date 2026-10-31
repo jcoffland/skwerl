@@ -1,0 +1,75 @@
+{
+  "nes": 2,
+  "name": "Thin Lead",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          15,
+          14,
+          13,
+          12,
+          11,
+          11,
+          10,
+          8,
+          6,
+          4,
+          3,
+          2,
+          1,
+          0
+        ],
+        "loop": -1,
+        "release": 6
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          1,
+          1,
+          -1,
+          -1,
+          -1,
+          -1,
+          1,
+          1
+        ],
+        "loop": 12,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

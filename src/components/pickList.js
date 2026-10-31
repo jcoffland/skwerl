@@ -54,6 +54,17 @@ export default {
     },
 
 
+    // All of `list`, in view order, the focus kept where it is if it is one
+    // of them -- a select-all
+    pickAll(list) {
+      if (!list.length) return
+      const keys = new Set(list.map(x => this.pickKey(x)))
+      this.picks     = this.inPickOrder(list)
+      this.anchorKey = this.pickKey(list[0])
+      if (!keys.has(this.focusKey)) this.focusKey = this.anchorKey
+    },
+
+
     // Everything between two keys, or null once either has left the list -- a
     // range against something no longer shown is not one the click meant
     pickRange(from, to) {

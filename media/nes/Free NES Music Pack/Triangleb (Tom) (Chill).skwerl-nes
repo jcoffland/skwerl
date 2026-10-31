@@ -1,0 +1,64 @@
+{
+  "nes": 2,
+  "name": "Triangleb (Tom) (Chill)",
+  "layers": [
+    {
+      "target": "noise",
+      "vol": {
+        "steps": [
+          12,
+          12,
+          12,
+          12,
+          11,
+          11,
+          10,
+          9,
+          7,
+          5,
+          2,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [
+          15
+        ],
+        "loop": 0,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

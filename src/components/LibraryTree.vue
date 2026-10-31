@@ -7,6 +7,7 @@ import CompFace      from './CompFace.vue'
 import PanelDivider  from './PanelDivider.vue'
 import SearchBox     from './SearchBox.vue'
 import pickList      from './pickList.js'
+import {typing}      from '../ui/keys.js'
 import panel         from './panelState.js'
 import libraries     from '../engine/Libraries.js'
 import registry, {KINDS, parseQuery, parse, baseName, dirOf, joinPath}
@@ -460,6 +461,14 @@ export default {
         return
       }
 
+      // Every item in the cursor's folder -- and never the grid's selection
+      // behind it
+      case 'a': case 'A':
+        if (!(e.ctrlKey || e.metaKey) || typing(e.target)) return
+        e.preventDefault()
+        e.stopPropagation()
+        return this.pickFolder(at)
+
       // What is picked, as the menu's Delete would -- and never the grid's
       // selection behind it, whoever else is listening
       case 'Delete': case 'Backspace':
@@ -477,6 +486,25 @@ export default {
       const comps = this.pickedComps.filter(p => !p.builtin)
       if (comps.length) await this.delComponents(comps)
       if (this.pickedItems.length) await this.delItems(this.pickedItems)
+    },
+
+
+    // The items of the folder row `at` is in -- or is, where it is an open
+    // one -- as a select-all picks them
+    pickFolder(at) {
+      const rows = this.rows
+      const row  = rows[at]
+      if (!row) return
+
+      const top   = this.isBranch(row) ? row : this.parentRow(at)
+      const depth = top ? top.depth + 1 : 0
+      const items = []
+      for (let i = top ? rows.indexOf(top) + 1 : 0; i < rows.length; i++) {
+        if (top && rows[i].depth <= top.depth) break
+        if (rows[i].depth == depth && this.canPick(rows[i])) items.push(rows[i])
+      }
+
+      this.pickAll(items)
     },
 
 

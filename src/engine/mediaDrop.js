@@ -3,6 +3,8 @@ import MIDIFile    from '../algo/MIDIFile.js'
 import {SeqKind}  from './kinds/SeqKind.js'
 import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
 import {banksOf}  from './pm6File.js'
+import {nesBanks} from './nesFile.js'
+import {dmcPreset} from '../algo/dpcm.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -22,6 +24,8 @@ export const DROP_COMP = {
   midi:      'PianoRoll',
   eq:        'EQ',
   pm6:       'PM6',
+  nes:       'NESInstrument',
+  dmc:       'NESInstrument',
 }
 
 // Kinds a drop does something with.  A project is not a component but replaces
@@ -92,6 +96,13 @@ export async function mediaData(uri) {
   // themselves are read by MediaResolve
   case 'pm6':
     return {banks: await banksOf(uri), bank: 0}
+
+  case 'nes':
+    return {banks: await nesBanks(uri), bank: 0}
+
+  case 'dmc':
+    return {banks: [dmcPreset(stemName(path), await registry.bytes(uri))],
+      bank: 0}
 
   case 'curve':
     return {points: (await registry.json(uri)).points ?? []}

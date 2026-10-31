@@ -34,7 +34,8 @@ an edit and it undoes like one; `bank` picks one per note while the patch
 runs, taken as the note starts and again each time a loop comes round.
 
 **+** adds an empty bank, **⧉** a copy of the one on show, and **✕** deletes
-the one on show.
+the one on show -- the last one is reset instead -- and the bin deletes them
+all, after asking.
 
 ## tool.play
 

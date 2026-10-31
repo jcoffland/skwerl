@@ -10,6 +10,9 @@ import {wavFromDoc, loadDoc} from './wtWave.js'
 import {withExt}    from './mediaFormats.js'
 import {PM6_EXT, pm6File} from './pm6File.js'
 import Syx from '../algo/SyxFile.js'
+import {NES_EXT, nesFile} from '../algo/nesInst.js'
+import {ftOfPreset, writeFTI} from '../algo/famitracker.js'
+import {base64ToBytes} from '../algo/util.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -114,6 +117,39 @@ export const SAVABLE = {
     kind: 'pm6',
     ext:  '.syx',
     data: comp => new Blob([Syx.write(comp.data.presets)]),
+  },
+
+  // One NES instrument preset, a bank of an NES Instrument's: the view that
+  // holds the banks reports this as its kind and hands over the bank (see
+  // ui/nesBank.js)
+  NesInst: {
+    kind: 'nes',
+    ext:  NES_EXT,
+    data: comp => new Blob([nesFile(comp.data)]),
+  },
+
+  // ...every bank it has, into one file
+  NesBanks: {
+    kind: 'nes',
+    ext:  NES_EXT,
+    data: comp => new Blob([nesFile(comp.banks)]),
+  },
+
+  // ...and as FamiTracker's own instrument file
+  NesFti: {
+    kind: 'nes',
+    ext:  '.fti',
+    data: comp => {
+      const ft = ftOfPreset(comp.data)
+      return new Blob([writeFTI(ft, ft.samples)])
+    },
+  },
+
+  // One of an NES DMC's samples, its bytes as the chip reads them
+  DmcSample: {
+    kind: 'dmc',
+    ext:  '.dmc',
+    data: comp => new Blob([base64ToBytes(comp.data.bytes ?? '')]),
   },
 
   PianoRoll: {
@@ -270,6 +306,7 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 const FORMS = {
   WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'},
   PM6Bank: {pm6: 'PM6Bank', syx: 'PM6Syx'},
+  NesInst: {nes: 'NesInst', banks: 'NesBanks', fti: 'NesFti'},
 }
 
 export const savableFor = (type, fmtID) =>

@@ -1,0 +1,41 @@
+{
+  "nes": 2,
+  "name": "Pulse 2b (Jazz)",
+  "layers": [
+    {
+      "target": "pulse",
+      "vol": {
+        "steps": [
+          9
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          2
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

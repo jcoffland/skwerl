@@ -1,0 +1,41 @@
+{
+  "nes": 2,
+  "name": "Natural",
+  "layers": [
+    {
+      "target": "triangle",
+      "vol": {
+        "steps": [
+          15
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          1
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

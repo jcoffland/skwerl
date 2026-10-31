@@ -1,0 +1,51 @@
+{
+  "nes": 2,
+  "name": "Noiseb (Bass C) (Blues)",
+  "layers": [
+    {
+      "target": "noise",
+      "vol": {
+        "steps": [
+          15,
+          15,
+          14,
+          13,
+          10,
+          6,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          0,
+          -1,
+          0
+        ],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          1
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

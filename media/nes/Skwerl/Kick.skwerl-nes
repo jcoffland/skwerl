@@ -1,0 +1,96 @@
+{
+  "nes": 2,
+  "name": "Kick",
+  "layers": [
+    {
+      "target": "triangle",
+      "vol": {
+        "steps": [
+          15,
+          15,
+          15,
+          15,
+          15,
+          15,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          60,
+          52,
+          45,
+          38,
+          33,
+          28
+        ],
+        "loop": -1,
+        "release": -1,
+        "mode": "fixed"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          2
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    },
+    {
+      "target": "noise",
+      "vol": {
+        "steps": [
+          12,
+          7,
+          3,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [
+          66,
+          64,
+          63
+        ],
+        "loop": -1,
+        "release": -1,
+        "mode": "fixed"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [
+          2
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

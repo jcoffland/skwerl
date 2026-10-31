@@ -9,4 +9,5 @@ bank on show is what plays, so switching is an edit and it undoes like one;
 `bank` picks one per voice while the patch runs.
 
 **+** adds a bank of the default table, **⧉** a copy of the one on show, and
-**✕** deletes the one on show.
+**✕** deletes the one on show -- the last one is reset instead -- and the
+bin deletes them all, after asking.

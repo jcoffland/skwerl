@@ -43,6 +43,7 @@ import WidthView        from './WidthView.vue'
 import XYPad            from './XYPad.vue'
 import Wavetable3D      from './Wavetable3D.vue'
 import Pm6Face          from './Pm6Face.vue'
+import NesFace          from './NesFace.vue'
 import Comment          from './Comment.vue'
 import Missing          from './Missing.vue'
 
@@ -101,6 +102,7 @@ export default {
   xypad:      XYPad,
   wavetable:  Wavetable3D,
   pm6:        Pm6Face,
+  nes:        NesFace,
   comment:    Comment,
 }
 
@@ -127,6 +129,7 @@ export const MEDIA = {
   wavetable: ['wavetable'],
   waveform:  ['sample', 'recording'],
   pm6:       ['pm6'],
+  nes:       ['nes'],
 }
 
 

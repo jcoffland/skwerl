@@ -1,0 +1,46 @@
+{
+  "nes": 2,
+  "name": "Noisec (Snare F)",
+  "layers": [
+    {
+      "target": "noise",
+      "vol": {
+        "steps": [
+          14,
+          14,
+          13,
+          10,
+          6,
+          0,
+          0,
+          0
+        ],
+        "loop": -1,
+        "release": -1
+      },
+      "arp": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "absolute"
+      },
+      "pitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1,
+        "mode": "relative"
+      },
+      "hipitch": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "duty": {
+        "steps": [],
+        "loop": -1,
+        "release": -1
+      },
+      "fx": []
+    }
+  ]
+}

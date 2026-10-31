@@ -10,9 +10,10 @@ in that place is where you come back to.
 - **Double-click**, or **Enter**, to take what is selected.
 - **Arrow keys** walk the grid.
 - **Ctrl** or **Shift** click to take several at once.
+- **Ctrl-A** takes every file in the folder on show.
 - **Drag** a tile out onto a component or the grid behind this dialog.
 - **Right-click** for what can be done with what is selected: Load, Rename,
-  Export, Transcode and Delete.
+  Export, Transcode, Extract instruments and Delete.
 
 **Rename** is for your own projects only: everything else is found by its
 address, so a new name would lose it for whatever uses it.  **Delete** takes
@@ -23,6 +24,10 @@ library beside the original.  Audio and wavetables have more than one type, so
 both ask which: audio is encoded on the way, and a wavetable goes out as a
 Skwerl document or as a Serum `.wav` table.  Everything else is exported as it
 is held.
+
+**Extract instruments**, on FamiTracker `.ftm` modules, writes each of a
+module's 2A03 instruments as its own `.fti`, with the DPCM it plays, into a
+folder beside the module named after it.
 
 Saving asks for a name instead, and the tiles are the slots there are to write
 over -- click one to save under it.
