@@ -213,6 +213,7 @@ export default class EQ {
     }
 
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       // a band is a column a cell wide
 
       inputs,

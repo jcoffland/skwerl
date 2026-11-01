@@ -32,6 +32,7 @@ export default class Freeverb {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         size:  {

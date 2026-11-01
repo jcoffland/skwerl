@@ -32,6 +32,18 @@ const held   = pool => pool.voices.filter(v => v.on).length
 const width  = (e, id) => poolOf(e, id).voices.length
 const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
 
+// A Shaper after `id`.  It is not linear, so what feeds it is not summed on its
+// way out and nothing before it is collapsed early (see VoiceDomains.sums): the
+// widths under test are the ones the graph itself asks for.
+function shaped(g, id) {
+  const wire = g.connections.find(c => c.srcID == id)
+  g.components.shp = {type: 'Shaper', x: 0, y: 40}
+  g.connections.push({srcID: 'shp', srcPort: 'audio', dstID: wire.dstID,
+    dstPort: wire.dstPort})
+  Object.assign(wire, {dstID: 'shp', dstPort: 'audio'})
+  return g
+}
+
 
 // A patch with no note source is mono, whatever the keyboard is doing.  This is
 // the psi-test failure: two keys used to allocate two voices, every component
@@ -58,7 +70,7 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
 
 // With a MIDI In the same keys do reach the patch, and stop at the collapse.
 {
-  const e = await load(poly())
+  const e = await load(shaped(poly(), 'flt'))
   e.run(5)
   e.noteOn(60); e.noteOn(64); e.noteOn(67)
   e.run(20)
@@ -102,8 +114,8 @@ const holds  = (pool, n) => pool.voices.some(v => v.on && v.note[0] == n)
 // louder, three 9.5 dB.  The graph's envelope sustains at zero, so past its
 // decay the only thing left in the mix is the mono branch.
 {
-  const alone = await load(mixed())
-  const keys  = await load(mixed())
+  const alone = await load(shaped(mixed(), 'mix'))
+  const keys  = await load(shaped(mixed(), 'mix'))
 
   alone.run(40)
   keys.run(5)
@@ -383,7 +395,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 // `stack` mode gives back the level above, not mono: two notes into a stack of
 // 8 is 16 voices, and summing the stack returns 2.
 {
-  const e = await load(stacked(8, 'stack'))
+  const e = await load(shaped(stacked(8, 'stack'), 'dly'))
   const midi = width(e, 'midi')
 
   check('stack mode narrows by one level, not to mono',
@@ -428,7 +440,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 // first note alone.  Nothing but the flag moves here: it has to take effect on
 // the toggle, which is why the graph is loaded enabled and switched after.
 {
-  const e = await load(poly())
+  const e = await load(shaped(poly(), 'dly'))
   const midi = poolOf(e, 'midi')
 
   disable(e, 'vsum')
@@ -988,6 +1000,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       p2: {type: 'PhaseGen', x: 4, y: 8},
       w2: {type: 'Waveshaper', x: 8, y: 8, inputs: {mode: {value: 'saw'}}},
       mix: {type: 'Mixer', x: 12, y: 0},
+      shp: {type: 'Shaper', x: 14, y: 0},
       out: {type: 'AudioOut', x: 16, y: 0},
     },
     connections: [
@@ -997,7 +1010,8 @@ const stacked = (n, mode = 'all', extra = {}) => ({
       con('p2', 'phase', 'w2', 'phase'),
       con('w1', 'signal', 'mix', 'audio0'),
       con('w2', 'signal', 'mix', 'audio1'),
-      con('mix', 'audio', 'out', 'audio'),
+      con('mix', 'audio', 'shp', 'audio'),
+      con('shp', 'audio', 'out', 'audio'),
     ],
   }
 
@@ -1049,7 +1063,7 @@ const stacked = (n, mode = 'all', extra = {}) => ({
 
 // Polyphony is the source's own setting now, not one number for the project.
 {
-  const e = await load(poly())
+  const e = await load(shaped(poly(), 'flt'))
   check('a keyboard`s polyphony sizes what it reaches',
     width(e, 'flt') === 16, `${width(e, 'flt')}`)
 

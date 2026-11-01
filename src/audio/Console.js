@@ -1,4 +1,4 @@
-import MixPan, {GAIN} from '../algo/MixPan.js'
+import MixPan, {GAIN, flat} from '../algo/MixPan.js'
 import {smooth}     from '../algo/util.js'
 import {hold}       from '../algo/meter.js'
 import {stripsFor}  from '../engine/grow.js'
@@ -85,6 +85,7 @@ export default class Console extends MixPan(STRIPS) {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       mix:  true,        // a mono strip is added once (VoicePool.voiceMap)
       // How many channels there are, which is what decides the port set (see
       // engine/strips.js).  How wide a channel IS, and which wire reveals the
@@ -187,8 +188,21 @@ export default class Console extends MixPan(STRIPS) {
       const gain  = inputs.gain[vo]
       let held    = this.master[vo]
       const sums  = [0, 0]
+      const gain0 = this.dbLUT.get(gain[0])
 
-      for (let s = 0; s < _BLOCK_; s++) {
+      // Settled and held, as a strip's is (see MixPan): one gain all block
+      if (flat(gain) && smooth(held, gain0) === gain0) {
+        held = gain0
+
+        for (let ch = 0; ch < _CHS_; ch++) {
+          const a = audio[ch]
+          for (let s = 0; s < _BLOCK_; s++) {
+            const v = a[s] *= held
+            sums[ch] += v * v
+          }
+        }
+
+      } else for (let s = 0; s < _BLOCK_; s++) {
         held = smooth(held, this.dbLUT.get(gain[s]))
 
         for (let ch = 0; ch < _CHS_; ch++) {

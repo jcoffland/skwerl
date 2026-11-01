@@ -11,6 +11,7 @@ export default class Meter {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       // The plan is walked back from the sinks, so without this a Meter with
       // its output left unwired -- a TAP, which is what a meter invites -- is
       // never in it and both ladders stay black.  The cost is the pass-through

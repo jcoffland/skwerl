@@ -70,6 +70,7 @@ export default class ConvolutionReverb {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         mix:   {type: 'signal', min: 0, max: 1, default: 0.3},

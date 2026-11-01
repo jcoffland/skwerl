@@ -51,6 +51,7 @@ class AudioGraph extends ComponentGraph {
     this.pools      = []
     this.sets       = []
     this._conflicts = new Set()   // ids already reported, so each warns once
+    this._sums      = []          // the Voice Sums put in by collapse()
     this.bufEngine  = new BufferEngine(this.ctx, _CHS_)
   }
 
@@ -181,9 +182,18 @@ class AudioGraph extends ComponentGraph {
 
 
   analyzeDomains() {
-    const {pools, sets, keep} = VoiceDomains.analyze(
-      this.components, this.graph.connections, this.compounds, this.ctx,
-      this._domains)
+    this._unsum()
+    const analyze = (keep, splice) => VoiceDomains.analyze(this.components,
+      this.graph.connections, this.compounds, this.ctx, keep, splice)
+
+    let {pools, sets, keep, after} = analyze(this._domains)
+    // ...and again with the sums in, their `auto` ports typed from what they
+    // read first
+    const splice = this.collapse(after)
+    if (splice) {
+      this.resolveTypes()
+      ;({pools, sets, keep} = analyze(keep, splice))
+    }
 
     this._domains = keep
     this.pools    = pools
@@ -210,6 +220,62 @@ class AudioGraph extends ComponentGraph {
     }
 
     this._conflicts = conflicts
+  }
+
+
+  // Voice Sums the engine puts in itself, where summing early changes only the
+  // cost: in front of the poly inputs of a linear component whose output is
+  // summed anyway (see VoiceDomains.sums).  The same as wiring them by hand --
+  // the same collapse, measuring and voice release -- but never in the graph
+  // the user sees: not saved, not echoed, and taken out again before the next
+  // analysis.  Returns where they went, for the analysis to see, or null.
+  collapse(after) {
+    const at = VoiceDomains.sums(this.components, this.graph.connections,
+      this.compounds, this.ctx, after)
+    if (!at.length) return null
+
+    const splice = new Map()
+
+    for (const {id, port} of at) {
+      const comp = this.components.get(id)
+      const src  = comp.sourceAt(port)
+      if (!src) continue
+
+      const sid = `${id}~sum~${port}`
+      const sum = new AudioComponent(sid, AudioComponent.getConfig('VoiceSum'),
+        this.ctx)
+
+      sum.connect('audio', {...src, level: sum.level,
+        con: {...src.con, dstID: sid, dstPort: 'audio'}})
+      comp.connect(port, {con: {srcID: sid, srcPort: 'audio', dstID: id,
+        dstPort: port}, outBuf: sum.outputs.audio,
+      outCfg: sum.config.outputs.audio, level: src.level, spec: src.spec})
+
+      this.components.set(sid, sum)
+      this._sums.push({sid, id, port, level: src.level})
+      splice.set(`${id}:${port}`, sid)
+    }
+
+    return splice
+  }
+
+
+  // ...and out again: each input back on what its sum was reading, unless the
+  // wire into it has been changed since, which already replaced the sum
+  _unsum() {
+    for (const {sid, id, port, level} of this._sums) {
+      const sum  = this.components.get(sid)
+      const comp = this.components.get(id)
+      this.components.delete(sid)
+
+      const src = sum?.sourceAt('audio')
+      if (!src || comp?.sourceAt(port, level)?.con.srcID != sid) continue
+
+      comp.connect(port, {...src, level,
+        con: {...src.con, dstID: id, dstPort: port}})
+    }
+
+    this._sums = []
   }
 
 

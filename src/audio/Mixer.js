@@ -1,6 +1,7 @@
 export default class Mixer {
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       // Its inputs are added to each other, so a mono one is added once rather
       // than once per voice (see VoicePool.voiceMap)
       mix:     true,

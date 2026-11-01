@@ -51,6 +51,7 @@ const STRIP_UI = [{
 export default class MixPanComp extends MixPan(STRIPS) {
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       mix:  true,       // a mono input is added once (VoicePool.voiceMap)
       // How many channels there are, which is what decides the port set (see
       // engine/strips.js).  How big a channel IS, and which wire reveals the

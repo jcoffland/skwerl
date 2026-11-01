@@ -16,6 +16,7 @@ export default class Pan {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         pan:   {type: 'signal', min: -1, max: 1, default: 0,

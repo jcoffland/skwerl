@@ -19,6 +19,9 @@ export default class Echo extends Delay {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
+      // ...near enough: its feedback is soft-clipped, so a sum is shaped a
+      // little differently than its voices one by one -- as any bus echo is
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
         divL:  {type: 'enum', choices: ['<divisions>'], default: '1/4'},

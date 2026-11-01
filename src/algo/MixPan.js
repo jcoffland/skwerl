@@ -10,6 +10,14 @@ export const GAIN =
   {type: 'signal', min: -60, max: 20, default: 0, rest: -60, format: 'db'}
 
 
+// Whether a port holds one value all block
+export const flat = a => {
+  const x = a[0]
+  for (let s = 1; s < _BLOCK_; s++) if (a[s] !== x) return false
+  return true
+}
+
+
 // The summing, and nothing else: `n` is how many channels it is BUILT for, and
 // `this.strips` how many of those are in use.  Both components that wear this
 // grow a strip at a time, so they build it at the maximum and say what they are
@@ -83,11 +91,39 @@ export default n => {
 
           if (sums) sums.fill(0)
 
-          for (let s = 0; s < _BLOCK_; s++) {
+          // Settled and held: the gain and pan are the same all block and near
+          // enough that the smoothing snaps to them, so the strip is one gain a
+          // channel, worked out once -- and nothing at all where that gain is
+          // zero.  The same arithmetic as below, in the same order, so the same
+          // samples.
+          const vi    = INPUTS * vo + i
+          const gain0 = off ? 0 : this.dbLUT.get(gainIn[0])
+          const pan0  = panIn[0]
+
+          if (smooth(this.gain[vi], gain0) === gain0 &&
+            smooth(this.pan[vi], pan0) === pan0 &&
+            (off || flat(gainIn)) && flat(panIn)) {
+            this.gain[vi] = gain0
+            this.pan[vi]  = pan0
+            if (!gain0) continue
+            const drop  = 1 - Math.abs(pan0)
+            const curve = drop * drop
+
+            for (let ch = 0; ch < _CHS_; ch++) {
+              const balance = Math.min(1.0, ((ch & 1) == pan0 < 0)? curve : 1)
+              const inp = input[ch], out = output[ch]
+
+              for (let s = 0; s < _BLOCK_; s++) {
+                const v = inp[s] * gain0 * balance
+                out[s] += v
+                if (sums) sums[ch] += v * v
+              }
+            }
+
+          } else for (let s = 0; s < _BLOCK_; s++) {
             const gainTgt = off ? 0 : this.dbLUT.get(gainIn[s])
             const panTgt  = panIn[s]
 
-            const vi    = INPUTS * vo + i
             const gain  = this.gain[vi] = smooth(this.gain[vi], gainTgt)
             const pan   = this.pan[vi]  = smooth(this.pan[vi],  panTgt)
             const drop  = 1 - Math.abs(pan)

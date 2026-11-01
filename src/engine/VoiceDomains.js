@@ -83,14 +83,18 @@ function deepest(sets) {
 // `keep` is the previous run's pools, so they can be carried over.  A pool
 // holds the notes, and analysis runs on EVERY shape change -- rebuilding one
 // because a connection moved somewhere else silences everything being held.
-export function analyze(components, connections, resolve, ctx, keep = null) {
+//
+// `splice` puts the Voice Sums the engine adds itself where they go: `id:port`
+// of the input to the sum in front of it (see sums).
+export function analyze(components, connections, resolve, ctx, keep = null,
+  splice = null) {
   for (const comp of components.values()) {
     comp.pool      = ctx.mono
     comp.stackOver = false
     comp.measure   = []
   }
 
-  const {out, inp} = adjacency(components, connections, resolve)
+  const {out, inp} = adjacency(components, connections, resolve, splice)
   const order      = inputOrder(components, inp)
   const sources    = [...components.values()].filter(c => c.config.polySource)
 
@@ -131,7 +135,7 @@ export function analyze(components, connections, resolve, ctx, keep = null) {
   // Written fresh each run so a removed component's pool is not kept alive;
   // anything still reachable was copied across on the way through.
   return {pools: [...pools.values()], sets: result.sets,
-    keep: {pools, stacks: cache}}
+    keep: {pools, stacks: cache}, after: result.after}
 }
 
 
@@ -150,7 +154,7 @@ export function analyze(components, connections, resolve, ctx, keep = null) {
 // voice of that modulation and left every other voice at the bottom of its
 // range.  There is nothing between the source and the leaf now, so there is
 // nothing left to size wrongly.
-function adjacency(components, connections, resolve) {
+function adjacency(components, connections, resolve, splice = null) {
   const out = new Map()
   const inp = new Map()
 
@@ -174,8 +178,13 @@ function adjacency(components, connections, resolve) {
     const s = resolve.resolveEndpoint(con.srcID, con.srcPort, true)
     if (!s) continue
 
-    for (const d of resolve.resolveInputs(con.dstID, con.dstPort))
-      edge({id: s.id, port: s.port}, d.id, d.port)
+    for (const d of resolve.resolveInputs(con.dstID, con.dstPort)) {
+      const sum = splice?.get(`${d.id}:${d.port}`)
+      if (!sum) {edge({id: s.id, port: s.port}, d.id, d.port); continue}
+
+      edge({id: s.id, port: s.port}, sum, 'audio')
+      edge({id: sum, port: 'audio'}, d.id, d.port)
+    }
   }
 
   return {out, inp}
@@ -514,6 +523,77 @@ function reach(id, components, out, after, ctx) {
     }
 
   return [...found]
+}
+
+
+// Where a Voice Sum would change the cost and nothing else: in front of the
+// poly audio inputs of a component that is `linear` in its audio, told the
+// same in every voice, and whose output is only ever summed on its way out --
+// into an Audio Out, a Voice Sum, or another of these.  Running it once on the
+// sum is then the sound of running it per voice and summing after (see
+// AudioGraph.collapse).  Returns `{id, port}` for each.
+//
+// Decided on the widths `analyze` just gave (`after`), which is what keeps a
+// per-voice control per voice: a Random LFO into a fader has already been
+// widened to the Console it drives, and that Console is then not told the same
+// in every voice.  A stacked input is left alone too, since a Voice Sum scales
+// a stack where an Audio Out does not.
+export function sums(components, connections, resolve, ctx, after) {
+  const {inp} = adjacency(components, connections, resolve)
+  const wide  = set => 1 < widthOf(set)
+  const audio = cfg => !!cfg && portType(cfg) == 'audio'
+
+  const told = (comp, ports) => [...ports ?? []].every(([port, srcs]) => {
+    const cfg = comp.config.inputs[port]
+    if (!voiced(cfg)) return true
+
+    const sets = srcs.map(src => setOf(after, src, ctx))
+    if (!audio(cfg)) return !sets.some(wide)
+    return srcs.length == 1 && !sets.some(s => s.parent || 1 < s.stack)
+  })
+
+  const take = new Set()
+  for (const [id, comp] of components)
+    if (comp.config.linear && !comp.disabled && !comp.shared &&
+      wide(comp.pool) && told(comp, inp.get(id))) take.add(id)
+
+  // What reads each of them, by the port it reads on
+  const users = new Map()
+  for (const [dst, ports] of inp)
+    for (const [port, srcs] of ports)
+      for (const src of srcs)
+        if (take.has(src.id))
+          users.set(src.id, [...users.get(src.id) ?? [], {id: dst, port}])
+
+  const sums = ({id, port}) => {
+    const cfg = components.get(id)?.config
+    return audio(cfg?.inputs[port]) && (take.has(id) || !!cfg.hold ||
+      !!cfg.collapse && cfg.inputs.mode?.value != 'stack' &&
+        !components.get(id).disabled)
+  }
+
+  // Only where all of it is summed after, which a member dropping out can
+  // undo for the one feeding it -- so to a fixed point.  A tap, a Meter wired
+  // to nothing, is summed for what it shows, which is then the sum's level.
+  const ends = id => users.has(id) ? users.get(id).every(sums)
+    : !!components.get(id).config.sink
+
+  for (let moved = true; moved;) {
+    moved = false
+    for (const id of take)
+      if (!ends(id)) {take.delete(id); moved = true}
+  }
+
+  // A sum in front of each wide input that is not another member's output,
+  // which runs once already
+  const at = []
+  for (const id of take)
+    for (const [port, srcs] of inp.get(id) ?? [])
+      if (audio(components.get(id).config.inputs[port]) &&
+        !take.has(srcs[0].id) && wide(setOf(after, srcs[0], ctx)))
+        at.push({id, port})
+
+  return at
 }
 
 

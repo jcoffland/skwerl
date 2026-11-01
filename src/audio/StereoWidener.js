@@ -52,6 +52,7 @@ export default class StereoWidener {
 
   static get config() {
     return {
+      linear: true,  // summing first changes nothing (see VoiceDomains.sums)
       inputs: {
         audio: {type: 'audio', bypass: 'audio'},
 
