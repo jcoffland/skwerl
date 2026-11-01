@@ -3,9 +3,12 @@ import MediaPreview   from './MediaPreview.vue'
 import MediaKinds     from './MediaKinds.vue'
 import ProgressDialog from './ProgressDialog.vue'
 import Dialog         from './Dialog.vue'
-import PopupMenu      from './PopupMenu.vue'
 import SearchBox      from './SearchBox.vue'
 import pickList       from './pickList.js'
+import viewOrder, {byName} from './viewOrder.js'
+import itemMenu       from './itemMenu.js'
+import bandPick       from './bandPick.js'
+import ViewBar        from './ViewBar.vue'
 import registry, {KINDS, parseQuery, parse, format, joinPath, stemName, dirOf,
   isSampleDoc, tree} from '../engine/MediaRegistry.js'
 import {sources, kindRows, matches} from '../engine/mediaTree.js'
@@ -54,35 +57,28 @@ const STEPS = {ArrowLeft: -1, ArrowRight: 1, ArrowUp: -2, ArrowDown: 2}
 // A folder or a search can hold thousands of items; each tile costs a decode
 const LIMIT = 400
 
-// What the grid can be ordered by.  Ties go by name, so the order is stable.
-const byName = (a, b) =>
-  a.name.localeCompare(b.name, undefined, {numeric: true})
+// What the grid can be ordered by (see viewOrder.js)
 const ORDERS = {
   name:  {label: 'Name',     cmp: byName},
   mtime: {label: 'Modified', cmp: (a, b) => (a.mtime ?? 0) - (b.mtime ?? 0)},
   size:  {label: 'Size',     cmp: (a, b) => (a.size ?? 0) - (b.size ?? 0)},
 }
 
-// ...and how it was last ordered and drawn, which is how you browse rather
-// than something about any one place
-const ORDER_KEY = 'mediaOrder'
-const keptOrder = () => {
-  try {return JSON.parse(localStorage.getItem(ORDER_KEY)) || {}}
-  catch (e) {return {}}
-}
 
 // Which forms a file can be turned into, where it has more than one: audio is
-// encoded, a wavetable written as the other of its two (see mediaSave).  A
-// sample DOCUMENT is not audio -- it names some.
-const convertOf = f => f.kind == 'wavetable' ? 'wavetable'
+// encoded, a wavetable or a NES file written as the other of its two (see
+// mediaSave).  A sample DOCUMENT is not audio -- it names some.
+const convertOf = f => f.kind == 'wavetable' || f.kind == 'nes' ? f.kind
   : AUDIO.has(f.kind) && !isSampleDoc(f.path) ? 'audio' : null
 
 
 export default {
   name:       'MediaGallery',
-  components: {MediaPreview, MediaKinds, ProgressDialog, Dialog, PopupMenu,
-    SearchBox},
-  mixins:     [pickList],
+  components: {MediaPreview, MediaKinds, ProgressDialog, Dialog, SearchBox,
+    ViewBar},
+  mixins:     [pickList, viewOrder, itemMenu, bandPick],
+  orders:     ORDERS,
+  viewKey:    'mediaOrder',
 
 
   props: {
@@ -125,8 +121,6 @@ export default {
 
 
   data() {
-    const kept = keptOrder()
-
     return {
       items:    [],
       node:     null,     // what the grid shows: a kind or a folder
@@ -142,10 +136,6 @@ export default {
       busy:     false,    // a dialog of our own is up over this one
       working:  false,    // ...or an encode is running
       useAlt:   false,    // ...and whether Load means the caller's other thing
-      orders:   ORDERS,
-      order:    ORDERS[kept.by] ? kept.by : 'name',
-      desc:     !!kept.desc,
-      list:     kept.view == 'list',   // rows with sizes, or previews
     }
   },
 
@@ -263,12 +253,8 @@ export default {
           (!this.writeOnly || registry.writable(i.uri)))
 
       // Ordered before the cap, so the newest are the ones shown when there
-      // are more than fit.  A copy: the node's list is the tree's own.
-      const cmp  = ORDERS[this.order].cmp
-      const sign = this.desc ? -1 : 1
-
-      return [...all].sort((a, b) => sign * (cmp(a, b) || byName(a, b)))
-        .slice(0, LIMIT)
+      // are more than fit
+      return this.ordered(all).slice(0, LIMIT)
     },
 
 
@@ -341,8 +327,9 @@ export default {
     canRename() {return this.picks.length == 1 && canMove(this.picks[0])},
 
 
-    // What a file offers, all of it acting on the whole selection.  None where
-    // choosing a folder: the grid there only shows what is in it.
+    // What a file offers, all of it acting on the whole selection, and the
+    // keys that do it (see itemMenu.js).  None where choosing a folder: the
+    // grid there only shows what is in it.
     menu() {
       const n    = this.picks.length
       const verb = (word, k) => k < 2 ? word : `${word} ${k}`
@@ -350,22 +337,21 @@ export default {
       const out  = []
 
       if (!n || this.folders) return out
-      if (!this.saving) out.push({name: 'load', label: 'Load'})
-      if (this.canRename) out.push({name: 'rename', label: 'Rename…'})
-      out.push({name: 'export', label: `${verb('Export', n)}…`})
-      if (this.convert)
-        out.push({name: 'transcode', label: `${verb('Transcode', n)}…`})
+      if (!this.saving) out.push({name: 'load', label: 'Load',
+        act: () => this.load()})
+      if (this.canRename) out.push({name: 'rename', label: 'Rename…',
+        key: 'F2', act: () => this.onRename()})
+      out.push({name: 'export', label: `${verb('Export', n)}…`,
+        act: () => this.onExport()})
+      if (this.convert) out.push({name: 'transcode',
+        label: `${verb('Transcode', n)}…`, act: () => this.onTranscode()})
       if (this.picks.every(f => isFTM(f.path)))
-        out.push({name: 'extract', label: 'Extract instruments'})
-      if (del) out.push({name: 'delete', label: verb('Delete', del)})
+        out.push({name: 'extract', label: 'Extract instruments',
+          act: () => this.onExtract()})
+      if (del) out.push({name: 'delete', label: verb('Delete', del),
+        key: 'Delete', act: () => this.onDelete()})
 
       return out
-    },
-
-
-    menuLabel() {
-      const n = this.picks.length
-      return n < 2 ? this.picks[0]?.name : `${n} selected`
     },
 
 
@@ -382,10 +368,6 @@ export default {
 
 
   watch: {
-    order() {this.keepOrder()},
-    desc()  {this.keepOrder()},
-    list()  {this.keepOrder()},
-
     // The kind on show decides what can be written, so the Type list follows
     // the tree rather than the caller
     'node.kind': {immediate: true, handler() {this.loadFormats()}},
@@ -402,12 +384,6 @@ export default {
 
 
     isOpen(key)   {return this.searching || !!this.open[key]},
-
-
-    keepOrder() {
-      localStorage.setItem(ORDER_KEY, JSON.stringify({by: this.order,
-        desc: this.desc, view: this.list ? 'list' : 'grid'}))
-    },
 
 
     size(n)     {return sizeText(n ?? 0)},
@@ -545,7 +521,7 @@ export default {
     onKey(e) {
       // A dialog of ours is up -- a prompt, the progress an encode reports
       // into, the file menu -- and the keys are its own
-      if (this.busy || this.working || this.$refs.menu?.isOpen()) return
+      if (this.busy || this.working || this.menuOpen()) return
       if (/^(INPUT|SELECT)$/.test(e.target.tagName) && e.key != 'Escape') return
 
       if (e.key == 'Escape') {
@@ -570,6 +546,8 @@ export default {
         return this.saving ? this.commitSave() : this.load()
       }
 
+      if (this.menuKey(e)) return
+
       const step = STEPS[e.key]
       if (!step || !this.files.length) return
       e.preventDefault()
@@ -590,16 +568,6 @@ export default {
       this.choose(files[Math.max(0, Math.min(files.length - 1, next))])
       this.$nextTick(() => this.$el.querySelector('.mg-item.selected')
         ?.scrollIntoView({block: 'nearest'}))
-    },
-
-
-    columns() {
-      if (this.list) return 1
-
-      const grid = this.$el.querySelector('.mg-grid')
-      const card = grid?.querySelector('.mg-item')
-      if (!grid || !card) return 1
-      return Math.max(1, Math.round(grid.clientWidth / card.offsetWidth))
     },
 
 
@@ -659,10 +627,8 @@ export default {
       this.pickOnly(file)             // ...and it highlights, as a slot picked
       this.saveName = stemName(file.path)
 
-      // ...unless the type picked already writes it: two can share one
-      // extension, an NES preset and its banks
       const has = this.fmts.find(f => file.path.toLowerCase().endsWith(f.ext))
-      if (has && has.ext != this.fmt?.ext) this.fmtID = has.id
+      if (has) this.fmtID = has.id
     },
 
 
@@ -810,12 +776,9 @@ export default {
       const file = this.picks[0]
       if (!this.canRename) return
 
-      this.busy = true
       let dest
-
-      try {dest = await renameMedia(file, opts => this.$root.prompt(opts))}
+      try {dest = await renameMedia(file, opts => this.prompt(opts))}
       catch (e) {this.error = `Could not rename: ${e.message}`}
-      finally {this.busy = false}
 
       if (!dest) return
 
@@ -828,30 +791,14 @@ export default {
     },
 
 
-    // --- The file menu -------------------------------------------------------
-    // Right-clicking outside the selection replaces it, so what the menu offers
-    // is always what is highlighted -- and saving, a tile is a slot, so picking
-    // one aims the save at it as a click does
-    openMenu(e, file) {
-      if (this.folders) return
+    // --- The file menu (see itemMenu.js) -----------------------------------
+    pickName(file) {return file?.name},
 
-      if (!this.isPicked(file))
-        if (this.saving) this.useSlot(file)
-        else this.pickOnly(file)
-
-      this.$refs.menu.open(e)
-    },
-
-
-    onMenu(item) {
-      switch (item.name) {
-      case 'load':      return this.load()
-      case 'rename':    return this.onRename()
-      case 'export':    return this.onExport()
-      case 'transcode': return this.onTranscode()
-      case 'extract':   return this.onExtract()
-      case 'delete':    return this.onDelete()
-      }
+    // Saving, a tile is a slot, so a right-click aims the save at it as a
+    // click does
+    menuPick(file) {
+      if (this.saving) this.useSlot(file)
+      else this.pickOnly(file)
     },
 
 
@@ -1046,26 +993,18 @@ Dialog.media-gallery(ref="dialog", v-help)
           span.mg-num ({{node ? node.files.length : 0}})
         span.mg-capped(v-if="capped") showing the first {{files.length}}
 
-        .mg-view(v-help="'part.view'")
-          .fa.fa-th(:class="{on: !list}", title="Previews",
-            @click="list = false")
-          .fa.fa-list(:class="{on: list}", title="List", @click="list = true")
-
-        .mg-order(v-help="'part.order'")
-          select(v-model="order", title="What the tiles are ordered by")
-            option(v-for="(o, key) in orders", :key="key", :value="key")
-              | {{o.label}}
-          .fa(:class="desc ? 'fa-sort-amount-desc' : 'fa-sort-amount-asc'",
-            :title="desc ? 'Descending' : 'Ascending'", @click="desc = !desc")
+        ViewBar(v-model:list="list", v-model:order="order",
+          v-model:desc="desc", :orders="orders")
 
       //- The scroller and the grid are separate elements on purpose: a grid
       //- that is also the flex/overflow box ends up sizing its rows to the
       //- space available instead of scrolling
-      .mg-scroll.scroller
+      .mg-scroll.scroller(@pointerdown="onBandDown")
         //- One set of items drawn two ways: previews, or rows whose columns
         //- line up because every row takes the same template
-        .mg-grid(v-help="list ? 'part.list' : 'part.grid'",
+        .mg-grid(ref="grid", v-help="list ? 'part.list' : 'part.grid'",
           :class="{list, searching}")
+          .mg-band(v-if="band", :style="bandStyle")
           .mg-msg(v-if="loading") Loading…
           .mg-msg(v-else-if="error") {{error}}
           .mg-msg(v-else-if="!files.length && !dirs.length && !up") Nothing here
@@ -1106,7 +1045,7 @@ Dialog.media-gallery(ref="dialog", v-help)
             @mouseenter="list && hoverLength(f)",
             @click="saving ? useSlot(f) : choose(f, $event)",
             @dblclick="loadOne(f)", @dragstart="onDrag($event, f)",
-            @contextmenu.prevent.stop="openMenu($event, f)")
+            @contextmenu.prevent.stop="folders || openMenu($event, f)")
             template(v-if="list")
               .fa(:class="kindIcon(f)")
               span.mg-file {{f.name}}
@@ -1150,6 +1089,8 @@ Dialog.media-gallery(ref="dialog", v-help)
 
 
 <style lang="stylus" scoped>
+@import './mediaGrid.styl'
+
 // The shared frame (see Dialog.vue), sized for a gallery.  Its own elements are
 // slot content and so carry this scope; the frame's do not, hence :deep.
 .media-gallery
@@ -1256,173 +1197,12 @@ Dialog.media-gallery(ref="dialog", v-help)
   min-height 0
 
 .mg-bar
-  display flex
-  align-items center
-  gap 6px
-  padding 4px 10px
-  color #888
-  font-size 11px
-  border-bottom 1px solid #2a2a2a
-
   .mg-crumb:not(:last-of-type)::after
     content ' /'
     color #555
 
   .mg-capped
     color #a80
-
-  .mg-view
-    display flex
-    gap 8px
-
-    .fa
-      cursor pointer
-
-      &.on
-        color #5ccacb
-
-  .mg-view
-    margin-left auto
-
-  .mg-order
-    display flex
-    align-items center
-    gap 6px
-
-    select
-      background #1a1a1a
-      border 1px solid #3a3a3a
-      border-radius 3px
-      color #ccc
-      font-size 11px
-
-    .fa
-      cursor pointer
-
-      &:hover
-        color #fff
-
-// Scroll container only: no grid, no flex children to negotiate with
-.mg-scroll
-  flex 1 1 auto
-  min-height 0
-  overflow-y auto
-  overflow-x hidden
-
-.mg-grid
-  display grid
-  grid-template-columns repeat(auto-fill, minmax(150px, 1fr))
-  grid-auto-rows 132px
-  gap 6px
-  padding 8px
-  user-select none     // else a Shift-click drags a text selection with it
-
-  .mg-msg
-    grid-column 1 / -1
-    color #777
-    font-size 12px
-    padding 12px
-
-  .mg-item
-    display flex
-    background #0a0a0a
-    border 1px solid #333
-    border-radius 3px
-    cursor pointer
-    overflow hidden
-
-    &:hover
-      border-color #555
-
-    &.selected
-      border-color #00ccff
-
-    // A tile is too narrow for name, facts and size on one line
-    :deep(.mp-foot)
-      flex-wrap wrap
-
-      .mp-name
-        flex 1 0 100%
-
-  // A folder, as a tile: its name under a folder where a preview would be
-  &:not(.list) .mg-folder
-    flex-direction column
-    align-items center
-    justify-content center
-    gap 8px
-    color #999
-    font-size 12px
-
-    .mg-big
-      font-size 48px
-      margin 0
-      color #5ccacb99
-
-    .mg-file
-      max-width 90%
-      overflow hidden
-      text-overflow ellipsis
-      white-space nowrap
-
-  // A table: every row on the one template, so the columns line up whatever
-  // the file.  The folder column is there only while searching, where a
-  // result can come from anywhere.
-  &.list
-    display flex
-    flex-direction column
-    gap 0
-
-    .mg-item, .mg-head
-      display grid
-      grid-template-columns 14px minmax(0, 1fr) 6em 11em
-      align-items center
-      gap 10px
-      padding 3px 8px
-      font-size 12px
-      white-space nowrap
-
-    &.searching .mg-item, &.searching .mg-head
-      grid-template-columns 14px minmax(0, 1fr) minmax(0, 14em) 6em 11em
-
-    .mg-head
-      position sticky
-      top 0
-      z-index 1
-      background #111
-      color #777
-      border-bottom 1px solid #2a2a2a
-
-    .mg-item
-      background none
-      border 0
-      border-radius 0
-      color #bbb
-
-      // Every other row, folders counted in, so a line is easy to follow
-      // across to its size and time
-      &:nth-child(even of .mg-item):not(.selected):not(:hover)
-        background #161616
-
-      &:hover
-        background #1c1c1c
-
-      &.selected
-        background #00ccff33
-        color #fff
-
-      .fa
-        font-size 10px
-        opacity 0.7
-
-    .mg-file, .mg-dir
-      overflow hidden
-      text-overflow ellipsis
-
-    .mg-dir
-      color #678
-
-    .mg-num
-      text-align right
 
 // The caller's switch on what Load means, beside it
 .mg-alt

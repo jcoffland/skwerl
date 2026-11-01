@@ -15,6 +15,12 @@ picks one per note while the patch runs.
 deletes the one on show -- the last one is reset instead -- and the bin
 deletes them all, after asking.
 
+**▦** opens every preset in a dialog, to pick, add, delete, reorder and save
+several at once.  What is saved is the presets themselves, one `.skwerl-pm6`
+-- which Export can write as a DX7 `.syx` -- and opened again, its banks
+point into it.  A file of several presets, or several files picked or dropped
+together, go in after the last bank, each named as its preset is.
+
 ## tool.edit
 
 Edits the preset on show.  Every change is heard on this PM-6 as it is made,

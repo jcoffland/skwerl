@@ -1,5 +1,5 @@
 <script>
-import {markRaw}     from 'vue'
+import {markRaw, defineAsyncComponent} from 'vue'
 import SampleView    from './SampleView.vue'
 import SampleEditor  from './SampleEditor.vue'
 import liveInputs   from '../../liveInputs.js'
@@ -8,7 +8,7 @@ import docEditor    from '../../docEditor.js'
 import MediaGallery from '../../../components/MediaGallery.vue'
 import FaceFrame    from '../../FaceFrame.vue'
 import BankTools    from '../../BankTools.vue'
-import banks        from '../../banks.js'
+import sampleBanks  from './sampleBanks.js'
 import elBox        from '../../elBox.js'
 import WaveFile     from '../../../algo/WaveFile.js'
 import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
@@ -31,6 +31,11 @@ import {sampOf, playOf, spbOf} from '../../../engine/sampleDoc.js'
 import {renderLoop}  from '../../../engine/freeze.js'
 import {barBeats}    from '../../../engine/MusicalTime.js'
 import {pubState} from '../../../engine/CompoundMap.js'
+
+// Late: the dialog's previews draw clips, and the clip kinds come back round
+// to this face (see components/MediaPreview.vue, ui/kinds/index.js)
+const BanksDialog = defineAsyncComponent(() =>
+  import('../../../components/BanksDialog.vue'))
 
 
 // Waveform display for whatever holds one: a Sampler's buffer, an oscilloscope
@@ -75,8 +80,9 @@ export default {
   emits:      ['open'],
   // `docEditor` LAST: it owns the edit surface, and brings the plain `editHost`
   // one in under it for where this plot owns no scope (see docScope)
-  mixins:     [liveInputs, elBox, stateSub, sampleBag, banks, docEditor],
-  components: {SampleView, SampleEditor, MediaGallery, FaceFrame, BankTools},
+  mixins:     [liveInputs, elBox, stateSub, sampleBag, sampleBanks, docEditor],
+  components: {SampleView, SampleEditor, MediaGallery, FaceFrame, BankTools,
+    BanksDialog},
 
   // The editor inside this one writes and steps through here, Ctrl-Z included
   // (see ui/kinds/sample/SampleEditor.vue)
@@ -292,6 +298,9 @@ export default {
     bag() {return elValue(this.comp, this.ui)},
     at()  {return elDataPath(this.comp, this.ui)},
 
+    // Where its files are, for the banks dialog: the element's `browse`
+    mediaPlace() {return this.ui.browse},
+
     drawn() {
       const p = this.playing
       const show = this.roomy || this.recording || this.keeping
@@ -358,8 +367,13 @@ export default {
     // --- Loading ----------------------------------------------------------
     // A sample dropped from the library (see UIView) on a component that holds
     // one.  Only `src` is committed -- MediaResolve fetches the samples, which
-    // are far too large to travel through the undo history.
-    onMediaDrop(uri) {this.load(uri)},
+    // are far too large to travel through the undo history.  On a holder of
+    // banks, a set or several dropped together go after the last (see
+    // banks.openBanks).
+    onMediaDrop(uri, uris = [uri]) {
+      if (!this.bag?.banks) return this.load(uri)
+      return this.openBanks(uris, () => this.load(uri))
+    },
 
 
     // Which accept the browser was closed with: Load drops what was done to the
@@ -369,7 +383,12 @@ export default {
       const f = files?.[0]
       if (!f) return
 
-      if (how != 'alt') return this.load(f.uri, f.name)
+      if (how != 'alt') {
+        if (!this.bag?.banks) return this.load(f.uri, f.name)
+        this.browsing = false
+        return this.openBanks(files.map(f => f.uri),
+          () => this.load(f.uri, f.name))
+      }
 
       this.browsing = false
       this.replaceSrc(f.uri, f.name)
@@ -397,9 +416,6 @@ export default {
     dataPath() {
       return this.bag?.banks ? [...this.at, 'banks', this.drawn] : this.at
     },
-
-
-    newBank() {return {src: null, name: null}},
 
 
     // --- Browsing ---------------------------------------------------------
@@ -659,8 +675,7 @@ export default {
     template(v-if="bag?.banks", #banks)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/SampleEditor:part.banks'", @bank="setBank",
-        @add="addBank", @del="delBank",
-        @clear="clearBanks")
+        @add="addBank", @del="delBank", @clear="clearBanks", @manage="managing = true")
       span.pb-rule
 
   //- A readout, and a click that opens the panel.  It marked a region out
@@ -682,6 +697,7 @@ export default {
   MediaGallery(v-if="browsing", :place="ui.browse", :src="own?.src",
     :alt="replaceAlt", @pick="onPicked", @audition="onAudition",
     @close="onCloseBrowser")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 
 </template>
 

@@ -5,8 +5,9 @@ import PanelCtrl    from '../PanelCtrl.vue'
 import FrameEditor  from '../FrameEditor.vue'
 import BankTools    from '../BankTools.vue'
 import editHost     from '../editHost.js'
-import banks        from '../banks.js'
-import {frameCount, blankFrame} from '../../engine/frameDoc.js'
+import xferBank     from '../xferBank.js'
+import BanksDialog  from '../../components/BanksDialog.vue'
+import {frameCount} from '../../engine/frameDoc.js'
 
 const GAIN   = ['index', 'drive', 'trim', 'mix']
 const CHAR   = ['bias', 'surge', 'hyst', 'coerce']
@@ -45,8 +46,8 @@ const SWITCH = ['norm', 'dc', 'link']
 // The documents are BANKS, and what is shown and edited is the bank on show.
 export default {
   name:       'DistortionPanel',
-  components: {PanelView, PanelCtrl, FrameEditor, BankTools},
-  mixins:     [panelHost, editHost, banks],
+  components: {PanelView, PanelCtrl, FrameEditor, BankTools, BanksDialog},
+  mixins:     [panelHost, editHost, xferBank],
 
   // A toolbar over a picture: 47px of bar and the 80px every panel picture
   // floors at.  The HOST scrolls below that -- a panel that scrolls inside
@@ -67,11 +68,8 @@ export default {
     },
 
     at() {return ['data']},
-  },
-
-
-  methods: {
-    newBank() {return {name: null, frames: [blankFrame()], frame: 0}},
+    // Where its files are, for the banks dialog (see ui/XferView.vue)
+    mediaPlace() {return 'distortion'},
   },
 }
 </script>
@@ -95,8 +93,7 @@ export default {
     template(#tools)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/DistortionPanel:part.banks'", @bank="setBank",
-        @add="addBank", @del="delBank",
-        @clear="clearBanks")
+        @add="addBank", @del="delBank", @clear="clearBanks", @manage="managing = true")
       span.pb-rule
 
     //- ...and the document as the SIGNAL reads it, in place of the plain
@@ -123,6 +120,8 @@ export default {
     span.dist-vrule
     .dist-grp
       PanelCtrl.dist-sw(v-for="p of switches", :key="p", :port="p")
+
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

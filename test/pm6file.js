@@ -89,8 +89,8 @@ console.log('the library')
   check('...a bank per preset of a .syx', many?.banks?.length == 32 &&
     many.banks.every((b, i) => b.src == SYX && b.preset == i))
   same('...and of a .skwerl-pm6', one?.banks?.map(b => b.preset), [0, 1, 2])
-  same('...by its uri and name', one?.banks?.[0], {src: DOC, name: 'Bank',
-    preset: 0})
+  same('...by its uri, named as the preset is', one?.banks?.[0],
+    {src: DOC, name: 'BRASS', preset: 0})
 
   const p = await preview(DOC)
   check('the preview is the first preset\'s algorithm',

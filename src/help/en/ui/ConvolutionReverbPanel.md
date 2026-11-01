@@ -12,3 +12,7 @@ one impulse for the whole reverb, which changes over without a click.
 **+** adds an empty bank, **⧉** a copy of the one on show, and **✕** deletes
 the one on show -- the last one is reset instead -- and the bin deletes them
 all, after asking.
+
+**▦** opens every impulse in a dialog, to pick, add, delete, reorder and save
+several at once as one `.skwerl-samp`.  A file of several opened or dropped
+goes in after the last bank.

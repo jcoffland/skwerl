@@ -1,8 +1,9 @@
 import {shallowReactive} from 'vue'
-import registry, {parse, isWaveDoc, baseName} from './MediaRegistry.js'
+import {parse, baseName} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'
 import WaveTable  from '../algo/WaveTable.js'
 import {docSamples} from './wtWave.js'
+import {readWavetable, tableSamples} from './wavetableFile.js'
 import {RAW_SIZE, docKey, frameOf, renderFrame, posOf} from './frameDoc.js'
 import {clipSeconds} from './SampleCache.js'
 import {openPaged, closeSample, HOLD_SECONDS} from './samplePages.js'
@@ -231,8 +232,12 @@ const wanted = data => {
   // vocoder is work the fetch does, so changing one has to ask for something
   // the worker is not holding (see engine/freeze.js).  Everything else about a
   // document is read where the sample is played and belongs to no key at all.
+  //
+  // ...and which of a set's items, where the file is one (see
+  // engine/wavetableFile.js)
   if (typeof data?.src == 'string' && data.src)
-    return data.src + freezing(data).map(f => `#${f.key}`).join('')
+    return data.src + (0 < data.item ? `@${data.item}` : '') +
+      freezing(data).map(f => `#${f.key}`).join('')
   if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
   return null
 }
@@ -427,13 +432,13 @@ async function decode(data, engine, cid, feed = cid) {
   }
 
   if (parse(data.src).kind == 'wavetable') {
-    // Both formats live under that kind, and only this tells them apart.  A
-    // frame document's shapes are DESCRIPTIONS, so they are rendered here where
-    // a .wav is decoded -- which is the whole of what an oscillator needs to
-    // accept one (see engine/frameDoc.js).
-    const table = isWaveDoc(parse(data.src).path)
-      ? new WaveTable(docSamples(await registry.json(data.src)), RAW_SIZE)
-      : WaveTable.fromWav(await registry.bytes(data.src))
+    // Either format, as samples: a frame document's shapes are DESCRIPTIONS,
+    // so they are rendered where a .wav is decoded -- which is the whole of
+    // what an oscillator needs to accept one (see engine/wavetableFile.js)
+    const got   = (await readWavetable(data.src))[data.item | 0]
+    if (!got) throw new Error(`no item ${data.item | 0}`)
+    const t     = tableSamples(got)
+    const table = new WaveTable(t.data, t.size)
 
     return {_levels: table.levels, _size: table.size}
   }

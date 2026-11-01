@@ -13,34 +13,15 @@ import {versionPath, stampOf, isVersion, hidden}
   from '../src/engine/mediaPath.js'
 import {thin}   from '../src/engine/versions.js'
 import {check, same, done} from './lib/check.js'
+import {memStore} from './lib/memStore.js'
 
 const HOUR = 3600e3, DAY = 24 * HOUR
 
-// The item store, in memory, with a clock that can be moved.  From the real
-// one: what the registry thins by is Date.now().
+// The item store, in memory, with a clock that can be moved (see
+// lib/memStore.js).  From the real one: what the registry thins by is
+// Date.now().
 let now = Date.now() - 60e3
 
-function fakeStore() {
-  const items = new Map()
-
-  user.all    = async () => [...items.values()]
-  user.get    = async (kind, path) => items.get(path)
-  user.load   = async (kind, path) => items.get(path).data
-  user.remove = async (kind, path) => {items.delete(path)}
-
-  user.put = async (kind, path, data, meta = {}) => {
-    items.set(path, {kind, path, data, meta, size: data.length, mtime: now,
-      done: true})
-    return path
-  }
-
-  user.move = async (kind, path, dest) => {
-    items.set(dest, {...items.get(path), path: dest})
-    items.delete(path)
-  }
-
-  return items
-}
 
 
 // --- Names -----------------------------------------------------------------
@@ -96,7 +77,7 @@ console.log('thinning')
 console.log('keep and open')
 
 {
-  const items = fakeStore()
+  const items = memStore(user, () => now)
   const uri   = 'user:project/songs/Song.skwerl'
 
   await registry.keep('project', 'songs/Song.skwerl')

@@ -15,7 +15,16 @@ export const plain = v => v && JSON.parse(JSON.stringify(v))
 //
 // A bag that has no list yet -- placed before its class had banks -- shows the
 // one bank `banks` stands in for, which the first edit makes real.
+//
+// `managing` is whether the banks dialog is up (see components/BanksDialog.vue)
+// -- which asks the host for an adapter as well: `bankView(bank)`,
+// `readBanks(uris)`, `banksComp(list, {carry})`, and for a holder of
+// references `bankRefs` and `bankSize(bank)` (see ui/nesBank.js,
+// ui/xferBank.js).
 export default {
+  data() {return {managing: false}},
+
+
   computed: {
     bankKeys() {return ['banks', 'bank']},
     listAt()   {return [...this.at, this.bankKeys[0]]},
@@ -66,21 +75,84 @@ export default {
     },
 
 
+    // `list` after the last bank, the first of them on show where `show` says.
+    // Where `fill` says and all there is is one blank bank, they take its
+    // place: what is loaded into a component that holds nothing yet.  Where
+    // they went.
+    insertBanks(list, desc, {show, fill} = {}) {
+      const at    = i => [...this.listAt, i]
+      const blank = fill && this.banks.length == 1 &&
+        JSON.stringify(this.bank) == JSON.stringify(this.newBank())
+      const from  = blank ? 0 : this.banks.length
+
+      const patch   = list.map((b, i) => ['ins', at(from + i), b])
+      const inverse = list.map((_, i) => ['del', at(from + i)]).reverse()
+      if (blank) {
+        patch.unshift(['del', at(0)])
+        inverse.push(['ins', at(0), plain(this.bank)])
+      }
+      if (show) {
+        patch.push(['set', this.shownAt, from])
+        inverse.unshift(['set', this.shownAt, this.onShow])
+      }
+
+      this.banksEdit(patch, inverse, desc)
+      return from
+    },
+
+
+    // Files opened, picked or dropped together: one bank's worth goes the
+    // host's own way, `one`, where it has one, and otherwise replaces the bank
+    // on show; several go after the last, the first of them on show, taking
+    // the place of a lone blank one.  What a file's banks are is `readBanks`.
+    async openBanks(uris, one) {
+      const list = await this.readBanks(uris)
+      if (!list?.length) return
+
+      // The bank on show takes the one, which supersedes an audition in it;
+      // otherwise it is put back as it was before more are added
+      if (list.length == 1 && one) return one()
+      if (list.length == 1) {
+        const at = [...this.listAt, this.onShow]
+        this.auditioning = null
+        return this.banksEdit([['set', at, list[0]]],
+          [['set', at, plain(this.bank)]], 'open bank')
+      }
+
+      this.revertMedia?.()
+      this.insertBanks(list, `open ${list.length} banks`,
+        {show: true, fill: true})
+    },
+
+
     // The one on show, gone.  The last one left is put back as a new one
     // instead: there is always a bank.
     delBank() {
-      const i = this.onShow
+      this.deleteBanks([this.onShow],
+        this.banks.length < 2 ? 'reset bank' : 'delete bank')
+    },
 
-      if (this.banks.length < 2)
-        return this.banksEdit([['set', [...this.listAt, 0], this.newBank()]],
-          [['set', [...this.listAt, 0], plain(this.bank)]], 'reset bank')
+
+    // Those at `idx`, ascending.  The one on show stays on show, or the next
+    // after it does; all of them gone leaves a new one.
+    deleteBanks(idx, desc) {
+      const at = i => [...this.listAt, i]
+      const n  = this.banks.length
+
+      if (idx.length == n) return this.banksEdit(
+        [['set', this.listAt, [this.newBank()]], ['set', this.shownAt, 0]],
+        [['set', this.listAt, plain(this.banks)],
+          ['set', this.shownAt, this.onShow]], desc)
+
+      const gone = new Set(idx)
+      const left = [...this.banks.keys()].filter(i => !gone.has(i))
+      const next = left.findIndex(i => this.onShow <= i)
 
       this.banksEdit(
-        [['del', [...this.listAt, i]],
-          ['set', this.shownAt, Math.min(i, this.banks.length - 2)]],
-        [['ins', [...this.listAt, i], plain(this.bank)],
-          ['set', this.shownAt, i]],
-        'delete bank')
+        [...idx.toReversed().map(i => ['del', at(i)]),
+          ['set', this.shownAt, next < 0 ? left.length - 1 : next]],
+        [...idx.map(i => ['ins', at(i), plain(this.banks[i])]),
+          ['set', this.shownAt, this.onShow]], desc)
     },
 
 
@@ -91,10 +163,27 @@ export default {
         message: `All ${n} bank${n == 1 ? '' : 's'} will be deleted, and one ` +
           'new one left in their place.', label: 'Delete'})) return
 
+      this.deleteBanks([...this.banks.keys()], 'delete every bank')
+    },
+
+
+    // In a new order, `order` holding each one's old index; the one on show
+    // goes with it
+    orderBanks(order, desc = 'reorder banks') {
       this.banksEdit(
-        [['set', this.listAt, [this.newBank()]], ['set', this.shownAt, 0]],
+        [['set', this.listAt, order.map(i => plain(this.banks[i]))],
+          ['set', this.shownAt, order.indexOf(this.onShow)]],
         [['set', this.listAt, plain(this.banks)],
-          ['set', this.shownAt, this.onShow]], 'delete every bank')
+          ['set', this.shownAt, this.onShow]], desc)
+    },
+
+
+    renameBank(i, name, desc = 'rename bank') {
+      const at  = [...this.listAt, i, 'name']
+      const was = this.banks[i]?.name ?? null
+      name = name?.trim() || null
+      if (name != was) this.banksEdit([['set', at, name]], [['set', at, was]],
+        desc)
     },
   },
 }

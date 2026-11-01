@@ -131,7 +131,8 @@ an event to put its value back to the default.
 
 Which pattern is on show, and how many there are.  Only on a Beat Seq: a clip
 is one sequence.  Where the `bank` input has the song playing another, **▶**
-says which.
+says which.  **▦** opens every sequence in a dialog, to pick, add, delete,
+reorder and save several at once, as one `.skwerl-seq`.
 
 ## part.loop
 

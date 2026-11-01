@@ -64,12 +64,14 @@ export class SeqKind extends NoteKind {
 
 
   // A pattern whatever it was handed: finite times, lengths and values, and a
-  // loop of a bar where it had none
+  // loop of a bar where it had none.  Its name kept, where it has one: a
+  // bank's, through its file.
   static clean(p) {
     const num = (v, d) => Number.isFinite(+v) ? +v : d
     const unit = (v, d) => Math.max(0, Math.min(1, num(v, d)))
 
     return {
+      ...typeof p?.name == 'string' && {name: p.name},
       notes: (Array.isArray(p?.notes) ? p.notes : [])
         .filter(n => 0 <= num(n?.t, -1) && 0 < num(n?.dur, 0))
         .map(n => {

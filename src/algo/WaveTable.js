@@ -338,7 +338,7 @@ export default class WaveTable {
 
   // Frame size from Serum's `clm ` chunk ("<!>2048 ..."), else the largest
   // standard size that divides the sample count evenly.  A declared size is
-  // trusted even if it isn't a power of two; fromWav() resamples those.
+  // trusted even if it isn't a power of two; framesOf() resamples those.
   static frameSize(len, chunks) {
     const clm = chunks?.['clm ']
     if (clm) {
@@ -351,11 +351,10 @@ export default class WaveTable {
   }
 
 
-  // Frames of a WAV, resampled if it declares a frame size we can't index
-  static framesFromWav(buffer) {
-    const wav  = WaveFile.parse(buffer)
-    const src  = wav.channels[0]
-    const size = WaveTable.frameSize(src.length, wav.chunks)
+  // Frames of samples a frame `size` long, as a table indexes them: as they
+  // are, or resampled to a power of two where `size` is not one (see
+  // engine/wavetableFile.js, which reads a .wav into these)
+  static framesOf(src, size) {
     if (isPowerOfTwo(size)) return {data: src, size}
 
     const n    = Math.max(1, Math.floor(src.length / size))
@@ -366,21 +365,6 @@ export default class WaveTable {
         data.subarray(f * SIZE, (f + 1) * SIZE))
 
     return {data, size: SIZE}
-  }
-
-
-  static fromWav(buffer) {
-    const {data, size} = WaveTable.framesFromWav(buffer)
-    return new WaveTable(data, size)
-  }
-
-
-  // A WAV straight to persistable form, skipping the pyramid the UI has no
-  // use for
-  static encodeWav(buffer) {
-    const {data, size} = WaveTable.framesFromWav(buffer)
-    return {table: encodeFrames(data), frameSize: size,
-      count: Math.max(1, Math.floor(data.length / size))}
   }
 
 

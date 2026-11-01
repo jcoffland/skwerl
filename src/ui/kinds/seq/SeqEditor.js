@@ -1,5 +1,5 @@
 import NoteEditor from '../note/NoteEditor.vue'
-import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
+import registry from '../../../engine/MediaRegistry.js'
 import {SeqKind}  from '../../../engine/kinds/SeqKind.js'
 import {noCross}  from '../../editor/editorBase.js'
 import {selTables} from '../../editor/tools.js'
@@ -48,6 +48,8 @@ export default {
   mixins:    [noCross],
   prefsKind: 'seq',
   mediaKind: 'seq',
+  clipUI:    SeqUI,
+  loadDesc:  'open sequence',
 
 
   created() {this.itemEdit = new SeqEdit(this)},
@@ -162,27 +164,24 @@ export default {
     previewAllOff() {},
 
 
-    // --- the library -------------------------------------------------------------
-    // What Save writes: the banks, or the one sequence a clip is
-    mediaComp() {
-      return {type: SeqUI.save,
-        data: this.banked ? this.doc : SeqUI.saveData(this.doc)}
-    },
-
-
-    // A `.skwerl-seq`: its sequences into the banks, or its first into a clip
-    // -- a row of steps as the events it plays (see SeqKind.patternsOf)
-    async loadMedia(uri) {
+    // A `.skwerl-seq`'s sequences: into the banks, or the first into a clip --
+    // a row of steps as the events it plays (see SeqKind.patternsOf).  Null
+    // where it has none, said why.
+    async patternsIn(uri) {
       let pats
 
       try {
         pats = SeqKind.patternsOf(await registry.json(uri), this.barBeats)
       } catch (e) {
-        return this.$root.message(`Could not read sequence: ${e.message}`)
+        this.$root.message(`Could not read sequence: ${e.message}`)
+        return null
       }
 
-      if (!pats.length) return this.$root.message('No sequence in that file')
-      this.putPatterns(pats, 'open sequence', stemName(parse(uri).path))
+      if (!pats.length) {
+        this.$root.message('No sequence in that file')
+        return null
+      }
+      return pats
     },
   },
 }

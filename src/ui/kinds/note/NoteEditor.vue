@@ -28,6 +28,8 @@ import {MINDUR, SCALES} from '../../../engine/note.js'
 import Select       from '../../../components/Select.vue'
 import EditorBar    from '../../editor/EditorBar.vue'
 import BankTools    from '../../BankTools.vue'
+import BanksDialog  from '../../../components/BanksDialog.vue'
+import {clipFrom}   from '../../../engine/kinds/index.js'
 
 // The editor's own stream, for the commands that need a wobble.  Seeded once
 // per session and shared by every roll -- these are one-shot edits, not a DSP
@@ -43,6 +45,11 @@ const MAXPPB = 4000
 // How long the wheel rests before a velocity turn is one step (see wheelValue)
 const WHEEL_MS = 500
 
+// Patterns from a file, each named for it -- numbered where there are several
+// -- unless it has a name of its own
+const named = (pats, name) => pats.map((p, k) => p.name ? p
+  : {...p, name: pats.length < 2 ? name : `${name} ${k + 1}`})
+
 
 // The Piano Roll editor: the roll at a size worth editing at, under a toolbar
 // of the settings that drive it.  Mounted by the face element wherever there is
@@ -57,12 +64,15 @@ const WHEEL_MS = 500
 // everything a thumbnail has no use for.
 export default {
   name: 'NoteEditor',
-  components: {Select, EditorBar, BankTools},
+  components: {Select, EditorBar, BankTools, BanksDialog},
   // `docEditor` LAST: it owns the edit surface `mediaHolder` also brings in.
   // The view is the editor base's, over noteDraw's picture of it.
   mixins:    [mediaHolder, elBox, elemLeaf, noteDraw, editorBase, editorKeys,
     docEditor],
   mediaKind: 'midi',
+  // How its patterns are drawn and saved as a clip, and what a load is called
+  clipUI:    NoteUI,
+  loadDesc:  'import MIDI',
 
   // The roll owns the scope, so it owns the step: a hundred note edits here are
   // a hundred steps in it and ONE from the grid (see ui/docEditor.js).
@@ -1238,37 +1248,69 @@ export default {
     // pattern a clip is.  The element's own kind was the Lanes' where a clip
     // was opened, and saved the whole stack (see ClipUI.save).
     mediaComp() {
-      return {type: NoteUI.save,
-        data: this.banked ? this.doc : NoteUI.saveData(this.doc)}
+      const ui = this.$options.clipUI
+      return {type: ui.save, data: this.banked ? this.doc : ui.saveData(this.doc)}
     },
 
 
     // Load and save both go through the library, which is also where getting a
     // file on or off the disk lives (see MediaGallery's Import/Export)
     //
-    // A MIDI file is not a bag of data keys: its tracks land on banks, so the
+    // A file of patterns is not a bag of data keys: they land on banks, so the
     // load is this view's own rather than the mixin's (see ui/mediaHolder.js)
     async loadMedia(uri) {
+      const pats = await this.patternsIn(uri)
+      if (pats) this.putPatterns(pats, this.$options.loadDesc,
+        stemName(parse(uri).path))
+    },
+
+
+    // A MIDI file's tracks, a pattern each -- or, opened on a clip, all of
+    // them in one, looping over them all.  Null where it has none, said why.
+    async patternsIn(uri) {
       let tracks
 
       try {
         tracks = MIDIFile.parse(await registry.bytes(uri)).tracks
       } catch (e) {
-        return this.$root.message(`Could not read MIDI: ${e.message}`)
+        this.$root.message(`Could not read MIDI: ${e.message}`)
+        return null
       }
 
-      if (!tracks.length) return this.$root.message('No notes in that file')
+      if (!tracks.length) {
+        this.$root.message('No notes in that file')
+        return null
+      }
 
-      this.applyImport(tracks, stemName(parse(uri).path))
+      const bb   = this.barBeats
+      const pats = tracks.map(t => notePattern(t.notes, bb))
+      return this.banked ? pats : [notePattern(pats.flatMap(p => p.notes), bb)]
     },
 
 
-    // A MIDI file's tracks: one per bank, or -- opened on a clip -- all of them
-    // in one, looping over them all
-    applyImport(tracks, name) {
-      const bb = this.barBeats
-      this.putPatterns(this.banked ? tracks.map(t => notePattern(t.notes, bb))
-        : [notePattern(tracks.flatMap(t => t.notes), bb)], 'import MIDI', name)
+    // --- The banks dialog's (see components/BanksDialog.vue) ---------------
+    // A pattern drawn as a clip of it, every file's patterns, and a list of
+    // them as Save writes the banks
+    bankView(p) {
+      return {data: {type: 'pattern'},
+        clip: clipFrom(this.$options.clipUI.kind, p, p.play?.bars)}
+    },
+
+
+    banksComp(list) {
+      const comp = this.mediaComp()
+      return {...comp, data: {...comp.data, patterns: list}}
+    },
+
+
+    async readBanks(uris) {
+      const list = []
+      for (const uri of uris) {
+        const pats = await this.patternsIn(uri)
+        if (!pats) return null
+        list.push(...named(pats, stemName(parse(uri).path)))
+      }
+      return list
     },
 
 
@@ -1282,7 +1324,7 @@ export default {
     // and read `data.patterns` off a Lanes component that has none (Joseph,
     // 2026-09-23; see `banked`).
     //
-    // Each named for the file it came from, numbered where there are several
+    // Each named for the file it came from, where it has no name of its own
     putPatterns(pats, desc, name) {
       if (!this.banked) {
         const [op, inv] = this.loopOps({from: pats[0].play.from,
@@ -1298,11 +1340,10 @@ export default {
       const n     = d.patterns.length
       const patch = [], inv = []
 
+      if (name) pats = named(pats, name)
       pats.forEach((pat, k) => {
         const i  = d.pattern + k
         const at = ['data', 'patterns', i]
-        if (name)
-          pat = {...pat, name: pats.length < 2 ? name : `${name} ${k + 1}`}
 
         if (i < n) {
           patch.push(['set', at, pat])
@@ -1753,7 +1794,7 @@ export default {
       .pb-rule
       BankTools(:count="banks.length", :shown="onShow", :playing="headBank",
         :help="bankHelp", @bank="setBank", @add="addBank", @del="delBank",
-        @clear="clearBanks")
+        @clear="clearBanks", @manage="managing = true")
 
     label.pr-loop(v-help="'part.loop'",
       title="The loop, in bars — drag its edges in the ruler")
@@ -1781,6 +1822,7 @@ export default {
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @close="onCloseBrowser")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

@@ -1,18 +1,20 @@
 import registry, {KINDS, WT_EXT, SAMP_EXT, format, parse, baseName,
-  stemName} from './MediaRegistry.js'
+  stemName, dirOf, joinPath} from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'
 import {encodeStream}  from './encode.js'
 import {transcode}     from './mediaTranscode.js'
 import {mediaSink, blobSink, fileSink} from './sink.js'
 import {eqSnapshot} from './eqFile.js'
 import {docFile, docOf, docPoints} from './frameDoc.js'
-import {wavFromDoc, loadDoc} from './wtWave.js'
+import {wavFromDoc}  from './wtWave.js'
+import {readWavetable, tableDoc, wavetableFile} from './wavetableFile.js'
 import {withExt}    from './mediaFormats.js'
 import {PM6_EXT, pm6File} from './pm6File.js'
 import Syx from '../algo/SyxFile.js'
 import {NES_EXT, nesFile} from '../algo/nesInst.js'
 import {ftOfPreset, writeFTI} from '../algo/famitracker.js'
 import {base64ToBytes} from '../algo/util.js'
+import {nesBanks}      from './nesFile.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -83,14 +85,14 @@ export const SAVABLE = {
   //
   // The DESCRIPTIONS go out, not samples -- that is the whole difference from a
   // .wav wavetable, which can only hold samples and so could never carry the 3 in
-  // tanh(3*x) back.
+  // tanh(3*x) back.  Or a SET of them, `{items}`: a holder's banks (see
+  // engine/wavetableFile.js, the format's one writer).
   WaveDoc: {
     kind: 'wavetable',
     ext:  WT_EXT,
     // Bytes, not a string: everything under the `wavetable` kind is bytes, and
     // `registry.text` decodes a Blob on the way back (see MediaRegistry.KINDS)
-    data: comp =>
-      new Blob([JSON.stringify(docFile(comp.data), null, 2) + '\n']),
+    data: comp => new Blob([wavetableFile(comp.data.items ?? [comp.data])]),
   },
 
   // ...and the export, which is the same document with everything that made it
@@ -126,23 +128,6 @@ export const SAVABLE = {
     kind: 'nes',
     ext:  NES_EXT,
     data: comp => new Blob([nesFile(comp.data)]),
-  },
-
-  // ...every bank it has, into one file
-  NesBanks: {
-    kind: 'nes',
-    ext:  NES_EXT,
-    data: comp => new Blob([nesFile(comp.banks)]),
-  },
-
-  // ...and as FamiTracker's own instrument file
-  NesFti: {
-    kind: 'nes',
-    ext:  '.fti',
-    data: comp => {
-      const ft = ftOfPreset(comp.data)
-      return new Blob([writeFTI(ft, ft.samples)])
-    },
   },
 
   // One of an NES DMC's samples, its bytes as the chip reads them
@@ -245,15 +230,43 @@ async function diskSink(name, fmt, pick) {
 }
 
 
-// A wavetable in the other of its two forms: the one document, written the way
-// `fmt` keeps it -- its descriptions, or a Serum table of samples (see
-// mediaFormats.WAVETABLE).  What a wavetable's Export and Transcode write,
-// where audio is encoded.
+// A wavetable file in the form `fmt` keeps, `[{name, blob}]`: a `.skwerl-wt`
+// of every item it holds, references followed, or a Serum `.wav` table an
+// item, named for it where there are several (see mediaFormats.WAVETABLE).
+// What a wavetable's Export and Transcode write, where audio is encoded.
 async function wavetableAs(uri, fmt) {
-  const data = docOf(await loadDoc(uri))
+  const list = (await readWavetable(uri)).map(it =>
+    ({name: it.name, ...tableDoc(it)}))
+  const stem = stemName(parse(uri).path)
 
-  return savableFor('WaveDoc', fmt.id).data({type: 'WaveDoc', data})
+  if (fmt.id != 'wav') return [{name: stem + WT_EXT,
+    blob: SAVABLE.WaveDoc.data({data: {items: list}})}]
+
+  return list.map(d => ({name: (list.length == 1 ? stem : `${stem} ${d.name}`) +
+    '.wav', blob: SAVABLE.WaveDocWav.data({data: d})}))
 }
+
+
+// A NES file as the form chosen, `[{name, blob}]`: a `.skwerl-nes` of every
+// preset it holds -- which is how a FamiTracker file becomes ours -- or a
+// FamiTracker `.fti` a preset, named for it where there are several
+async function nesAs(uri, fmt) {
+  const list = await nesBanks(uri)
+  const stem = stemName(parse(uri).path)
+
+  if (fmt.id != 'fti') return [{name: stem + NES_EXT,
+    blob: new Blob([nesFile(list)])}]
+
+  return list.map((p, i) => {
+    const ft = ftOfPreset(p)
+    return {name: (list.length == 1 ? stem : `${stem} ${p.name || i + 1}`) +
+      '.fti', blob: new Blob([writeFTI(ft, ft.samples)])}
+  })
+}
+
+
+// The kinds whose one file may go out as several: a preset or a table each
+const MANY = {nes: nesAs, wavetable: wavetableAs}
 
 
 // The other direction from mediaImport: a library item written out to disk.
@@ -268,7 +281,10 @@ export async function exportMedia(uri, fmt = null, opts = {}) {
   if (!fmt) return download(baseName(path), await registry.raw(uri))
 
   const name = stemName(path) + fmt.ext
-  if (kind == 'wavetable') return download(name, await wavetableAs(uri, fmt))
+  if (MANY[kind]) {
+    for (const f of await MANY[kind](uri, fmt)) download(f.name, f.blob)
+    return
+  }
 
   const sink = await diskSink(name, fmt, opts.pick)
 
@@ -284,11 +300,25 @@ export async function exportMedia(uri, fmt = null, opts = {}) {
 // same audio in another form, not somewhere else.  Chunked, so a twelve hour
 // take needs nowhere to fit (see sink.mediaSink).
 export async function transcodeMedia(uri, dest, fmt, opts = {}) {
-  if (parse(uri).kind == 'wavetable') {
-    await registry.write(dest.kind, dest.path, await wavetableAs(uri, fmt),
-      undefined, dest.source)
+  // One file where the dialog said; several beside the original, a file a
+  // preset or a table, each name the gallery did not ask about asked about
+  // here (see registry.put)
+  const as = MANY[parse(uri).kind]
+  if (as) {
+    const list = await as(uri, fmt)
+    if (list.length == 1) {
+      await registry.write(dest.kind, dest.path, list[0].blob, undefined,
+        dest.source)
+      return format(dest.source ?? 'user', dest.kind, dest.path)
+    }
 
-    return format(dest.source ?? 'user', dest.kind, dest.path)
+    let last = null
+    for (const f of list) {
+      const path = joinPath(dirOf(dest.path), f.name)
+      if (await registry.put(dest.kind, path, f.blob, undefined, dest.source))
+        last = path
+    }
+    return last && format(dest.source ?? 'user', dest.kind, last)
   }
 
   const sink = mediaSink(dest.kind, dest.path,
@@ -306,7 +336,6 @@ export async function transcodeMedia(uri, dest, fmt, opts = {}) {
 const FORMS = {
   WaveDoc: {wt: 'WaveDoc', wav: 'WaveDocWav'},
   PM6Bank: {pm6: 'PM6Bank', syx: 'PM6Syx'},
-  NesInst: {nes: 'NesInst', banks: 'NesBanks', fti: 'NesFti'},
 }
 
 export const savableFor = (type, fmtID) =>

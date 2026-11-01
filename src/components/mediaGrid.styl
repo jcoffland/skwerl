@@ -1,0 +1,145 @@
+// A gallery's bar and its items, as previews or as a list of rows: the media
+// browser's and the banks dialog's, the same (see viewOrder.js).  Imported
+// into each one's scoped style.
+//
+// A row's columns are the browser's; a gallery whose list says other things
+// sets its own `grid-template-columns` on `.list .mg-item, .list .mg-head`.
+.mg-bar
+  display flex
+  align-items center
+  gap 6px
+  padding 4px 10px
+  color #888
+  font-size 11px
+  border-bottom 1px solid #2a2a2a
+
+// Scroll container only: no grid, no flex children to negotiate with
+.mg-scroll
+  flex 1 1 auto
+  min-height 0
+  overflow-y auto
+  overflow-x hidden
+
+.mg-grid
+  position relative
+  display grid
+  grid-template-columns repeat(auto-fill, minmax(150px, 1fr))
+  grid-auto-rows 132px
+  gap 6px
+  padding 8px
+  user-select none     // else a Shift-click drags a text selection with it
+
+  .mg-msg
+    grid-column 1 / -1
+    color #777
+    font-size 12px
+    padding 12px
+
+  .mg-item
+    display flex
+    background #0a0a0a
+    border 1px solid #333
+    border-radius 3px
+    cursor pointer
+    overflow hidden
+
+    &:hover
+      border-color #555
+
+    &.selected
+      border-color #00ccff
+
+    // A tile is too narrow for name, facts and size on one line
+    :deep(.mp-foot)
+      flex-wrap wrap
+
+      .mp-name
+        flex 1 0 100%
+
+  // A folder, as a tile: its name under a folder where a preview would be
+  &:not(.list) .mg-folder
+    flex-direction column
+    align-items center
+    justify-content center
+    gap 8px
+    color #999
+    font-size 12px
+
+    .mg-big
+      font-size 48px
+      margin 0
+      color #5ccacb99
+
+    .mg-file
+      max-width 90%
+      overflow hidden
+      text-overflow ellipsis
+      white-space nowrap
+
+  // A table: every row on the one template, so the columns line up whatever
+  // the file.  The folder column is there only while searching, where a
+  // result can come from anywhere.
+  &.list
+    display flex
+    flex-direction column
+    gap 0
+
+    .mg-item, .mg-head
+      display grid
+      grid-template-columns 14px minmax(0, 1fr) 6em 11em
+      align-items center
+      gap 10px
+      padding 3px 8px
+      font-size 12px
+      white-space nowrap
+
+    &.searching .mg-item, &.searching .mg-head
+      grid-template-columns 14px minmax(0, 1fr) minmax(0, 14em) 6em 11em
+
+    .mg-head
+      position sticky
+      top 0
+      z-index 1
+      background #111
+      color #777
+      border-bottom 1px solid #2a2a2a
+
+    .mg-item
+      background none
+      border 0
+      border-radius 0
+      color #bbb
+
+      // Every other row, folders counted in, so a line is easy to follow
+      // across to its size and time
+      &:nth-child(even of .mg-item):not(.selected):not(:hover)
+        background #161616
+
+      &:hover
+        background #1c1c1c
+
+      &.selected
+        background #00ccff33
+        color #fff
+
+      .fa
+        font-size 10px
+        opacity 0.7
+
+    .mg-file, .mg-dir
+      overflow hidden
+      text-overflow ellipsis
+
+    .mg-dir
+      color #678
+
+    .mg-num
+      text-align right
+
+  // A left-drag's band over the previews (see bandPick.js)
+  .mg-band
+    position absolute
+    z-index 2
+    border 1px solid #00ccff
+    background #00ccff22
+    pointer-events none

@@ -210,8 +210,10 @@ export function presetsOf(doc, name = null) {
 }
 
 
-// A preset as a file, or a list of them as one file of banks
+// A preset as a file, or a list of them as one file of banks -- one of one
+// as the preset alone
 export function nesFile(p) {
+  if (p.length == 1) p = p[0]
   const doc = Array.isArray(p) ? {presets: p.map(presetOf)} : presetOf(p)
   return JSON.stringify({nes: 2, ...doc}, null, 2) + '\n'
 }

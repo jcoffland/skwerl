@@ -56,8 +56,8 @@ export default {
     onMessage(msg) {this.playing = msg.data[0]},
 
 
-    onPick(files) {this.load(files[0].uri, files[0].name)},
-    onMediaDrop(uri) {this.load(uri)},
+    onPick(files) {this.load(files.map(f => f.uri), files[0].name)},
+    onMediaDrop(uri, uris = [uri]) {this.load(uris)},
 
 
     onClose() {
@@ -66,10 +66,10 @@ export default {
     },
 
 
-    load(uri, name) {
+    load(uris, name) {
       this.browsing = false
       this.keepAudition()
-      this.loadFile(uri, name)
+      this.loadFiles(uris, name)
     },
   },
 }

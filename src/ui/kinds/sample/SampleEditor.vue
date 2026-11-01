@@ -43,6 +43,7 @@ import {sampOf, extentOf, fxOf, trimFx, isPlain, endOf, eraseIn, keepIn,
   dropIn, copyAt, trimTo, stretchTo, slipAt, sampFile, docKey,
   playOf}
   from '../../../engine/sampleDoc.js'
+import {sampsFile, carrySamp} from '../../../engine/sampleFile.js'
 import SampleSource, {regionsOf} from '../../../engine/SampleSource.js'
 import SampleWindow from '../../../algo/SampleWindow.js'
 import {EDIT_SECONDS} from '../../../engine/samplePages.js'
@@ -266,6 +267,7 @@ export default {
       bouncing: false,         // ...and it is writing audio, not the document
       saveName: null,          // ...under a name other than the clip's
       savePart: 'all',         // ...and what its footer control says to write
+      carry:    false,         // ...or, for a document, whether its audio goes in
       busy:    '',
       // The clip is on disk rather than in memory: {store, key}.  Everything
       // that differs between the two modes keys off this being set.
@@ -3050,8 +3052,9 @@ export default {
       this.browsing = null
 
       try {
-        const uri = await saveMediaTo(
-          {type: 'SampleDoc', data: sampFile(this.sampleDoc)}, dest)
+        const doc = sampFile(this.sampleDoc)
+        const uri = await saveMediaTo({type: 'SampleDoc',
+          data: this.carry ? sampsFile([await carrySamp(doc)]) : doc}, dest)
         this.$emit('saved', uri)
 
         return this.settleSave(uri)
@@ -3340,6 +3343,12 @@ export default {
       select.we-part(v-model="savePart")
         option(value="all") Whole clip
         option(value="sel", :disabled="whole") Selection
+    //- ...and a document may carry the audio it reads, so it stands alone
+    template(v-else-if="!bouncing", #tools)
+      label.we-carry(v-help="'part.carry'",
+        title="Write the audio this document reads into the file")
+        input(type="checkbox", v-model="carry")
+        span Include the data
 
 </template>
 
@@ -3371,6 +3380,18 @@ export default {
     color var(--field-ink)
     font-size 12px
     padding 4px 6px
+
+  .we-carry
+    display flex
+    align-items center
+    gap 4px
+    color var(--bar-label)
+    font-size 12px
+    white-space nowrap
+    cursor pointer
+
+    input
+      margin 0
 
   .wave-tools
     gap 4px

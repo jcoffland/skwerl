@@ -3,9 +3,10 @@ import FrameEditor  from '../ui/FrameEditor.vue'
 import MediaGallery from './MediaGallery.vue'
 import Patch       from '../engine/Patch.js'
 import {saveMediaTo} from '../engine/mediaSave.js'
-import {parse, stemName} from '../engine/MediaRegistry.js'
+import {parse, stemName, format, isWaveDoc} from '../engine/MediaRegistry.js'
 import {docOf, docFile, blankFrame, DEF_SRC} from '../engine/frameDoc.js'
-import {loadDoc, docFromSamples} from '../engine/wtWave.js'
+import {docFromSamples} from '../engine/wtWave.js'
+import {readTableDoc, writeItem} from '../engine/wavetableFile.js'
 import WaveTable, {defaultFrames, SIZE} from '../algo/WaveTable.js'
 import {docLevels, forgetComp, frameLevelOp} from '../engine/MediaResolve.js'
 import panel       from './panelState.js'
@@ -13,7 +14,7 @@ import {gestureSnap, gestureInverse, restoreOps} from '../ui/gestureSnap.js'
 
 // Any wavetable, opened straight out of the library with no project around it --
 // a `.skwerl-wt` as the descriptions it holds, a `.wav` as one `raw` frame per
-// frame in the table (see engine/wtWave.loadDoc).  Editing a `.wav` and saving it
+// frame in the table (see engine/wavetableFile.js).  Editing a `.wav` and saving it
 // writes a document beside it, since samples cannot carry a description back.
 //
 // The other half of the same editor the Distortion's panel is -- the same
@@ -89,7 +90,14 @@ export default {
   computed: {
     id()   {return ''},          // no graph, so nothing addresses this one
     src()  {return this.item?.uri ?? this.bag?.src ?? null},
-    name() {return stemName(parse(this.src ?? '')?.path ?? '') || 'Wavetable'},
+    // ...and which of its items, where the file is a set (see
+    // engine/wavetableFile.js): a bank may point into one
+    itemAt() {return this.item ? 0 : this.bag?.item | 0},
+    from()   {return `${this.src}@${this.itemAt}`},
+    name() {
+      return (this.itemAt && this.bag?.name) ||
+        stemName(parse(this.src ?? '')?.path ?? '') || 'Wavetable'
+    },
 
 
     hostUndoable() {return !!this.undos.length},
@@ -101,7 +109,7 @@ export default {
 
 
   watch: {
-    src: {immediate: true, handler() {this.load()}},
+    from: {immediate: true, handler() {this.load()}},
 
     // A session with unsaved work is asked about before the panel it is in
     // lets go of it (see panelState.guard)
@@ -128,26 +136,27 @@ export default {
       this.dirty = false
       this.error = null
 
-      const src = this.src
-      const bag = this.bag ?? {}
+      const src  = this.src
+      const from = this.from
+      const bag  = this.bag ?? {}
       if (!src && !this.audition) return
 
       try {
         const doc = this.item?.version?.doc
-          ?? (src ? await loadDoc(src)
+          ?? (src ? await readTableDoc(src, undefined, this.itemAt)
             : bag.frames?.length ? {frames: bag.frames}
               : bag.table ? docFromSamples(WaveTable.decodeBase64(bag.table),
                 bag.frameSize || 2048)
                 : docFromSamples(defaultFrames(), SIZE))
 
         // The selection may have moved on while that read was in flight
-        if (this.src != src) return
+        if (this.from != from) return
 
         this.comp.data = {...docOf(doc), frame: 0, eq: DEF_SRC}
         this.dirty     = !!this.item?.version
 
       } catch (e) {
-        if (this.src == src) this.error = e.message
+        if (this.from == from) this.error = e.message
       }
     },
 
@@ -272,8 +281,12 @@ export default {
       let uri = null
 
       try {
-        uri = await saveMediaTo({type: 'WaveDoc', data: docFile(this.comp.data)},
-          dest)
+        // Over its own file, the item it came from: the rest of a set stays
+        const own = format(dest.source ?? 'user', dest.kind, dest.path)
+        if (own == this.src && isWaveDoc(dest.path))
+          await writeItem(uri = own, this.itemAt, this.comp.data)
+        else uri = await saveMediaTo({type: 'WaveDoc',
+          data: docFile(this.comp.data)}, dest)
         this.$emit('msg', `Saved ${stemName(parse(uri).path)}`)
 
         if (dest.format?.id != 'wav') {

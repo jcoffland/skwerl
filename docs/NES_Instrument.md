@@ -608,6 +608,15 @@ the label's line with the mode; the add-effect menu is the app's `Select`
 wrap together.
 
 
+**2026-11-01, Save and Export.**  The save dialog has had no Type dropdown
+since 2026-09-27 (Save writes a kind's first form; Export and Transcode the
+others), so the "Skwerl NES Banks" and `.fti` save Types above were never
+reachable: removed, with `NesBanks` / `NesFti`.  A NES library file now
+Exports and Transcodes as `.skwerl-nes` (every preset it holds -- a `.ftm`
+or `.fti` made ours) or FamiTracker `.fti`, a preset a file
+(`mediaSave.nesAs`).  Saving several banks waits on the unified banks
+interface.
+
 ## Open
 
  - Sweep fidelity, found by the extractors, all in `nesChannels.Pulse`:

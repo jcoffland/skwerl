@@ -13,3 +13,7 @@ milliseconds' crossfade.
 **+** adds a bank of one blank curve, **⧉** a copy of the one on show, and
 **✕** deletes the one on show -- the last one is reset instead -- and the
 bin deletes them all, after asking.
+
+**▦** opens every document in a dialog, to pick, add, delete, reorder and
+save several at once as one `.skwerl-wt`.  A file of several opened or dropped
+goes in after the last bank.

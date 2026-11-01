@@ -1,8 +1,8 @@
 import fs   from 'fs'
 import path from 'path'
 import {createHash} from 'crypto'
-import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
+import {wavetableOf} from '../engine/wavetableFile.js'
 import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
@@ -39,10 +39,8 @@ export const PREVIEW = {
   wavetable(bytes, file = '') {
     if (file.endsWith('.skwerl-wt')) return null
 
-    const wav  = WaveFile.parse(bytes)
-    const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
-    return WaveTable.encodePreview(
-      WaveTable.preview(wav.channels[0], size, ROWS, COLS))
+    const [t] = wavetableOf(file, bytes)
+    return WaveTable.encodePreview(WaveTable.preview(t.data, t.size, ROWS, COLS))
   },
 }
 

@@ -7,6 +7,7 @@ import PanelSteps  from '../PanelSteps.vue'
 import docEditor   from '../docEditor.js'
 import editorKeys  from '../editorKeys.js'
 import BankTools   from '../BankTools.vue'
+import BanksDialog from '../../components/BanksDialog.vue'
 import NesSeqRow   from '../NesSeqRow.vue'
 import NesFxList   from '../NesFxList.vue'
 import NesDmcLayer from '../NesDmcLayer.vue'
@@ -36,8 +37,8 @@ const inside = (path, at) => at.every((k, i) => path[i] == k)
 // Open and Save are ui/nesBank.js's.
 export default {
   name:       'NESInstrumentPanel',
-  components: {PanelFile, PanelSteps, BankTools, NesSeqRow, NesFxList,
-    NesDmcLayer, PanelCtrl, Input, Select, NumberField},
+  components: {PanelFile, PanelSteps, BankTools, BanksDialog, NesSeqRow,
+    NesFxList, NesDmcLayer, PanelCtrl, Input, Select, NumberField},
   // Its edits are steps of the panel's own, undone from inside it one at a
   // time, from the bar or with Ctrl-Z while it has the keyboard (see
   // ui/docEditor.js, ui/editorKeys.js)
@@ -146,13 +147,7 @@ export default {
     },
 
 
-    rename(v) {
-      const at   = [...this.bankAt, 'name']
-      const was  = this.bank?.name ?? null
-      const name = v?.trim() || null
-      if (name != was) this.banksEdit([['set', at, name]], [['set', at, was]],
-        'rename instrument')
-    },
+    rename(v) {this.renameBank(this.onShow, v, 'rename instrument')},
 
 
     // A preset-wide setting; FamiTracker's own is said by leaving it out
@@ -211,8 +206,7 @@ export default {
     span.pb-rule
     BankTools(:count="banks.length", :shown="onShow", :playing="playing",
       :help="'ui/NESInstrumentPanel:part.banks'", @bank="setBank",
-      @add="addBank", @del="delBank",
-      @clear="clearBanks")
+      @add="addBank", @del="delBank", @clear="clearBanks", @manage="managing = true")
     Input.np-name(:modelValue="name", format="null", placeholder="name",
       title="The instrument's name", @change="rename")
     span.pb-rule
@@ -263,6 +257,7 @@ export default {
   MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
     :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
     @audition="onAuditionMedia", @close="onCloseBrowser")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

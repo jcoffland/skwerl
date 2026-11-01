@@ -97,10 +97,10 @@ console.log('\nthe fields a relink writes')
 const wt = relinkFields('wavetable', TBL, 'Growl.wav')
 check('a wavetable takes src and name',
   wt.src == TBL && wt.name == 'Growl')
-check('...and drops the frames and table it had',
-  wt.frames === null && wt.table === null)
+check('...and drops the frames and table it had, and a set\'s item',
+  wt.frames === null && wt.table === null && wt.item === null)
 check('...and nothing else', eq(Object.keys(wt).sort(),
-  ['frames', 'name', 'src', 'table']))
+  ['frames', 'item', 'name', 'src', 'table']))
 
 const sm = relinkFields('sample', KICK, 'Kick.wav')
 check('a sample takes src and name', sm.src == KICK && sm.name == 'Kick')

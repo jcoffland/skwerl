@@ -1,10 +1,9 @@
 import WaveFile  from '../algo/WaveFile.js'
-import WaveTable from '../algo/WaveTable.js'
-import registry, {parse, isWaveDoc} from './MediaRegistry.js'
 import {docOf, rawOf, renderFrame, posOf, frameCount, MAX_FRAMES, RAW_SIZE}
   from './frameDoc.js'
 
-// A `.wav` wavetable in and out of a frame document.
+// A `.wav` wavetable in and out of a frame document.  Read from the library by
+// engine/wavetableFile.js, the one reader of either format.
 //
 // Serum's format, and the reason it is import/export and never the store: a .wav
 // can hold nothing but samples, so a document saved into one loses every
@@ -35,30 +34,6 @@ export function docFromSamples(data, size) {
 
   return {frames: Array.from({length: n}, (_, i) =>
     rawOf(data.subarray(i * size, (i + 1) * size)))}
-}
-
-
-// A parsed .wav as a document.
-//
-// The channel count is dropped -- a wavetable is one waveform, and a stereo file
-// is either the same thing twice or two tables nobody asked to interleave.
-export function docFromWav(bytes) {
-  const wav  = WaveFile.parse(bytes)
-  const src  = wav.channels[0] ?? new Float32Array(RAW_SIZE)
-
-  return docFromSamples(src, WaveTable.frameSize(src.length, wav.chunks))
-}
-
-
-// Either format, read out of the library as a document.  Which of the two it is
-// comes from the PATH and never from the kind -- both live under `wavetable`,
-// which is what makes the library show them together (see MediaRegistry) -- so
-// this is the one place that tells them apart for a reader, as MediaResolve is
-// for the audio side.  `at` is where it is read, where that is not the file:
-// one of its versions (see MediaRegistry.versionURI).
-export async function loadDoc(uri, at = uri) {
-  return isWaveDoc(parse(uri).path)
-    ? await registry.json(at) : docFromWav(await registry.bytes(at))
 }
 
 

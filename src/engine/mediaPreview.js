@@ -1,7 +1,6 @@
 import registry, {parse, format, isWaveDoc, isSampleDoc} from './MediaRegistry.js'
 import {unpackProject} from './projectFile.js'
 import {context} from './mediaAudio.js'
-import WaveFile  from '../algo/WaveFile.js'
 import readAudio from '../algo/audioFile.js'
 import {demux}   from './demux.js'
 import WaveTable from '../algo/WaveTable.js'
@@ -11,6 +10,7 @@ import {docPreview, docKinds, frameCount} from './frameDoc.js'
 import {SeqKind}   from './kinds/SeqKind.js'
 import {readPresets} from './pm6File.js'
 import {nesBanks}    from './nesFile.js'
+import {readWavetable} from './wavetableFile.js'
 
 // What the library shows for an item before anything is done with it.  Each
 // kind reduces to something small and structured-cloneable, so a preview can be
@@ -126,11 +126,18 @@ async function decoded(uri) {
 // The reader is loaded here and not at the top: it is the DSP's, and this
 // module is imported where none of that is -- a Node test, a project pack.
 async function sampPreview(uri) {
-  const [{parseSamp, extentOf}, {default: SampleSource},
-    {default: SampleWindow}] = await Promise.all([import('./sampleDoc.js'),
-    import('./SampleSource.js'), import('../algo/SampleWindow.js')])
+  const [{readSamps}, {extentOf, isSamp}, {default: SampleSource},
+    {default: SampleWindow}] = await Promise.all([import('./sampleFile.js'),
+    import('./sampleDoc.js'), import('./SampleSource.js'),
+    import('../algo/SampleWindow.js')])
 
-  const doc = parseSamp(await registry.json(uri))
+  // A set's first item, and how many it holds: a document, or the audio it
+  // names as it is
+  const all   = await readSamps(uri)
+  const doc   = all[0]
+  const items = 1 < all.length ? {items: all.length} : {}
+  if (!isSamp(doc)) return {...await audioPreview(doc.src), ...items}
+
   const {chans, rate} = await decoded(doc.src)
   const e   = extentOf(doc)
   const len = Math.max(1, Math.round((e.to - e.from) * rate))
@@ -140,7 +147,7 @@ async function sampPreview(uri) {
 
   src.read(out, len)
 
-  return wave(out.slice(0, chans.length), rate, len / rate)
+  return {...wave(out.slice(0, chans.length), rate, len / rate), ...items}
 }
 
 
@@ -155,26 +162,32 @@ async function tablePreview(uri) {
   const hit = await registry.preview(uri)
   if (hit && !hit._v) return {type: 'table', ...hit}
 
-  const wav  = WaveFile.parse(await registry.bytes(uri))
-  const size = WaveTable.frameSize(wav.channels[0].length, wav.chunks)
-
-  return {type: 'table',
-    ...WaveTable.preview(wav.channels[0], size, ROWS, TCOL)}
+  return itemPreview((await readWavetable(uri))[0])
 }
 
 
-// A frame document is its shapes, waterfalled -- the same picture as a .wav
-// wavetable, because it is the same kind of thing (see frameDoc.docPreview).
+// One item of a `.skwerl-wt` -- the first, unless a bank names another -- and
+// how many there are, where it is a set
+async function wtPreview(uri, item = 0) {
+  const all = await readWavetable(uri)
+  return {...itemPreview(all[item] ?? all[0]),
+    ...(1 < all.length ? {items: all.length} : {})}
+}
+
+
+// A table is its samples, waterfalled; a frame document its shapes, the same
+// picture because it is the same kind of thing (see frameDoc.docPreview).
 // Rendered here rather than in the view so the gallery draws a file nobody has
 // loaded, and caches having rendered it once.
 //
-// What it says in words is what a table cannot: how the frames were AUTHORED,
-// which is the whole reason this format exists beside the .wav one.
-async function wtPreview(uri) {
-  const d = await registry.json(uri)
+// What a document says in words is what a table cannot: how the frames were
+// AUTHORED, which is the whole reason that format exists beside the .wav one.
+export function itemPreview(it) {
+  if (!it.frames)
+    return {type: 'table', ...WaveTable.preview(it.data, it.size, ROWS, TCOL)}
 
-  return {type: 'wt', ...docPreview(d.frames, ROWS, TCOL),
-    frames: frameCount(d), kinds: docKinds(d).join(', ')}
+  return {type: 'wt', ...docPreview(it.frames, ROWS, TCOL),
+    frames: frameCount(it), kinds: docKinds(it).join(', ')}
 }
 
 
@@ -247,9 +260,10 @@ async function eqPreview(uri) {
 
 
 // A PM-6 preset is its algorithm, drawn; a bank of several, its first preset's
-async function pm6Preview(uri) {
+// -- or the one a bank names
+async function pm6Preview(uri, item = 0) {
   const presets = await readPresets(uri)
-  return {type: 'pm6', algorithm: presets[0]?.algorithm ?? 1,
+  return {type: 'pm6', algorithm: presets[item]?.algorithm ?? 1,
     presets: presets.length}
 }
 
@@ -267,9 +281,10 @@ async function libraryPreview(uri) {
 }
 
 
-async function make(uri, kind, path) {
+async function make(uri, kind, path, item = 0) {
   switch (kind) {
-  case 'wavetable': return isWaveDoc(path) ? wtPreview(uri) : tablePreview(uri)
+  case 'wavetable':
+    return isWaveDoc(path) ? wtPreview(uri, item) : tablePreview(uri)
   case 'sample':    return isSampleDoc(path) ? sampPreview(uri) : audioPreview(uri)
   case 'recording': return audioPreview(uri)
   case 'curve':     {
@@ -289,7 +304,7 @@ async function make(uri, kind, path) {
   case 'midi':      return midiPreview(uri)
   case 'project':   return projectPreview(uri)
   case 'library':   return libraryPreview(uri)
-  case 'pm6':       return pm6Preview(uri)
+  case 'pm6':       return pm6Preview(uri, item)
   // Every preset it holds: the preview draws one and plays a note of it
   case 'nes':       return {type: 'nes', presets: await nesBanks(uri)}
   }
@@ -301,18 +316,23 @@ async function make(uri, kind, path) {
 // Cached twice over: in memory for this session, and, for a user item, in the
 // store so it survives a reload.  A failure is not cached -- the media server
 // coming back should be enough to fix it.
-export default function preview(uri) {
-  let hit = memo.get(uri)
+//
+// `item` is which of a set's a bank names (see engine/wavetableFile.js); the
+// store keeps the file's own preview only.
+export default function preview(uri, item = 0) {
+  const key = item ? `${uri}@${item}` : uri
+  let hit = memo.get(key)
   if (hit) return hit
 
-  memo.set(uri, hit = build(uri).catch(e => {memo.delete(uri); throw e}))
+  memo.set(key, hit = build(uri, item).catch(e => {memo.delete(key); throw e}))
 
   return hit
 }
 
 
-async function build(uri) {
+async function build(uri, item) {
   const {kind, path} = parse(uri)
+  if (item) return make(uri, kind, path, item)
 
   // What the store has ready, if it is one of these: a cached preview carries
   // the version it was built at, and anything else the source hands back --
@@ -332,7 +352,10 @@ async function build(uri) {
 }
 
 
-export function forget(uri) {memo.delete(uri)}
+export function forget(uri) {
+  for (const key of memo.keys())
+    if (key == uri || key.startsWith(`${uri}@`)) memo.delete(key)
+}
 
 
 // A written item is no longer what its preview says it is.  The store drops its

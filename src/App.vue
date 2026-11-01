@@ -32,7 +32,7 @@ import {SAVABLE, saveMediaTo, saveProject, download}
   from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts}      from './engine/projectParts.js'
-import {loadDoc}                         from './engine/wtWave.js'
+import {readTableDoc}                    from './engine/wavetableFile.js'
 import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld,
   forgetUri}
   from './engine/MediaResolve.js'
@@ -1362,7 +1362,7 @@ export default {
       try {
         if (item.kind != 'project')
           return panel.openMedia({...item,
-            version: {stamp: version.stamp, doc: await loadDoc(item.uri, at)}})
+            version: {stamp: version.stamp, doc: await readTableDoc(item.uri, at)}})
 
         const {project, parts} = await unpackProject(await registry.raw(at))
         if (!await this.askSaveProject() || !await this.leaveLibEdit()) return

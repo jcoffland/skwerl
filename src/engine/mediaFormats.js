@@ -24,12 +24,11 @@ const PM6 = [
   {id: 'syx', ext: '.syx',        label: 'DX7 Bulk Dump'},
 ]
 
-// ...and an NES instrument's: ours, the preset on show or every bank, and
-// FamiTracker's
+// ...and an NES instrument's: ours, and FamiTracker's (an Export, a preset a
+// file)
 const NES = [
-  {id: 'nes',   ext: '.skwerl-nes', label: 'Skwerl NES Instrument'},
-  {id: 'banks', ext: '.skwerl-nes', label: 'Skwerl NES Banks'},
-  {id: 'fti',   ext: '.fti',        label: 'FamiTracker Instrument'},
+  {id: 'nes', ext: '.skwerl-nes', label: 'Skwerl NES'},
+  {id: 'fti', ext: '.fti',        label: 'FamiTracker Instrument'},
 ]
 
 // A sample that is a DOCUMENT goes out as one: the file it reads and the

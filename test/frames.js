@@ -15,7 +15,8 @@ import {FORMAT, MAX_FRAMES, RAW_SIZE, DEF_SRC, KIND_LABEL, KINDS, ampsOf,
 import {BASES, BASIS_LABEL, phasesOf, renderBasis, analyzeBasis, FOUR_OPS}
   from '../src/algo/harmBasis.js'
 import {framePoints} from '../src/engine/frameDoc.js'
-import {docFromWav, wavFromDoc, docSamples} from '../src/engine/wtWave.js'
+import {wavFromDoc, docSamples} from '../src/engine/wtWave.js'
+import {wavetableOf, tableDoc} from '../src/engine/wavetableFile.js'
 import {MAX_POINTS, pointsOf, fitPoints, fitCurve, sampleCurve, segAt, warp,
   handleMode} from '../src/algo/CurveShape.js'
 import WaveTable, {WaveMorph, sampleFarrow} from '../src/algo/WaveTable.js'
@@ -818,8 +819,10 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
 
 // --- .wav, both ways ----------------------------------------------------------
 // Serum interop, and import/export only: a .wav holds samples and nothing else,
-// so a document that goes out through one loses every description behind it
+// so a document that goes out through one loses every description behind it.
+// Read back as the library reads one (see engine/wavetableFile.js).
 {
+  const docFromWav = bytes => tableDoc(wavetableOf('t.wav', bytes)[0])
   const doc = {frames: [harm([0, 0, 1]), eq('tanh(3*x)'), blank]}
   const wav = wavFromDoc(doc, 512)
 

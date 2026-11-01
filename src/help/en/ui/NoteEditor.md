@@ -161,6 +161,8 @@ input picks between them while the patch runs, so a bank is a variation to
 switch to rather than a place to keep spare work.  Where it has the song
 playing another, **▶** says which.  **✕** deletes the one on show -- the
 last one is reset instead -- and the bin deletes them all, after asking.
+**▦** opens every pattern in a dialog, to pick, add, delete, reorder and save
+several at once: a MIDI file of them, a track each.
 
 ## part.loop
 

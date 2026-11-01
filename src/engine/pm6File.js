@@ -20,9 +20,12 @@ export async function readPresets(uri) {
 
 
 // The PM-6 banks a file fills: one per preset it holds, each playing its own
-// -- one for a library preset, 32 for a DX7 bank dump
+// -- one for a library preset, named for the file, and 32 for a DX7 bank
+// dump, each named as the preset is
 export async function banksOf(uri, name = stemName(parse(uri).path)) {
-  const n = (await readPresets(uri)).length
-  return Array.from({length: Math.max(1, n)},
-    (_, preset) => ({src: uri, name, preset}))
+  const presets = await readPresets(uri)
+  if (presets.length < 2) return [{src: uri, name, preset: 0}]
+
+  return presets.map((p, preset) =>
+    ({src: uri, name: p.name?.trim() || `${name} ${preset + 1}`, preset}))
 }

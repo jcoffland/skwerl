@@ -5,7 +5,8 @@ import PanelCtrls from '../PanelCtrls.vue'
 import PanelFile  from '../PanelFile.vue'
 import BankTools  from '../BankTools.vue'
 import editHost   from '../editHost.js'
-import banks      from '../banks.js'
+import sampleBanks from '../kinds/sample/sampleBanks.js'
+import BanksDialog from '../../components/BanksDialog.vue'
 
 
 // A Convolution Reverb at panel size: the impulse across the whole panel with
@@ -23,8 +24,8 @@ import banks      from '../banks.js'
 // show.
 export default {
   name:       'ConvolutionReverbPanel',
-  components: {PanelView, PanelCtrls, PanelFile, BankTools},
-  mixins:     [panelHost, editHost, banks],
+  components: {PanelView, PanelCtrls, PanelFile, BankTools, BanksDialog},
+  mixins:     [panelHost, editHost, sampleBanks],
 
   // A toolbar over a picture: 47px of bar and the 80px every panel picture
   // floors at.  The HOST scrolls below that -- a panel that scrolls inside
@@ -41,6 +42,7 @@ export default {
     loaded() {return this.bank.name || 'No impulse response'},
 
     at() {return ['data']},
+    mediaPlace() {return 'impulse'},        // the face's `browse`
 
     // Added here and not on the face; see above
     trim() {return {range: ['start', 'end']}},
@@ -52,9 +54,6 @@ export default {
     // browsing, auditioning and committing a sample, so the toolbar drives the
     // view it is a toolbar FOR (see SampleFace.browse).
     browse() {this.$refs.plot?.$refs?.view?.browse()},
-
-
-    newBank() {return {src: null, name: null}},
   },
 }
 </script>
@@ -70,14 +69,14 @@ export default {
     span.pb-rule
     BankTools(:count="banks.length", :shown="onShow",
       :help="'ui/ConvolutionReverbPanel:part.banks'", @bank="setBank",
-      @add="addBank", @del="delBank",
-      @clear="clearBanks")
+      @add="addBank", @del="delBank", @clear="clearBanks", @manage="managing = true")
 
     .cr-name(:title="loaded") {{loaded}}
 
   PanelView.cr-view(ref="plot", name="waveform", :ui="trim")
 
   PanelCtrls.cr-bar(v-if="!nested")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

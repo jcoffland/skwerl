@@ -8,7 +8,7 @@ import voiceDraw        from './voiceDraw.js'
 import {valOf, curOf}   from './voiceValues.js'
 import MediaGallery     from '../components/MediaGallery.vue'
 import FaceFrame        from './FaceFrame.vue'
-import banks            from './banks.js'
+import tableBank        from './tableBank.js'
 import mediaPreview     from '../engine/mediaPreview.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
 import WaveTable, {defaultFrames, posBank, posIndex} from '../algo/WaveTable.js'
@@ -45,7 +45,8 @@ import {ctrlKey} from './pointer.js'
 const sigOf = d => {
   const b64 = d.table || ''
   const doc = d.frames?.length ? docKey(d.frames) : 0
-  return `${d.src}|${d.frameSize || 2048}|${b64.length}|${b64.slice(0, 48)}|${doc}`
+  return `${d.src}@${d.item | 0}|${d.frameSize || 2048}|${b64.length}|` +
+    `${b64.slice(0, 48)}|${doc}`
 }
 
 
@@ -56,7 +57,7 @@ const sigOf = d => {
 async function previewOf(d) {
   try {
     if (d.frames?.length) return docPreview(d.frames)
-    if (d.src) return await mediaPreview(d.src)
+    if (d.src) return await mediaPreview(d.src, d.item | 0)
     if (d.table)
       return WaveTable.preview(WaveTable.decodeBase64(d.table), d.frameSize || 2048)
     return WaveTable.preview(defaultFrames(), 2048)
@@ -76,7 +77,7 @@ export default {
   // The view does not spin -- it is drawn from one fixed angle -- whatever the
   // comment here used to say.
   emits:      ['open'],
-  mixins:     [voiceDraw, elBox, stateSub, editHost, tableAudition, banks,
+  mixins:     [voiceDraw, elBox, stateSub, editHost, tableAudition, tableBank,
     rescaling()],
   liveInputs: ['bipolar'],
   components: {MediaGallery, FaceFrame},
@@ -154,7 +155,6 @@ export default {
 
   methods: {
     // Ctrl is the grid's copy drag: leave the press alone so it gets there
-    newBank()  {return {src: null, name: 'default'}},
     grabbed(e) {return !ctrlKey(e)},
     onDown(e)  {if (this.grabbed(e)) e.stopPropagation()},
 
@@ -219,12 +219,19 @@ export default {
     // out of it: a patch holding a 1.4MB table puts it on the undo history.
     // MediaResolve refetches them whenever `src` changes -- and it resolves to
     // the table already auditioning, so the sound doesn't drop out.
-    // A table at a time: the gallery selects several, this holds one
-    onPick(files) {this.load(files[0].uri, files[0].name)},
+    // A table into the bank on show; a set, or several picked, after the last
+    // bank (see banks.openBanks)
+    onPick(files) {
+      this.browsing = false
+      this.openBanks(files.map(f => f.uri),
+        () => this.load(files[0].uri, files[0].name))
+    },
 
 
-    // Dropped from the library (see UIView): the same commit, no browser open
-    onMediaDrop(uri) {this.load(uri)},
+    // Dropped from the library (see UIView): the same, no browser open
+    onMediaDrop(uri, uris = [uri]) {
+      return this.openBanks(uris, () => this.load(uri))
+    },
 
 
     load(uri, name) {

@@ -5,7 +5,8 @@ import tableAudition from '../tableAudition.js'
 import PanelCtrl     from '../PanelCtrl.vue'
 import PanelFile     from '../PanelFile.vue'
 import BankTools     from '../BankTools.vue'
-import banks         from '../banks.js'
+import tableBank     from '../tableBank.js'
+import BanksDialog   from '../../components/BanksDialog.vue'
 import FrameEditor   from '../FrameEditor.vue'
 import PanelView     from '../PanelView.vue'
 import WaveDocEditor from '../../components/WaveDocEditor.vue'
@@ -43,8 +44,8 @@ const SWITCH = ['bipolar', 'smooth']
 export default {
   name:       'WavetablePanel',
   components: {PanelCtrl, PanelFile, BankTools, FrameEditor, PanelView, WaveDocEditor,
-    MediaGallery},
-  mixins:     [panelHost, editHost, tableAudition, banks],
+    MediaGallery, BanksDialog},
+  mixins:     [panelHost, editHost, tableAudition, tableBank],
 
   // A toolbar over one picture: 47px of bar and the 80px every panel picture
   // floors at.  Below this the HOST scrolls -- this panel used to scroll
@@ -103,12 +104,15 @@ export default {
     // Opening a file means PLAY that file, which is what it means on the view's
     // own folder icon too.  Undoable, because it is a real change to the patch.
     // An inline table an older project held goes with it: a reference is the
-    // one way a table is held now.
+    // one way a table is held now.  A set, or several picked, go after the
+    // last bank instead (see banks.openBanks).
     onPick(files) {
       this.browsing = null
-      this.keepAudition()
-      const uri = files?.[0]?.uri
-      if (uri) this.pointAt(uri, 'load wavetable', files[0].name)
+      const f = files?.[0]
+      if (f) this.openBanks(files.map(f => f.uri), () => {
+        this.keepAudition()
+        this.pointAt(f.uri, 'load wavetable', f.name)
+      })
     },
 
 
@@ -122,8 +126,6 @@ export default {
       this.hostEdit(patch, inverse, desc)
     },
 
-
-    newBank() {return {src: null, name: 'default'}},
   },
 }
 </script>
@@ -149,8 +151,7 @@ export default {
     template(#tools)
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/WavetablePanel:part.banks'", @bank="setBank", @add="addBank",
-        @del="delBank",
-        @clear="clearBanks")
+        @del="delBank", @clear="clearBanks", @manage="managing = true")
       span.pb-rule
     template(#wave)
       PanelView.fe-vis(key="wave", :el="waveEl")
@@ -165,6 +166,7 @@ export default {
 
   MediaGallery(v-if="browsing", :mode="browsing", place="wavetable",
     :name="name", @pick="onPick", @audition="onAudition", @close="onClose")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

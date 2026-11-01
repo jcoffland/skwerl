@@ -9,6 +9,7 @@ import BankTools     from '../BankTools.vue'
 import Pm6Preset     from '../Pm6Preset.vue'
 import Pm6Editor     from '../../components/Pm6Editor.vue'
 import MediaGallery  from '../../components/MediaGallery.vue'
+import BanksDialog   from '../../components/BanksDialog.vue'
 
 
 // A PM-6 at panel size: the preset its bank on show plays, laid out whole,
@@ -21,7 +22,8 @@ import MediaGallery  from '../../components/MediaGallery.vue'
 // pm6Bank.js).
 export default {
   name:       'PM6Panel',
-  components: {PanelCtrl, PanelFile, BankTools, Pm6Preset, Pm6Editor, MediaGallery},
+  components: {PanelCtrl, PanelFile, BankTools, Pm6Preset, Pm6Editor, MediaGallery,
+    BanksDialog},
   mixins:     [panelHost, editHost, tableAudition, pm6Bank],
 
   // The bar, the operator strips and the two rows beneath them
@@ -55,8 +57,7 @@ export default {
     onPick(files) {
       this.browsing = null
       this.keepAudition()
-      const uri = files?.[0]?.uri
-      if (uri) this.loadFile(uri, files[0].name)
+      if (files?.length) this.loadFiles(files.map(f => f.uri), files[0].name)
     },
   },
 }
@@ -82,8 +83,7 @@ export default {
       //- edits, as a Wavetable's
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/PM6Panel:part.banks'", @bank="setBank", @add="addBank",
-        @del="delBank",
-        @clear="clearBanks")
+        @del="delBank", @clear="clearBanks", @manage="managing = true")
       span.f6-name {{bankName}}
 
     .f6-body
@@ -92,6 +92,7 @@ export default {
 
   MediaGallery(v-if="browsing", :mode="browsing", place="pm6", :name="title",
     @pick="onPick", @audition="onAudition", @close="onClose")
+  BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 
 

@@ -37,6 +37,10 @@ runs, taken as the note starts and again each time a loop comes round.
 the one on show -- the last one is reset instead -- and the bin deletes them
 all, after asking.
 
+**▦** opens every sample in a dialog, to pick, add, delete, reorder and save
+several at once as one `.skwerl-samp`.  A file of several opened or dropped
+goes in after the last bank.
+
 ## tool.play
 
 Plays from the playhead, or stops.
@@ -237,3 +241,9 @@ Channels stacked, or drawn over each other.
 
 Reports the level and the root key of what is selected.  In a Sampler,
 **Set Root Key** sets its `root` to the nearest note.
+
+## part.carry
+
+Writes the audio this document reads into the file itself, so it stands alone:
+the file's own bytes, as they are.  Opened, that audio goes into your library
+once, under the file's name, and what opened it refers to it there.

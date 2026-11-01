@@ -50,15 +50,16 @@ dropped on the face, the same.  Each FamiTracker instrument comes in as
 one layer on the channel its module plays it on most; one it never plays,
 or a `.fti`, goes by its name -- "tri", "noise", "hat", "snare" -- or,
 with only DPCM in it, to the DMC, else a pulse.  Save writes the bank on
-show as a `.skwerl-nes` or a `.fti`, or with the Type **Skwerl NES Banks**
-every bank into one `.skwerl-nes`.
+show as a `.skwerl-nes`; the library's Export writes one as FamiTracker
+`.fti`.
 
 ## part.banks
 
 Which preset is on show, and how many there are.  Open loads one preset
-into the one on show and several after the last, and Save writes it, or
-all of them; unwired, it is the one that plays.
+into the one on show and several after the last, and Save writes it;
+unwired, it is the one that plays.
 
 **+** adds a blank preset, **⧉** a copy of the one on show, and **✕**
 deletes the one on show -- the last one is reset instead -- and the bin
-deletes them all, after asking.
+deletes them all, after asking.  **▦** opens every preset in a dialog, to
+pick, add, delete, reorder and save several at once.

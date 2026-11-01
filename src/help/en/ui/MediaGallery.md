@@ -9,11 +9,12 @@ in that place is where you come back to.
 - **Click** a tile to select it; selecting auditions, and only Load commits.
 - **Double-click**, or **Enter**, to take what is selected.
 - **Arrow keys** walk the grid.
-- **Ctrl** or **Shift** click to take several at once.
+- **Ctrl** or **Shift** click to take several at once, or **drag** across empty
+  space between the previews to take every one the band touches.
 - **Ctrl-A** takes every file in the folder on show.
 - **Drag** a tile out onto a component or the grid behind this dialog.
-- **Right-click** for what can be done with what is selected: Load, Rename,
-  Export, Transcode, Extract instruments and Delete.
+- **Right-click** for what can be done with what is selected: Load, Rename
+  (**F2**), Export, Transcode, Extract instruments and Delete (**Delete**).
 
 **Rename** is for your own projects only: everything else is found by its
 address, so a new name would lose it for whatever uses it.  **Delete** takes
@@ -57,27 +58,18 @@ files -- or, while searching, every file that matched, wherever it lives.
 Double-click a folder to go into it.  Large folders show the first few hundred and say
 so.
 
-## part.view
-
-Previews, or a list with every file's size and when it was last written, in
-columns.
-
 ## part.list
 
 One row per file: its name, where it lives while searching, its size and when
 it was last written.
 
-## part.order
-
-What the tiles are ordered by -- name, when last written, or size -- and the
-arrow beside it turns it round.  Kept from one browse to the next.
-
 ## part.name
 
 What the file will be called, with no need to type an extension: a save
 writes the kind's own type -- WAV for audio, a Skwerl document for a
-wavetable -- and Export or Transcode makes the others.  Clicking a file saves
-over it, in its own type.
+wavetable or an NES instrument -- and Export or Transcode makes the others: a
+FamiTracker `.fti` of each NES preset, or a `.skwerl-nes` of a FamiTracker
+file's.  Clicking a file saves over it, in its own type.
 
 A name already in this folder is asked about before anything is written over.
 

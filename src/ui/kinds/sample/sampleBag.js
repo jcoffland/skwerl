@@ -2,9 +2,9 @@ import {samples}      from '../../../engine/mediaAudio.js'
 import {clipSeconds}  from '../../../engine/SampleCache.js'
 import {HOLD_SECONDS} from '../../../engine/samplePages.js'
 import {bagPatch, relinkFields} from '../../../engine/relink.js'
-import registry, {parse, isSampleDoc, stemName}
-  from '../../../engine/MediaRegistry.js'
-import {parseSamp} from '../../../engine/sampleDoc.js'
+import {parse, isSampleDoc, stemName} from '../../../engine/MediaRegistry.js'
+import {readSamps} from '../../../engine/sampleFile.js'
+import {isSamp}   from '../../../engine/sampleDoc.js'
 import SampleBuffer        from '../../../algo/SampleBuffer.js'
 import SampleWindow, {chansOf} from '../../../algo/SampleWindow.js'
 import {replay}       from '../../../algo/sampleEdit.js'
@@ -32,17 +32,30 @@ import {replay}       from '../../../algo/sampleEdit.js'
 // One answer for every way a sample arrives.  A document dropped on a lane went
 // in as `src: <the .skwerl-samp>` -- audio that is not audio -- and the fetch
 // reported the document itself as a missing file (Joseph, 2026-09-23).
-export async function sampleFields(uri, name) {
+//
+// A file may hold several (see engine/sampleFile.js): `sampleItems` is every
+// one, each the fields it opens as -- a document's, or a file's it names --
+// and what holds one takes the first.
+export async function sampleItems(uri, name) {
   const path = parse(uri)?.path
 
-  if (!isSampleDoc(path)) return relinkFields(parse(uri)?.kind, uri, name)
+  if (!isSampleDoc(path)) return [relinkFields(parse(uri)?.kind, uri, name)]
 
-  const doc = parseSamp(await registry.json(uri))
+  const items = await readSamps(uri)
+  const stem  = stemName(name || path || '')
 
-  return {src: doc.src, name: doc.name || stemName(name || path || ''),
-    regions: doc.regions, play: doc.play, slip: doc.slip, seq: doc.seq,
-    edits: null, params: null}
+  return items.map((it, i) => {
+    const named = it.name || (items.length < 2 ? stem : `${stem} ${i + 1}`)
+
+    return isSamp(it) ? {src: it.src, name: named, regions: it.regions,
+      play: it.play, slip: it.slip, seq: it.seq, edits: null, params: null}
+      : relinkFields(parse(it.src)?.kind, it.src, named)
+  })
 }
+
+
+export const sampleFields = async (uri, name) =>
+  (await sampleItems(uri, name))[0]
 
 
 export default {

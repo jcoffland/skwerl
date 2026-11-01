@@ -29,8 +29,8 @@ export default {
 
 
     pickOnly(x) {
-      this.picks     = x ? [x] : []
-      this.anchorKey = this.focusKey = x ? this.pickKey(x) : null
+      this.picks     = x != null ? [x] : []
+      this.anchorKey = this.focusKey = x != null ? this.pickKey(x) : null
     },
 
 

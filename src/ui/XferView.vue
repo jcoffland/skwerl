@@ -5,12 +5,12 @@ import FaceFrame   from './FaceFrame.vue'
 import mediaHolder from './mediaHolder.js'
 import viewTools   from './panelTools.js'
 import stateSub    from './stateSub.js'
-import banks       from './banks.js'
-import registry, {parse, isWaveDoc, stemName} from '../engine/MediaRegistry.js'
+import xferBank    from './xferBank.js'
+import {parse, stemName} from '../engine/MediaRegistry.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {pubState}  from '../engine/CompoundMap.js'
-import {docOf, frameCount, blankFrame} from '../engine/frameDoc.js'
-import {docFromWav} from '../engine/wtWave.js'
+import {frameCount} from '../engine/frameDoc.js'
+import {readTableDoc} from '../engine/wavetableFile.js'
 
 
 // The `xfer` face element: a distortion's one view of itself.
@@ -46,7 +46,7 @@ export default {
   name:       'XferView',
   panel:      true,
   panelIcon:  'fa-bolt',
-  mixins:     [mediaHolder, viewTools, stateSub, banks],
+  mixins:     [mediaHolder, viewTools, stateSub, xferBank],
   mediaKind:  'wavetable',
   // A distortion's tables are a folder of the wavetables, not a kind of their
   // own -- and its `curves` sibling is one row up (see engine/mediaPlaces.js)
@@ -151,7 +151,19 @@ export default {
 
   methods: {
     onMessage(msg) {this.playing = msg.data[0]},
-    newBank() {return {name: null, frames: [blankFrame()], frame: 0}},
+
+
+    // One table replaces the shapes of the bank drawn, as a load does; a set,
+    // or several picked, go after the last (see banks.openBanks)
+    onMediaDrop(uri, uris = [uri]) {
+      return this.openBanks(uris, () => this.loadMedia(uri))
+    },
+
+
+    onPickMedia(files) {
+      this.browsing = null
+      this.openBanks(files.map(f => f.uri), () => this.loadMedia(files[0].uri))
+    },
 
 
     // A document replaces the SHAPES and nothing else -- not the selected frame,
@@ -164,11 +176,7 @@ export default {
     // engine/wtWave.js).
     async mediaData(uri) {
       try {
-        const doc = isWaveDoc(parse(uri).path)
-          ? await registry.json(uri)
-          : docFromWav(await registry.bytes(uri))
-
-        return {frames: docOf(doc).frames, frame: 0,
+        return {frames: (await readTableDoc(uri)).frames, frame: 0,
           name: stemName(parse(uri).path)}
 
       } catch (e) {

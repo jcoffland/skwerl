@@ -11,3 +11,9 @@ bank on show is what plays, so switching is an edit and it undoes like one;
 **+** adds a bank of the default table, **⧉** a copy of the one on show, and
 **✕** deletes the one on show -- the last one is reset instead -- and the
 bin deletes them all, after asking.
+
+**▦** opens every table in a dialog, to pick, add, delete, reorder and save
+several at once as one `.skwerl-wt` of references -- or, with **Include the
+data**, of the tables themselves.  A file of several opened or dropped goes in
+after the last bank, each bank pointing into it; the pencil on one of those
+edits that table, and saving it over its own file writes it back in place.

@@ -29,6 +29,12 @@ export default {
 
   props: {
     item:   {type: Object,  default: null},
+    // What to draw where there is no file to read -- a bank held inline --
+    // as a file's would be read: `{data, clip}` (see ui/nesBank.bankView)
+    given:  {type: Object,  default: null},
+    // Which of a file's items, where it holds several: a bank's (see
+    // engine/wavetableFile.js)
+    index:  {type: Number,  default: 0},
     folder: {type: String,  default: ''},     // shown when out of its own folder
     // Gallery tiles: decode only once scrolled into view, so opening a folder
     // of 200 tables costs nothing until they are looked at
@@ -57,6 +63,8 @@ export default {
       this.bank = 0
       this.load()
     }},
+    given() {this.load()},
+    index() {this.load()},
     bank() {this.draw()},
     data() {this.$nextTick(() => this.draw())},
     // ...and again when what the clip is drawn FROM arrives: a sample's picture
@@ -122,6 +130,13 @@ export default {
     preset()  {return this.presets[this.bank]},
 
 
+    // A set's size, where the file is one
+    tables() {
+      const n = this.data?.items
+      return 1 < n ? `${n} ${this.audio ? 'samples' : 'tables'}` : ''
+    },
+
+
     // The clip as the lanes would draw it, one time round of it
     spec() {
       return this.clip && clipSpec(this.clip, {beats: barBeats(this.$root.timeSig),
@@ -135,13 +150,15 @@ export default {
       if (!d) return []
 
       switch (d.type) {
-      case 'table': return [`${d.count} frames`, `${d.size} samples`]
+      case 'table': return [`${d.count} frames`, `${d.size} samples`,
+        this.tables].filter(Boolean)
       // Not a sample count: a frame document holds descriptions, so what is
       // worth saying is how many shapes and how they were authored
       case 'wt':    return [`${d.frames} frame${d.frames == 1 ? '' : 's'}`,
-        d.kinds].filter(Boolean)
+        d.kinds, this.tables].filter(Boolean)
       case 'wave':  return [d.enc, secText(d.sec),
-        d.channels == 1 ? 'mono' : 'stereo', `${d.rate} Hz`].filter(Boolean)
+        d.channels == 1 ? 'mono' : 'stereo', `${d.rate} Hz`, this.tables]
+        .filter(Boolean)
       // A length only where the curve has one of its own (see mediaSave)
       case 'curve': return [`${d.points.length} points`,
         0 < d.bars ? `${+d.bars.toFixed(3)} bars` : ''].filter(Boolean)
@@ -247,12 +264,17 @@ export default {
     async load() {
       const uri = this.item?.uri
       this.data = this.clip = this.error = null
+      if (this.given && this.seen) {
+        this.data = this.given.data
+        this.clip = this.given.clip ?? null
+        return
+      }
       if (!uri || !this.seen) return
 
       this.loading = true
 
       try {
-        const data = await preview(uri)
+        const data = await preview(uri, this.index)
         const clip = await this.clipOf(uri)
         if (this.item?.uri == uri) {this.data = data; this.clip = clip}
 
