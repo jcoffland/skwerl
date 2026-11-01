@@ -16,6 +16,7 @@ export class SeqUI extends NoteUI {
   static editor = 'SeqEditor'
   static save   = 'BeatSeq'       // a `.skwerl-seq` of the one sequence
   static Edit   = SeqEdit
+  static minRep = 0
 
 
   // As a pattern's, with velocity up the row where the pitch was: an event is

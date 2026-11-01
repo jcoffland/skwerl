@@ -20,6 +20,7 @@ export class NoteUI extends ClipUI {
   static editor = 'NoteEditor'
   static save   = 'PianoRoll'     // a `.mid` of the one pattern
   static Edit   = NoteEdit
+  static minRep = 0
 
   // A pattern's snap in beats -- the stack's own grid, whatever it is set to
   // -- and none of the roll's pitch machinery: no scale to snap to, no

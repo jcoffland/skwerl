@@ -39,7 +39,7 @@ export function drawClip(ctx, spec, rect, {hue, bipolar = false, logTime = false
   // coordinate (see Lane.reps)
   const first = lane.xOf(0)
 
-  for (const k of lane.repeat ? lane.reps(2) : [0]) {
+  for (const k of lane.repeat ? lane.reps(Math.min(2, paint.minRep)) : [0]) {
     ctx.save()
     if (k) ctx.translate(lane.xOf(k) - first, 0)
     paint.overlay(ctx, arg)

@@ -54,6 +54,12 @@ export class ClipUI {
   // and bottom, so a point at either is whole (see Lane.inset)
   static inset = false
 
+  // The narrowest repetition its overlay is still drawn in, in px.  A curve's
+  // points are handles, and a handle a few px from the next one is nothing to
+  // grab; notes and steps are what the clip IS, and a clip drawn empty because
+  // its loop is short reads as one with nothing in it.
+  static minRep = 6
+
   // ...what they ask of the stack beyond what every kind does: a curve's grid,
   // a pattern's snap in beats
   static editHost(stack) {return {}}

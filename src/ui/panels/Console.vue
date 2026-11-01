@@ -62,8 +62,8 @@ export default {
       PanelCtrl.cn-fader(:port="s.gain", :ui="{orient: 'v', label: ' '}")
 
     //- The master has no pan and no switches, but it keeps their rows: without
-    //- them its fader would be 60px longer than every channel's, and a mixer
-    //- whose master does not line up cannot be read against them
+    //- them its fader would be longer than every channel's, and a mixer whose
+    //- master does not line up cannot be read against them
     PanelCtrl.cn-pan(v-if="s.pan", :port="s.pan", :ui="{label: ' '}")
     .cn-pan(v-else)
 
@@ -71,6 +71,9 @@ export default {
       template(v-if="s.enable")
         PanelCtrl(:port="s.enable")
         PanelCtrl(:port="s.solo")
+      template(v-else)
+        .cn-blank
+        .cn-blank
 
     //- The face only shows the name; here is where it is typed
     PanelView.cn-name(v-if="s.label", :el="s.label", :ui="{readonly: false}")
@@ -94,8 +97,11 @@ export default {
   justify-content center
   justify-content safe center
 
+  // A strip gives up width before the panel scrolls, down to about a third of
+  // what it would like
   .cn-strip
-    flex 0 0 64px
+    flex 0 1 64px
+    min-width 22px
     display flex
     flex-direction column
     gap 4px
@@ -122,16 +128,32 @@ export default {
         inset 0
 
     .cn-pan
-      flex 0 0 40px
+      flex 0 0 24px
 
+    // Side by side where the strip has room for both, one above the other where
+    // it has not.  Every strip is as wide as every other, so they all wrap
+    // together, and the master's blanks keep its fader the channels' length.
     .cn-buttons
-      flex 0 0 22px
+      flex 0 0 auto
       display flex
-      gap 4px
+      flex-wrap wrap
+      gap 2px
 
       > *
-        flex 1
+        flex 1 1 14px
+        height 14px
+
+      // A button keeps itself 30px square anywhere else (see ButtonCtrl)
+      .button-ctrl
+        width 100%
+        height 100%
         min-width 0
+        min-height 0
+        font-size 9px
+
+        .ui-icon
+          width 10px
+          height 10px
 
     .cn-name
       flex 0 0 20px

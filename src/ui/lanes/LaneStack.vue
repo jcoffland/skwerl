@@ -2643,7 +2643,7 @@ export default {
           // a loop it is the loop's WIDTH, and every repetition after the first
           // landed a fraction of the way along (Joseph, 2026-09-20).
           const x0   = L.xOf(0)
-          const reps = !r.h ? [] : L.repeat ? L.reps(6) : [0]
+          const reps = !r.h ? [] : L.repeat ? L.reps(paint.minRep) : [0]
           const arg  = {lane: L, rect: r, hue: this.hue,
             picked: this.editOf(li)?.pickedIn(this.idOf(li))}
           const each = part => {
