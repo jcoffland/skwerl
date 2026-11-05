@@ -3,7 +3,7 @@
 // These used to live in UserMedia, which made the registry depend on the local
 // store for rules that are not the local store's: a cloud library hides a
 // dotted name and marks an empty folder exactly the same way (see
-// docs/File_Access.md).  MediaRegistry re-exports them, so nothing that reads
+// docs/Storage.md).  MediaRegistry re-exports them, so nothing that reads
 // them had to move.
 
 export const baseName = path => path.split('/').pop()

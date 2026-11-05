@@ -8,7 +8,7 @@ import {formats as audioFormats, findFormat} from './encode.js'
 // in the media browser's menu, which ask which (Joseph, 2026-09-27).  A
 // wavetable's `.wav` used to be an Export button on two different panels that
 // wrote into the library, which is not what Export means anywhere else (see
-// docs/File_Access.md).
+// docs/Media_Library.md).
 
 // The two forms a shape is kept in.  A `.skwerl-wt` holds the DESCRIPTIONS, so
 // tanh(3*x) comes back as that and not as a fit of it; a `.wav` holds samples,

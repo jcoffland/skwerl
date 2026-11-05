@@ -274,7 +274,7 @@ const MANY = {nes: nesAs, wavetable: wavetableAs}
 // Without a format the bytes the library holds are the bytes that land.  With
 // one, the audio is decoded and encoded on the way out -- which is where a WAV
 // becomes an AAC, and since the wave editor's own file picker went, the only
-// place it does (see mediaTranscode.js, docs/File_Access.md).
+// place it does (see mediaTranscode.js, docs/Media_Library.md).
 export async function exportMedia(uri, fmt = null, opts = {}) {
   const {kind, path} = parse(uri)
 

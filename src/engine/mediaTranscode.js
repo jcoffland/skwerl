@@ -7,7 +7,7 @@ import {encodeStream} from './encode.js'
 //
 // This is where encoding lives now.  It used to be the wave editor's, behind a
 // file picker of its own, so it was reachable from exactly one place and only
-// for the clip that happened to be open (see docs/File_Access.md).
+// for the clip that happened to be open (see docs/Media_Library.md).
 //
 // Length is not a limit, and that is the whole design: the container is walked
 // into packets, the packets are decoded a few at a time, and what comes out

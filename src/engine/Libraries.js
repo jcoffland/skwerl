@@ -352,7 +352,7 @@ class Libraries {
     try {
       // The one write that does not go through the registry: a shipped library
       // is source, and rewriting it is a developer editing the tree rather than
-      // anything the app does with storage (see docs/File_Access.md)
+      // anything the app does with storage (see docs/Storage.md)
       if (lib.builtin) return await media.save(KIND, lib.file, json)
 
       // ...and one the user did not ask for, so no overwrite to confirm: the

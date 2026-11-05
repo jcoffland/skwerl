@@ -46,7 +46,7 @@ export function fileSink(handle) {
 // The library, written in chunks the way a recording is: nothing is held, and a
 // crash leaves an item marked unfinished rather than half a file pretending to
 // be whole.  Chunked writing is why this talks to the store rather than to
-// registry.put -- there is no Blob to hand over (see docs/File_Access.md).
+// registry.put -- there is no Blob to hand over (see docs/Storage.md).
 //
 // It cannot seek, but it can patch a header: putting a chunk again replaces it
 // (see UserMedia.append).  So the chunks at the head of the file are kept,

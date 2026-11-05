@@ -22,7 +22,7 @@ export default {
 
 
   // The gallery's mode while it is up, or null: Open and Save are the same
-  // dialog and only one of them is ever on screen (see docs/File_Access.md)
+  // dialog and only one of them is ever on screen (see docs/Media_Library.md)
   data() {return {browsing: null}},
 
 

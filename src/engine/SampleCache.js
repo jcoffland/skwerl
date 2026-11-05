@@ -1,8 +1,8 @@
 import PageStore   from './PageStore.js'
 import CacheWriter from './CacheWriter.js'
-import {idbPages, cacheKey, sweep} from './idbPages.js'
+import {idbPages, cacheKey, sweep, forget} from './idbPages.js'
 import openSource from './audioSource.js'
-import registry from './MediaRegistry.js'
+import registry, {format} from './MediaRegistry.js'
 
 // Turning a clip too long to hold into one that can be worked on.
 //
@@ -37,6 +37,29 @@ export async function cacheOf(uri) {
 }
 
 
+// Whether the cache at `key` is no longer of what `uri` names.  A source that
+// cannot be reached is not gone: its cache stays.
+async function stale(uri, key) {
+  try {return cacheKey(uri, await registry.item(uri)) != key}
+  catch (e) {return false}
+}
+
+
+// Every cache whose source has gone from under it, for a page coming up after
+// whatever happened while it was closed
+export const forgetStale = () => forget(stale)
+
+
+// ...and as it happens: removed, moved or written again
+registry.onChange((source, kind, path) => {
+  if (kind == 'wavecache') return
+  const changed = kind && format(source, kind, path)
+
+  forget((uri, key) => (!changed || uri == changed) && stale(uri, key))
+    .catch(e => console.log('Sample cache:', e.message))
+})
+
+
 // The blob a uri names, whatever the provider hands back
 export async function blobOf(uri) {
   const raw = await registry.raw(uri)
@@ -68,9 +91,10 @@ export async function buildCache(uri, {onProgress, signal} = {}) {
   const back  = idbPages(key)
 
   await back.clear()
-  await sweep(key)
 
+  // Float32 pages, so what it will take is known before a page is written
   const src = await openSource(await blobOf(uri))
+  await sweep(key, src.length * src.channels * 4)
 
   return writeCache(back, src, {onProgress, signal, source: {uri,
     kind: src.kind}})

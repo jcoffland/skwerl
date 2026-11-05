@@ -2978,7 +2978,7 @@ export default {
     // Written in chunks as it is encoded, the way a recording is: a twelve hour
     // wav is eight gigabytes and there is no Blob to be made of one.  That is
     // the whole reason the save dialog hands back a DESTINATION rather than
-    // taking bytes (see docs/File_Access.md).
+    // taking bytes (see docs/Media_Library.md).
     //
     // Getting a file onto the disk is Export in that same browser now.  This
     // used to carry a file picker of its own, which made the wave editor the one

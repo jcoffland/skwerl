@@ -155,7 +155,7 @@ bank names.
 
 ## Noticed on the way
 
-`docs/File_Access.md` still describes a Type dropdown in the save dialog;
+`docs/Media_Library.md` still describes a Type dropdown in the save dialog;
 it went 2026-09-27 (see `engine/mediaFormats.js`).
 
 

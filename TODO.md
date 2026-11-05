@@ -17,6 +17,7 @@
 - Multi-stage allpass filter like serum 2's diffusor: cutoff, res, drive, stages, pan + visual
 - Crossover 2 or 3 splits high, mid & low freqs.
 - PZ SVF (pole-zero state variable filtering)
+- Metronome
 
 # Sampler / WaveEditor
 - Allow drawing a pitch envelope instead of just flat pitch adjustment.

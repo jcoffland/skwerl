@@ -1,7 +1,7 @@
 import SampleWindow from '../algo/SampleWindow.js'
 import RingBuffer   from './RingBuffer.js'
 import PageStore    from './PageStore.js'
-import {idbPages}   from './idbPages.js'
+import {idbPages, keep} from './idbPages.js'
 import {cacheOf, buildCache} from './SampleCache.js'
 import {TAKE_PAGE}  from '../audio/Sampler.js'
 
@@ -112,11 +112,20 @@ export async function openPaged(uri, cid, {onProgress, serve = true} = {}) {
 // MediaResolve.decodeBanks)
 export function closeSample(cid) {
   if (worker) worker.postMessage({close: {cid}})
-  takes.delete(cid)
+  drop(cid)
 }
 
 
 // --- Takes -------------------------------------------------------------------
+// A take is spared the cache sweep for as long as its Sampler holds it: there
+// is no source to build it again from.  Here and not in the worker that writes
+// it, which has a `keep` of its own the sweep never sees.
+function drop(cid) {
+  keep.delete(takes.get(cid)?.key)
+  takes.delete(cid)
+}
+
+
 // The Sampler announced one.  What comes back is what it needs to start
 // flushing: the ring, and how much of the take is already on disk.
 export async function openTake(cid, desc, {rate, channels, samples}) {
@@ -127,7 +136,9 @@ export async function openTake(cid, desc, {rate, channels, samples}) {
   const take = {key, from, rate, channels, done: null}
 
   take.ready = new Promise(r => take.resolve = r)
+  drop(cid)
   takes.set(cid, take)
+  keep.add(key)
 
   server().postMessage({take: {cid, key, ring, rate, channels, page: TAKE_PAGE,
     window: desc, run}})

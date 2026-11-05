@@ -956,7 +956,7 @@ export default {
     // what was loaded: a project opens, a library file is loaded, a sample or a
     // wavetable opens in its editor, and anything else is shown in the tree.
     // It is also the way in off the disk, through the browser's own Import
-    // (see docs/File_Access.md).
+    // (see docs/Media_Library.md).
     async onPick(files) {
       this.browsing = null
       const item = files?.[0]

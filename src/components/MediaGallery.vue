@@ -28,7 +28,7 @@ import {ftiOfFTM}    from '../algo/famitracker.js'
 // The one file dialog.  Opening, saving and picking a folder are the same three
 // questions -- which library, which folder, which name -- so they are the same
 // dialog in three modes rather than four dialogs that disagree (see
-// docs/File_Access.md).
+// docs/Media_Library.md).
 //
 // The media tree as a gallery: the same rows the left panel builds, drawn as a
 // folder list beside a grid of previews.
@@ -427,7 +427,7 @@ export default {
     //
     // Never disk first, which is what it used to do: SOURCES lists `disk`
     // before `user` and this took the first row with files in it, so every
-    // Open in the app landed in shipped media (see docs/File_Access.md).
+    // Open in the app landed in shipped media (see docs/Media_Library.md).
     start(src = this.src) {
       const at   = src && parse(src)
       const kind = this.spot.kinds[0]
@@ -648,7 +648,7 @@ export default {
 
     // The destination, not the write.  Whoever asked for this dialog owns the
     // bytes -- a wave editor streams eight gigabytes into the slot chosen here
-    // and there was never a Blob to hand over (see docs/File_Access.md).
+    // and there was never a Blob to hand over (see docs/Media_Library.md).
     async commitSave() {
       const dest = this.dest
       if (!dest) return
@@ -824,7 +824,7 @@ export default {
 
     // Out to disk, encoding on the way where a form was chosen.  The only
     // door to the disk there is now: the wave editor's own file picker is gone
-    // and this is what replaced it (see docs/File_Access.md).
+    // and this is what replaced it (see docs/Media_Library.md).
     async onExport() {
       let fmt = null
       if (this.convert && !(fmt = await this.askFormat('Export'))) return

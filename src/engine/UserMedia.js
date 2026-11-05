@@ -14,7 +14,7 @@ import {hidden, isDir, isVersion, DIR} from './mediaPath.js'
 // left `done: false` by a crash is an orphan for the owner to close out.
 //
 // One store of several: what the app asks of any of them is in
-// docs/File_Access.md, and nothing above MediaRegistry names this one.
+// docs/Storage.md, and nothing above MediaRegistry names this one.
 
 const DB   = 'skwerl-media'
 const VER  = 1

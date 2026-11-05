@@ -6,24 +6,26 @@ import user from './UserMedia.js'
 //
 // A cache and not a library: what is here can always be built again from the
 // source it was built from, so it is dropped without asking when it is stale
-// or when there are too many of them.  What it costs is real -- eight gigabytes
+// or when there is too much of it.  What it costs is real -- eight gigabytes
 // for a twelve hour clip -- and a user who never opens that clip again should
 // not be carrying it.
 //
 // The one place that names the local store on purpose, rather than going
 // through MediaRegistry: this must NOT follow the source the library is kept in
-// (see docs/File_Access.md).  Eight gigabytes of rebuildable int16 pages is not
+// (see docs/Storage.md).  Eight gigabytes of rebuildable int16 pages is not
 // something to put on a network, and `wavecache` was never a media kind.
 
 const KIND = 'wavecache'
 
-// How many clips keep a cache.  Small: these are big, and the one being
-// edited is the one that matters.
-const KEEP = 3
+// The share of the origin's quota the caches may hold between them.  Bytes,
+// not a count: a cache is anything from a few megabytes to sixteen gigabytes,
+// and the library shares the quota.
+const SHARE = 0.5
 
-// Stores the sweep must not take, whatever their age.  A take being recorded is
-// one: its pages are the master and there is no source to build them again from
-// (see SampleServer).
+// Stores the sweep must not take, whatever their age.  A Sampler's take is one,
+// for as long as the Sampler holds it: its pages are the master and there is no
+// source to build them again from.  Main thread only, where the sweep runs (see
+// samplePages).
 export const keep = new Set()
 
 
@@ -58,16 +60,32 @@ export const caches = async () =>
   (await user.all(KIND)).sort((a, b) => b.mtime - a.mtime)
 
 
-// Drop the ones past KEEP, and anything a crash left half written.  Run before
+// Keep the newest that fit in SHARE, less the `need` bytes `except` is about
+// to be written with, and drop anything a crash left half written.  Run before
 // an import rather than after: the point is to have the room.
-export async function sweep(except = '') {
-  const spare = path => path == except || keep.has(path)
-  const all   = await caches()
-  const live  = all.filter(i => i.done && !spare(i.path))
+export async function sweep(except = '', need = 0) {
+  const {quota} = await user.usage()
+  let room = (quota ? quota * SHARE : Infinity) - need
 
-  for (const item of all)
-    if (!spare(item.path) && (!item.done || KEEP <= live.indexOf(item)))
+  for (const item of await caches()) {
+    if (item.path == except) continue
+    room -= item.size ?? 0
+
+    if (!keep.has(item.path) && (!item.done || room < 0))
       await user.remove(KIND, item.path)
+  }
+}
+
+
+// A cache whose source is gone, moved or written again can never be read: it
+// is only ever looked up under what its source is now (see cacheKey).  `gone`
+// is told the source's uri, and answers whether it no longer matches.
+export async function forget(gone) {
+  for (const item of await caches()) {
+    const uri = item.meta?.source?.uri
+    if (uri && !keep.has(item.path) && await gone(uri, item.path))
+      await user.remove(KIND, item.path)
+  }
 }
 
 

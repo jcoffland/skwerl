@@ -11,15 +11,18 @@ import AudioRecorder, {recordFormat}    from './AudioRecorder.js'
 //    mid-take; once things go quiet it stops rather than rolling over into
 //    another clip, or an engine left running overnight fills the list with
 //    silence.  It stays armed: the next input starts a fresh take.
-//  - Storage is finite, so when the origin's quota gets tight the oldest
-//    recordings go first, and only if there is nothing left to drop does
-//    recording stop.
+//  - Storage is finite, so when what is left of the origin's quota cannot hold
+//    the next few minutes of the take, the oldest recordings go first, and
+//    only if there is nothing left to drop does recording stop.  Room, not a
+//    fraction: the quota is shared with the whole library, and 80% of it can
+//    still be hours of audio.
 
 const SLICE   = 5        // s of audio per stored chunk
 const CAP     = 3600     // stop after this long, once input has gone quiet
 const IDLE    = 60       // ...which means no input for this many seconds
 const WAKE    = 1000     // ms of input before an idle stop takes up again
-const QUOTA   = 0.8      // fraction of the quota that counts as full
+const AHEAD   = 300      // s of the take that must still fit
+const FLOOR   = 64 << 20 // bytes that must still fit, however slow the take
 const GUARD   = 6        // check the quota every N chunks
 const EVENTS  = ['pointerdown', 'keydown', 'wheel']
 
@@ -191,15 +194,16 @@ export default class AutoRecorder {
         await this.close()
         this.onMessage('Auto-recording stopped — nothing played for a while')
 
-      } else if (!(chunks % GUARD)) await this.guard()
+      } else if (!(chunks % GUARD)) await this.guard(bytes / sec)
 
     } finally {this.busy = false}
   }
 
 
-  async guard() {
+  // rate: bytes a second of the take so far
+  async guard(rate) {
     const {usage, quota} = await RecordingStore.usage()
-    if (!quota || usage < quota * QUOTA) return
+    if (!quota || Math.max(FLOOR, rate * AHEAD) < quota - usage) return
 
     const old = (await RecordingStore.list()).filter(r => r.id != this.id)
 

@@ -8,7 +8,7 @@ import {ZipWriter, ZipReader} from './zip.js'
 // back out of it.
 //
 // The one pair that is always a FILE on disk, whatever is holding the library
-// (see docs/File_Access.md): a backup of a store is the one thing that cannot
+// (see docs/Storage.md): a backup of a store is the one thing that cannot
 // go through one.
 //
 // manifest.json is the archive; the reader trusts it rather than the entry

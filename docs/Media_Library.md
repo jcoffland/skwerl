@@ -1,186 +1,42 @@
 # Media Library
 
-One browser for every kind of data Skwerl holds: wavetables, samples, curves,
-MIDI, projects, component libraries and recordings.  Today each of these has its
-own storage and its own (or no) UI.  This unifies them behind one registry, one
-tree in the left panel, one gallery dialog, and one drag-and-drop payload.
+One browser for every kind of data Skwerl holds -- projects, component
+libraries, samples, MIDI, wavetables, curves, sequences, EQ settings,
+recordings -- and one way to open, save, import and export any of them.
 
-## Model
+This is what the user sees.  Where the data lives, how it is addressed and how
+it reaches a server is [Storage.md](Storage.md).
 
-Two axes, **kind** and **source**:
 
-```
-kind   = wavetable | sample | curve | midi | project | library | recording
-source = disk | user | cloud
-```
+## Principle
 
- - `disk` — shipped with Skwerl, read-only.  Files under the media root.
- - `user` — created and managed by the user, in the browser.
- - `cloud` — a third source, later.  See `Cloud_Library.md`.
+**Save and Open mean the library.**  Both are the gallery, opened where the
+thing being saved or opened belongs.  No editor owns a file dialog and nothing
+outside the gallery writes to disk.
 
-An item is `{kind, source, path, name, size, mtime}`.  `path` is relative to its
-kind's root, so `cymatics/Bass/Growl 01.wav` under `disk/wavetable`.
+**Import and Export mean disk.**  They are in the gallery's footer and nowhere
+else.  Getting a file in or out of Skwerl is one operation on the library, not
+a second save path bolted to whatever editor is open.
 
-### URIs
+Three exceptions, all deliberate:
 
-A project references media by URI, never by content:
+ - **Workspace Import/Export** is always disk: a backup of the whole store
+   cannot go through one.
+ - **Project Import/Export** on the main menu is disk too: the loaded project,
+   in or out, without going through the library (Joseph, 2026-09-27).  An
+   imported project has no slot, so its first Save asks for one.
+ - **Dev-server writes** -- a shipped library or a class face written back into
+   `media/` -- are for developing Skwerl (`server/MediaServer.js`,
+   `Libraries.store`).
 
-```
-<source>:<kind>/<path>
+`KINDS` (`mediaKinds.js`) is written in the order the app shows them, and the
+tree, the gallery and the icon strip all walk it, so one edit moves all three.
 
-disk:wavetable/cymatics/Bass/Growl 01.wav
-user:curve/Slow Rise
-cloud:sample/9f3a1c2e
-```
 
-Kind is explicit even though the consuming element usually implies it: a Sampler
-takes either a `sample` or a `recording`, and the cloud will address the two
-differently.
+## Tree -- left panel
 
-The rule from `MediaResolve.js` holds throughout: **the project stores the URI,
-the samples are a cache.**  A 1.4MB table in an undo entry is stored twice, with
-its inverse, and blows the storage quota on the next autosave.
-
-Existing projects store a bare path meaning `disk:wavetable/<path>`; the
-resolver keeps that reading so the checked-in `.skwerl` files still load.
-
-## Stores
-
-Every source implements the same interface, and `MediaRegistry` fans out by
-source.  **The interface, and the rule that nothing above the registry names a
-store, are in [File_Access.md](File_Access.md)** — the sketch that was here was
-five methods and the app needs twenty.
-
-```js
-registry.list(filter)  // filter: {kind, source, text, dirs}
-registry.raw(uri)      // ...and bytes/text/json over it
-registry.preview(uri)
-registry.put(kind, path, data, meta, source)
-```
-
-`MediaLibrary.js` is the disk store, `UserMedia.js` the browser's own, and
-`cloud` is the third (see `Cloud_Library.md`).  Which one a plain write goes to
-is `registry.defaultSource`, and moving it is the whole of swapping the storage
-medium.
-
-## Disk source
-
-`SKWERL_MEDIA` defaults to `<project>/media` instead of the working directory.
-Each kind is one subdirectory; nothing outside it is reachable.
-
-```
-media/wavetables/   .wav
-media/samples/      .wav
-media/curves/       .skwerl-curve
-media/midi/         .mid
-media/projects/     .skwerl
-media/libraries/    .skwerl-lib
-```
-
-Moving the existing tree is `mv wavetables media/wavetables`.
-
-Every `.skwerl-lib` under `media/libraries` is loaded as a built-in library, so
-the shipped default is not a special case any more -- dropping a library file in
-adds it, exactly as dropping a `.wav` in adds a wavetable.
-
-### In git
-
-Audio never goes in git.  Small text kinds do, so a default set of curves ships
-with the source:
-
-```gitignore
-/media/wavetables
-/media/samples
-```
-
-`scripts/MakeDefaultTables.js` writes `media/wavetables/skwerl/Default.wav`, which
-stays generated and ignored.
-
-### Serving
-
-Dev is unchanged in shape: `src/server/MediaServer.js` stays a Vite plugin, walking
-the media root live and generating previews on demand into `.cache/media`.
-
-A build has no backend, so `src/server/BuildMedia.js` emits a static tree into
-`dist/media`: `index.json` per kind, the files themselves, and pre-generated
-previews under the same names the dev server uses.  The disk provider cannot
-tell the two apart.
-
-Which files ship is an explicit list, `media/shipped.json` (in git): globs keyed
-by the directory they live in — a `npm run build` must not copy the 1.9GB of
-third-party wavetables a developer has locally.  A directory with no entry ships
-nothing, and an unrecognised key is reported rather than silently ignored.
-
-## User source
-
-One IndexedDB database, `skwerl-media`, holding every user-owned kind.  There is
-no migration path: localStorage `libraries` and `project`, and the
-`skwerl-recordings` database, are replaced outright.
-
-```
-items   {kind, path}  -> {kind, path, name, size, mtime, meta, done}
-blobs   [kind, path, seq] -> Blob
-```
-
-The chunked `blobs` store is what `RecordingStore` already does and why: a clip
-is written as it arrives, so memory stays flat however long the engine runs and
-a recording survives the tab dying.  Every other kind writes one chunk.
-`done: false` marks a write still in progress; recovery closes out orphans on
-load exactly as it does now.
-
-Session state that is not media — settings, panel sizes, the open breadcrumb —
-stays in localStorage.
-
-### Folders
-
-A folder is part of a path, so one with anything in it needs nothing to exist.
-An empty one is a marker item, `<folder>/.dir`: dotted, so it is hidden like
-the autosaved session, and turned back into a folder by `tree()`.  Being an
-item is also what carries a folder through a workspace export.
-
-Moving an item is `UserMedia.move`, which re-keys the record, its chunks and
-its preview in one transaction — a chunk at a time, since a twelve hour
-recording is thousands of them.  The store refuses to move onto an occupied
-path; deciding what an overwrite means is `registry.move`'s, which asks the same
-question a save does and drops what stood there only once it has an answer.
-
-The uri changes either way, so a project referencing what moved no longer finds
-it, and the error panel's Locate… is what puts it back.  Moving and renaming
-were projects only from 2026-09-19 to avoid that; since 2026-10-12 any of the
-user's own items can be reorganised and the broken reference is accepted
-(`canMove` in `mediaRename.js`).
-
-New Folder, Rename…, Rename Folder…, Move… and Delete Folder are on the tree's
-context menu, and an item dragged onto one of the user's folders moves there —
-the same mover either way (`LibraryTree.moveTo`).  Renaming a folder is
-`registry.moveDir`, which re-keys everything under the prefix and asks about
-collisions once rather than once per file.  The gallery's `folder` mode makes it
-a folder picker (writable libraries only) and is what Move… opens.
-
-### Recordings and `recent`
-
-Automatic recordings are written into `recent`, and that folder is the whole of
-what the ten-clip limit and the quota guard can see (`RecordingStore`).  Moving
-a clip anywhere else is what keeping it means: nothing in the recorder can
-reach it again.  The folder is created with the first take and outlives the
-last one.  A song render is written into `renders` instead, which nothing
-prunes (2026-10-12).
-
-### The autosaved project
-
-`storeProject()` currently writes synchronously to localStorage on every graph
-command.  IndexedDB is async, so it becomes a debounced write to a reserved slot
-(`user:project/.session`).  This is the fix for the 5MB quota that forces media
-out of the undo history in the first place; the rule stays anyway, because an
-undo entry holding samples is wasteful regardless of where it lands.
-
-## UI
-
-### Tree — left panel
-
-`LibraryTree.vue` grows from component libraries to everything: source over kind
-over folders over items.  A search box filters the whole tree by name, by kind,
-or both:
+`LibraryTree.vue`: source over kind over folders over items.  A search box
+filters the whole tree by name, by kind, or both:
 
 ```
 growl              name match
@@ -194,19 +50,35 @@ out.  Selecting an item previews it in the box at the bottom.
 Folders start closed and only what is open is rendered -- the tree runs to
 thousands of files.  A search opens everything, having filtered it first.
 
-A strip of kind icons under the search filters to one kind, and opens that
-kind's own rows so one click shows something -- but not its folders, one of
-which holds fifteen hundred tables.  An empty kind is left out entirely, unless
-it is the one being filtered for: there it is the answer, and it is the branch a
-file is dropped on to force its kind.
+A strip of kind icons under the search filters to one kind and opens that
+kind's own rows, but not its folders, one of which holds fifteen hundred
+tables.  An empty kind is left out unless it is the one filtered for: there it
+is the answer, and the branch a file is dropped on to force its kind.
 
-Component libraries are the one kind listed by what is *loaded* rather than by
-its files: a library is a container the tree opens (library over category over
-component, as the palette groups them), and only a loaded library has contents
-to show.  Built-in libraries come from `media/libraries`, user libraries from
-the store, so each still appears under the source it came from.
+Component libraries are listed by what is *loaded* rather than by file: a
+library is a container the tree opens (library over category over component,
+as the palette groups them).  Built-in libraries come from `media/libraries`,
+the user's from the store, each under the source it came from.  The panel
+builds those rows itself and splices them in at `library`'s place in `KINDS`
+(`LibraryTree.sourceRows`).
 
-### Preview box
+### Folders
+
+New Folder, Rename…, Rename Folder…, Move…, Delete Folder and History… are on
+the tree's context menu.  An item dragged onto one of the user's folders moves
+there -- the same mover as Rename… and Move… (`LibraryTree.moveTo`), so they
+cannot come to differ.  Any of the user's own items can be moved (Joseph,
+2026-10-12); until references are identities (see Storage.md, Part 2) a move
+breaks the projects using the item until Locate… points them back.
+
+A media drag means two things by where it lands -- copy into a component on
+the grid, move into a folder in the library -- so `startMediaDrag` allows
+`copyMove` and each target names its own effect.  Only the kinds in a drag are
+readable during `dragover`, so the kind decides whether a branch takes it and
+the drop filters to what it can move.
+
+
+## Preview box
 
 `MediaPreview.vue` dispatches on kind, reusing what already draws each thing:
 
@@ -218,147 +90,218 @@ the store, so each still appears under the source it came from.
 | midi | mini piano roll |
 | project | name, author, BPM, component count |
 | library | component count |
-| component (library entry) | `GridComponent`, as today |
+| component (library entry) | `GridComponent` |
 
-Previews for user assets are generated in the browser and cached in the store,
-the way the dev server caches disk previews on disk.
+Previews of the user's own items are generated in the browser and cached
+beside them; shipped ones are generated by the dev server or the build.  A
+cached preview carries `_v`, and `mediaPreview.tablePreview` asks that shape
+rather than the source.
 
-A sample or a recording can be played from here -- the button in the footer or
-the waveform itself -- with a playhead over the wave while it runs.  That goes
-through `mediaAudio.js`, a plain `AudioContext` rather than the engine: this is
-a file being listened to, not part of the patch, and routing it through the
-worklet graph would mean building a component to hold it first.  One thing plays
-at a time, changing the selection stops it, and the decoded buffer is kept for
-the session since a long clip costs seconds to decode.  Gallery tiles have no
-transport -- four hundred play buttons is not a transport.
+A sample or a recording plays from here -- the footer button or the waveform
+-- with a playhead while it runs.  That is `mediaAudio.js`, a plain
+`AudioContext` and not the engine: a file listened to, not part of the patch.
+One thing plays at a time, changing the selection stops it, and the decoded
+buffer is kept for the session.  Gallery tiles have no transport.
 
-### Gallery — dialog
 
-`MediaGallery.vue` is the same registry and the same tree, rendered as a gallery
-of cards instead of rows.  There is one dialog; `WavetableBrowser.vue` and
-`WavetableCard.vue` are gone.
+## The gallery -- the one file dialog
 
-It grew from a browser into **the** file dialog — three modes, a place to open
-at, a name and a type to save under, and transcoding.  That is
-[File_Access.md](File_Access.md), and it is where anything about opening or
-saving belongs now.
-
-Both views build their rows in `mediaTree.js`, and both draw a tile with
+`MediaGallery.vue` is the same registry and the same tree as cards instead of
+rows, in three modes -- `open`, `save` and `folder` (the writable library only,
+for Move…).  Both views build their rows in `mediaTree.js` and draw tiles with
 `MediaPreview`, so they cannot drift apart.  The gallery's tree holds folders
-only (`dirsOnly`): it navigates, and the grid is where files are picked, so a
-file row there would be a second and worse way to do it.  Tiles decode lazily as they scroll
-into view -- a folder of 200 tables must not cost 200 decodes to open -- and a
-node shows everything beneath it, capped, so selecting a kind is a useful thing
-to do rather than an empty folder.
+only: it navigates, and the grid is where files are picked.  Tiles decode as
+they scroll into view, and a node shows everything beneath it, capped.
 
-The existing behaviour is kept: arrow keys walk the gallery, selection
-auditions, Enter or double-click commits, Escape is swallowed before it reaches
-the app's own handler.
+Arrow keys walk the gallery, selection auditions, Enter or double-click commits,
+Escape is swallowed before the app's own handler.
+
+**Open** emits `pick` with every selected item.
+
+**Save** adds a name field, a Type dropdown and New Folder, and **emits a
+destination rather than writing one**:
+
+```js
+{source, kind, path, format}
+```
+
+The path carries its extension, from the same Type the format is chosen by, so
+nothing downstream re-derives it.  That is what lets the wave editor stream
+eight gigabytes into the place chosen instead of handing the dialog a Blob it
+could not hold.  The dialog is looking at the folder, so it asks the overwrite
+question there; `registry.confirm` stays for writes no dialog is part of.
+
+Every holder renders the same line:
+
+```pug
+MediaGallery(v-if="browsing", :mode="browsing", :place="mediaPlace",
+  :name="mediaName", @pick="onPickMedia", @save="onSaveMedia",
+  @audition="onAuditionMedia", @close="onCloseBrowser")
+```
+
+`browsing` is the mode while the dialog is up, or null.
+
+**The footer slot.**  A caller may hand the footer controls of its own -- the
+wave editor's whole clip or selection.  The footer displays them; their state
+and meaning belong to the caller, which keeps one kind's question out of every
+other kind's dialog.
+
+**Type.**  A kind with more than one on-disk form gets a dropdown, and that is
+the only place the choice lives -- a wavetable as a `.skwerl-wt` document or a
+Serum-style `.wav`.  What a kind can be written as is
+`mediaFormats.saveFormats(kind)`; audio is asked of the browser, since which
+codecs a machine encodes is its own answer.  Which savable a Type writes is
+`savableFor(type, formatID)`.
+
+**Asking, twice over.**  Acting on the dialog's answer can open it again:
+opening a project with unsaved work asks to save, and one with no slot asks
+where.  So `App.openBrowser` resolves with the answer, not the outcome -- the
+first browser is finished before the second starts.
+
+### Places
+
+**A place is a purpose, not a folder.**  A Distortion opening a wavetable
+should land in the distortion tables and still be one click from every
+wavetable there is.
+
+```js
+// engine/mediaPlaces.js
+export const PLACES = {
+  distortion: {kinds: ['wavetable'], dir: 'distortion'},
+  wavetable:  {kinds: ['wavetable']},
+  sample:     {kinds: ['sample', 'recording']},
+  impulse:    {kinds: ['sample', 'recording'], dir: 'reverbs/im'},
+  ...
+}
+```
+
+A call site names the place and nothing else.  `kinds` is the whole of what the
+browser offers; the kind strip (`MediaKinds.vue`) narrows within it, starts
+unset, and appears only where the place takes more than one kind.  `dir` is
+where the gallery opens, falling back to the kind's root when that folder holds
+nothing.
+
+Where you were is remembered per place, falling back to per kind -- the
+selected node and the open folders, in localStorage, remembered on the way and
+not on close, since Escape dismisses as often as a button.  The gallery opens at
+the first of these that resolves:
+
+1. the `src` it was given -- the item already loaded
+2. the remembered node for this place
+3. the place's `dir` -- the user's first, then the shipped one
+4. the remembered node for the place's first kind
+5. the first branch of the library with anything in it
+
+Never the shipped source first: every Open in the app would land in shipped
+media.
+
+
+## Transcoding
+
+Audio arrives compressed and leaves compressed, and neither is an editor's
+business.
+
+ - **Import** takes every format the app can decode -- `flac`, `mp3`, `m4a`,
+   `mp4`, `ogg`, `oga`, `webm` and `wav`.  `mediaAudio` decodes short files
+   with `decodeAudioData` and `audioSource` demuxes the containers for long
+   ones.
+ - **Export** gets the same Type dropdown and encodes on the way out
+   (`encode.formats`, `encodeStream`), with progress and cancel.  Exporting an
+   item as what it already is copies the bytes.
+ - **Transcode** on a library item is that encode written back **beside the
+   original** -- the same audio in another form.  Somewhere else is a Save.
+
+Neither holds the audio: `mediaTranscode.js` walks the container into packets,
+decodes a few at a time and hands them to the encoder, so twelve hours
+transcodes in the memory five seconds does.  Into the library it streams into a
+chunked item; out to disk it streams into the file picked where
+`showSaveFilePicker` exists, and holds the result where it does not (Firefox,
+Safari).  The picker is offered for one item only: it needs transient
+activation and there is one click.
+
+### FLAC
+
+A flac loads anywhere a wav does, read here rather than by the browser:
+`algo/FlacFile.js` decodes it, `algo/audioFile.js` picks the reader by magic for
+the whole-file path, and `audioSource.openFLAC` walks it a frame at a time for
+the paged one.  No writing -- there is no encoder.
+
+Not WebCodecs, on purpose.  A FLAC frame carries no length, so finding one is
+most of decoding it; having done that, a frame's byte offset is an exact resume
+token -- no pre-roll, and the header CRC confirms an offset from an old index
+really is a frame.  It also makes the import path testable in Node against the
+wav each file was encoded from (`test/flac.js`, `test/cache.js`).
+
+
+## The project
+
+A project is media, and Save means what it means everywhere else.
+`projectURI` is tracked beside `project` and stored with the autosaved session,
+so a reload goes on saving where it left off.
+
+ - **Save** writes to that slot: no dialog, no prompt.  With no slot it falls
+   through to Save As.  Dead while nothing changed; the guard is in
+   `App.saveProject`, not `saveProjectNow`, since Save As on an untouched
+   project still has a copy to make.
+ - **Save As…** is the gallery in save mode; **Open** in open mode.
+ - **Revert** reopens the slot, dropping what changed since the last save.
+ - A `.skwerl` on or off disk is Import/Export, like anything else.
+
 
 ## Drag and drop
 
-The palette sets `dataTransfer.setData('comp', type)`.  Media adds
-`setData('media', uri)`.
-
-`getData()` is unreadable during `dragover`, but `dataTransfer.types` is — so
-the drag also sets an empty entry named `media/<kind>`.  A target that only
-takes wavetables can then accept or reject before the drop, which is what drives
-the highlight.
-
-A drop target must cancel `dragenter` as well as `dragover` and name the effect;
-see the comment on `Grid.acceptDrag` for what happens otherwise.
-
-### Targets
+The palette sets `dataTransfer.setData('comp', type)`; media adds
+`setData('media', uri)`.  `getData()` is unreadable during `dragover` but
+`dataTransfer.types` is not, so the drag also sets an empty `media/<kind>`
+entry and a target taking only wavetables can accept or reject before the drop.
+A target must cancel `dragenter` as well as `dragover` and name the effect (see
+`Grid.acceptDrag`).
 
 | kind | onto the grid | onto an element |
 |---|---|---|
-| wavetable | new Wavetable at the drop point | `Wavetable3D` — sets `data.src` |
-| curve | new Curve | `Curve` — replaces `data.points` |
-| midi | new PianoRoll | `PianoRoll` — replaces the current bank |
-| project | open it (confirm if modified) | — |
-| sample, recording | new Sampler | Sampler waveform — loads the buffer |
-| component | insert a reference, as today | — |
+| wavetable | new Wavetable at the drop point | `Wavetable3D` -- sets `data.src` |
+| curve | new Curve | `Curve` -- replaces `data.points` |
+| midi | new PianoRoll | `PianoRoll` -- replaces the current bank |
+| project | open it (confirm if modified) | -- |
+| sample, recording | new Sampler | Sampler waveform -- loads the buffer |
+| component | insert a reference | -- |
 
-A kind with no target is not draggable at all: an item that can be picked up and
-never put down is worse than one that cannot be picked up.  Libraries are not in
-the table because every library file is loaded at startup — there is never one
-sitting in the tree waiting to be dropped.
+A kind with no target is not draggable.  Libraries are not in the table: every
+library file is loaded at startup.  An element that declines a drop lets it
+through to the grid, so a curve dropped on a wavetable is a miss, not an error.
 
-An element that declines a drop lets it through to the grid, where the ordinary
-placement rules apply, so dropping a curve on a wavetable is a miss rather than
-an error.
+The grid reads dragged items on the first dragover that brings them
+(`Grid.carryMedia`, `App.mediaComps`) and carries what they build as a palette
+drag is carried: previewed under the cursor, several stacked, parting what is
+in the way (`DragGridAction`).  Over a component whose face takes one of the
+kinds, the preview backs out and that face gets the drop.  A drop that beats
+the reads is placed by `App.onMediaDrop`.
 
-A media item has to be read before the component around it can be built.  The
-grid reads the dragged items on the first dragover that brings them
-(`Grid.carryMedia`, `App.mediaComps`).  It then carries what they build as a
-palette drag is carried: previewed under the cursor, several stacked, parting
-what is in the way (`DragGridAction`).  Over a component whose face takes one of
-the kinds, the preview backs out and that face gets the drop.  This is judged by
-the layout before any push.  A drop that beats the reads is placed by
-`App.onMediaDrop`, as before (2026-09-27).
+The browser's drag image is fixed at drag start, so it is hidden and
+`mediaDrag.startMediaDrag` draws a box of the names under the pointer; a target
+drawing its own preview hides it (`previewing()`).
 
-The browser's drag image is fixed when the drag starts, so it is hidden.
-`mediaDrag.startMediaDrag` puts a box of the items' names under the pointer
-instead.  A target drawing its own preview of the drop hides the box for that
-dragover (`previewing()`): the grid, and a Lanes panel's ghost clips.  The URIs
-are kept (`draggedURIs`), because `getData()` cannot read them until the drop.
+Element drops are handled in `UIView.vue`; the element does the work through
+`onMediaDrop(uri)`, since it owns what its data means.  Which kinds an element
+takes is declared by the component (`media` on the ui entry): a waveform on a
+Sampler is loadable, on an Oscilloscope a display.  Turning an item into
+component data is `mediaDrop.js`; every drop is one undoable command.  A
+wavetable carries only its uri; a curve and a MIDI pattern are stored inline.
 
-Element drops are handled in `UIView.vue`, which already dispatches per element
-type and knows the `compID`/`port` an edit needs; the element itself does the
-work through an `onMediaDrop(uri)` method, since it owns what its data means.
-Which kinds an element takes is declared by the component (`media` on the ui
-entry) rather than implied by the element type: a waveform on a Sampler is
-loadable, the same waveform on an Oscilloscope is a display.
-Turning an item into component data is `mediaDrop.js`, shared by both ends.
-
-Every drop is one undoable command.  A wavetable carries only its URI; a curve
-and a MIDI pattern are small enough to store inline, which is how those
-components already work.
 
 ## Getting things into the library
 
-Two ways in, plus recordings, which arrive on their own.
+**From the desktop** -- drop files on the tree, or Import.  The extension names
+the kind, except that a wavetable and a sample are both WAVs: a Serum-style
+table declares its frame size in a `clm ` chunk (`mediaImport.fileKind`).
+Dropping onto a branch says which kind you meant and wins; onto a folder
+imports into it.  Built-in is read-only, so a drop there is a drop on nothing.
 
-**From the desktop** — drop files on the tree, or use Import.  The extension
-names the kind, with one exception: a wavetable and a sample are both WAVs.  A
-Serum-style table declares its frame size in a `clm ` chunk, so that is what
-tells them apart when nothing else does.  Dropping onto a branch of Mine says
-which kind you meant and wins, and dropping onto a folder imports into it.
-Built-in is read-only, so a drop there is a drop on nothing.
+**From a component** -- one whose data is a library kind offers Save to Library
+on its context menu: a Curve's shape, a piano roll's patterns.  The project
+saves the same way from the main menu.  `mediaSave.js` is the mirror of
+`mediaDrop.js`.
 
-Compressed audio comes in as itself — an MP3 is a sample like any other, and
-turning one into a WAV is the browser's Transcode (see `File_Access.md`).
-
-**From a component** — a component whose data is a library kind in its own
-right offers Save to Library on its context menu: a Curve's shape, a piano
-roll's patterns.  The project itself saves the same way, from the main menu.
-Both go through the same browser as Open does, in save mode.  `mediaSave.js` is
-the mirror of `mediaDrop.js`.
-
-Anything that writes announces it (`registry.onChange`), so the tree refreshes
-itself rather than being told by whoever did the writing.  A recording appears
-when it is finalized, not on every chunk.
-
-## New work, beyond plumbing
-
- - ~~**Sampler load.**~~ `MediaResolve` decodes by what the uri says the item
-   is: a wavetable becomes a band-limited pyramid, a sample becomes plain
-   channel data at the engine's rate (resampled if the file disagrees), and the
-   Sampler takes it in `onEdit`.  A loaded sample survives the reset input --
-   it is what the component is set to, not something recorded into it.
- - ~~**Curve and MIDI as assets.**~~ A `.skwerl-curve` format (points, as
-   stored), and a Save to Library path from both editors.  `MIDIFile.js`
-   already reads and writes `.mid`.
- - ~~**Multiple projects.**~~ Save to Library from the main menu, and a project
-   in the tree opens when dropped on the grid.
-
-## Phases
-
-0. ~~Media root move, multi-kind media server, `BuildMedia.js`~~
-1. ~~Registry, `UserMedia` store, unified tree, preview box~~
-2. ~~`MediaGallery`, replacing `WavetableBrowser`~~
-3. ~~Drag and drop to grid and to elements~~
-4. ~~Saving user assets: curves, MIDI, projects, file import onto the tree~~
-5. ~~Sampler load~~
-6. ~~One dialog for every open and save — see `File_Access.md`~~
-7. Cloud — see `Cloud_Library.md`
+**Recordings** arrive on their own (see Storage.md).  Anything that writes
+announces it (`registry.onChange`), so the tree refreshes itself; a recording
+appears when it is finalized, not on every chunk.

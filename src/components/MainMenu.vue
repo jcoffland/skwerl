@@ -26,7 +26,7 @@ const ITEMS = [
     dead: root => !root.modified || !root.projectURI},
   {sep: true},
   // The pairs that are always a FILE.  Everything else opens and saves in the
-  // library (see docs/File_Access.md).
+  // library (see docs/Media_Library.md).
   {action: 'import-project',   icon: 'upload',      label: 'Import Project…'},
   {action: 'export-project',   icon: 'download',    label: 'Export Project…'},
   {action: 'export-space',     icon: 'download',    label: 'Export Workspace…'},

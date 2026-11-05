@@ -5,11 +5,12 @@ import {thin} from './versions.js'
 import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
-// Sources are `disk` (shipped, read-only), `user` (this browser) and, later,
-// `cloud` -- see docs/Cloud_Library.md.  Everything above this module works in
-// URIs and never talks to a store directly.
+// Sources are `disk` (shipped, read-only) and `user` (this browser); a server
+// is to be a copy of the same library, not a third -- see docs/Storage.md.
+// Everything above this module works in URIs and never talks to a store
+// directly.
 //
-// What a store has to implement is in docs/File_Access.md.  The optional half
+// What a store has to implement is in docs/Storage.md.  The optional half
 // is called through `?.` here and nowhere else: a source that ships things has
 // no writes, no folders and no change to announce.
 
@@ -111,9 +112,8 @@ class MediaRegistry {
     // installs the hook; without one a write just proceeds.
     this.confirm = null
 
-    // Where a write that names no source goes.  `user` today; the signed in
-    // account once there is one, and moving it is the whole of what swapping
-    // the storage medium means (see docs/File_Access.md).
+    // Where a write that names no source goes.  `user`, the only writable one;
+    // it goes away when there is one library (see docs/Storage.md).
     this.defaultSource = 'user'
   }
 

@@ -23,6 +23,7 @@ import VersionsDialog   from './components/VersionsDialog.vue'
 import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
+import {forgetStale}    from './engine/SampleCache.js'
 import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import registry, {parse, format, baseName, KINDS, versionURI}
@@ -145,7 +146,7 @@ export default {
       project:   'unnamed',
       // The library slot Save writes to, or null for a project that has never
       // been saved -- which is the only time Save asks anything (see
-      // saveProjectNow, docs/File_Access.md)
+      // saveProjectNow, docs/Media_Library.md)
       projectURI: null,
       // What the media browser is doing while it is up, or null.  The app owns
       // one for the things that belong to no editor: the project, and a
@@ -509,6 +510,7 @@ export default {
       this._autoRec.onMessage = this.message
       this._autoRec.watchMIDI(this.engine.midiHandler)
       recordings.recover().catch(e => console.log('Recording recovery', e))
+      forgetStale().catch(e => console.log('Sample cache', e))
 
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
@@ -1145,7 +1147,7 @@ export default {
     // --- The media browser ---------------------------------------------------
     // One dialog for every open and every save in the app, opened here for the
     // things that belong to no editor: a component's data from the grid's own
-    // menu, and the project (see docs/File_Access.md).
+    // menu, and the project (see docs/Media_Library.md).
     //
     // `browse` is what it is doing while it is up: {mode, place, name}.
     // Resolves with what the dialog answered -- the items picked, or the

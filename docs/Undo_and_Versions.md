@@ -89,6 +89,9 @@ the project.  Part 2 is what makes that cheap.
 
 **Not covered:** files exported to disk.  They are left out unless asked for.
 
+**Planned:** versions become the asset's own list and these dotted records go
+(see Storage.md, Part 2).
+
 
 ## Part 2 -- no undo in the saved file
 

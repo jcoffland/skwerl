@@ -3,7 +3,7 @@ import SampleFeed    from './SampleFeed.js'
 import PageStore     from './PageStore.js'
 import CacheWriter   from './CacheWriter.js'
 import RingBuffer    from './RingBuffer.js'
-import {idbPages, keep} from './idbPages.js'
+import {idbPages}    from './idbPages.js'
 
 // The worker a Sampler's window is served from: a SampleFeed per component and
 // the messages that drive it.  All the work is in the feed, so that it can be
@@ -35,7 +35,6 @@ async function tick() {
       const key = keys.get(cid)
 
       keys.delete(cid)
-      keep.delete(key)
 
       self.postMessage({took: {cid, key, length: store.length, rate: store.rate,
         channels: store.channels, gaps: feed.gaps}})
@@ -82,7 +81,6 @@ async function handle(msg) {
       const out = new CacheWriter(idbPages(key), {rate, channels, page,
         bits: 32})
 
-      keep.add(key)
       keys.set(cid, key)
       await out.open()
 
@@ -115,7 +113,6 @@ async function handle(msg) {
     if (msg.close) {
       const cid = msg.close.cid
 
-      keep.delete(keys.get(cid))
       keys.delete(cid)
       for (const id of feeds.keys())
         if (id == cid || id.startsWith(`${cid}#`)) feeds.delete(id)

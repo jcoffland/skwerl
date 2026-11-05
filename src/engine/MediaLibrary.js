@@ -23,7 +23,7 @@ class MediaLibrary {
 
     // What shipped is what shipped: the registry refuses every write, so this
     // implements none of them.  `save` below is the exception and is not one of
-    // these -- it is a developer editing source (see docs/File_Access.md).
+    // these -- it is a developer editing source (see docs/Storage.md).
     this.writable = false
   }
 
