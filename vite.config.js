@@ -21,8 +21,13 @@ export default defineConfig({
     // Nothing here is a source change the page has to be reloaded for.
     watch: {ignored: ['**/src/faces/*.json']},
     // The server's API (see api/README.md), passed through so its session
-    // cookie is the page's own
-    proxy: {'/api': 'http://127.0.0.1:7000'},
+    // cookie is the page's own -- and S3, which the browser uploads to and
+    // reads from by URLs signed for this host (see api/sign.js)
+    proxy: {
+      '/api': 'http://127.0.0.1:7000',
+      '/s3':  {target: 'http://127.0.0.1:9000',
+        rewrite: path => path.replace(/^\/s3/, '')},
+    },
   },
   plugins: [vue({}), mediaServer(), mediaBuild(), faceServer()]
 })

@@ -19,8 +19,13 @@ const hex = buf =>
   [...new Uint8Array(buf)].map(b => b.toString(16).padStart(2, '0')).join('')
 
 
+// {hash, pieces}: the name and each piece's own hash, hex.  The pieces are
+// what an upload sends a part at a time, each checked by the store as it
+// lands -- which is how the server knows the name without reading the bytes
+// (see api/sign.js).
+//
 // data: a Blob, an ArrayBuffer or view, or a string (hashed as UTF-8)
-export async function hashOf(data) {
+export async function piecesOf(data) {
   const blob = data instanceof Blob ? data : new Blob([data])
   const n    = Math.max(1, Math.ceil(blob.size / PIECE))
   const list = new Uint8Array(32 * n)
@@ -35,5 +40,11 @@ export async function hashOf(data) {
     await Promise.all(run)
   }
 
-  return hex(await digest(list))
+  const pieces = Array.from({length: n},
+    (_, i) => hex(list.subarray(32 * i, 32 * (i + 1))))
+
+  return {hash: hex(await digest(list)), pieces}
 }
+
+
+export const hashOf = async data => (await piecesOf(data)).hash

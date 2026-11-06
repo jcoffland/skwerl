@@ -27,17 +27,28 @@ import {hashOf} from './blobHash.js'
 // own -- a library entry, which lives in its library -- is kept on a HOLDER: a
 // record with versions and nothing else, listed nowhere.
 //
+// A change here is a record's `dirty` counted up; a push that has sent all of
+// a record puts it back to 0, but only if it is still at the count it read --
+// a change mid-push leaves it to the next one (see sync.js).  `up` is the
+// saves already on the server, by their stamps; `local` keeps a record out of
+// the account altogether (see keepLocal).
+//
+// A blob can be a name without its bytes: one pulled from the account (see
+// merge) has `data: null` until something reads it, when `remote` -- set by
+// sync.js while signed in -- fetches it, and it is checked and kept.
+//
 // Bytes are written in chunks under a data id, and a blob names the data id
 // its bytes are under.  An item written as it arrives -- a recording -- is
 // chunks under a data id of its own until it is finished, hashed and either
 // becomes a blob or, being bytes already held, is dropped for the one there.
 
 const DB     = 'skwerl-library'
-const VER    = 2
+const VER    = 3
 const ASSETS = 'assets'     // id -> {id, kind, path, hash, size, mtime, meta,
-                            //   done, writing, versions, held, holder}
+                            //   done, writing, versions, held, holder, dirty,
+                            //   up, local}
                             //   or a tombstone {id, kind, gone, deleted}
-const BLOBS  = 'blobs'      // hash -> {hash, data, size}
+const BLOBS  = 'blobs'      // hash -> {hash, data, size, used}
 const DATA   = 'data'       // [data, seq] -> {data, seq, chunk}
 const PREV   = 'previews'   // hash -> {hash, data}
 
@@ -60,8 +71,24 @@ const dataRange = id =>
   IDBKeyRange.bound([id, 0], [id, Number.MAX_SAFE_INTEGER])
 
 const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
+const USED   = 3600e3      // ms a blob's last read is good to
 const uuid   = () => crypto.randomUUID()
 const where  = (kind, path) => `${kind}/${path}`
+
+
+// A record changed here, with what it carried from the one it replaces: the
+// saves already pushed, and whether it stays on this device
+function touch(rec, was = rec) {
+  rec.dirty = (was?.dirty ?? 0) + 1
+  rec.up    = was?.up ?? []
+  if (was?.local) rec.local = 1
+  return rec
+}
+
+
+// Saves a record has that the account has not been sent
+const unsent = rec => [...(rec.versions ?? []).map(v => v.stamp),
+  ...rec.hash ? [rec.mtime] : []].some(s => !rec.up?.includes(s))
 
 
 // Every blob a record keeps alive, which is what the `held` index is over: a
@@ -95,7 +122,14 @@ function foldVersions(assets, recs) {
     assets.delete(r.id)
   }
 
-  for (const r of at.values()) assets.put(held(r))
+  // Nothing has been pushed yet (see markAll)
+  for (const r of at.values()) assets.put(held(touch(r)))
+}
+
+
+// Before version 3 nothing was pushed anywhere, so all of it has changed
+function markAll(assets, recs) {
+  for (const r of recs) if (r.gone == undefined) assets.put(touch(r))
 }
 
 
@@ -108,6 +142,8 @@ class AssetStore {
     this.ids       = new Map()   // id -> {kind, path}
     this.paths     = new Map()   // kind/path -> id
     this.writable  = true
+    this.remote    = null        // hash -> Blob, from the account (see sync.js)
+    this.fetching  = new Map()   // hash -> Promise<data id>
   }
 
 
@@ -147,11 +183,17 @@ class AssetStore {
       }
 
       const assets = tx.objectStore(ASSETS)
-      if (assets.indexNames.contains('hash')) assets.deleteIndex('hash')
-      assets.createIndex('held', 'held', {multiEntry: true})
+      if (e.oldVersion < 2) {
+        if (assets.indexNames.contains('hash')) assets.deleteIndex('hash')
+        assets.createIndex('held', 'held', {multiEntry: true})
+      }
+      if (e.oldVersion < 3) assets.createIndex('dirty', 'dirty')
 
-      if (e.oldVersion == 1)
-        assets.getAll().onsuccess = r => foldVersions(assets, r.target.result)
+      // One pass over what was there: folding marks what it writes, so the
+      // two are never both run over the same records
+      const fix = e.oldVersion == 1 ? foldVersions : markAll
+      if (e.oldVersion == 1 || e.oldVersion == 2)
+        assets.getAll().onsuccess = r => fix(assets, r.target.result)
     }
 
     this.db = await req(open)
@@ -258,7 +300,82 @@ class AssetStore {
     if (item.writing) return item.writing
     if (!item.hash) return null
 
-    return (await req((await this.store(BLOBS)).get(item.hash)))?.data ?? null
+    const blob = await req((await this.store(BLOBS)).get(item.hash))
+    if (!blob) return null
+    if (blob.data && USED < Date.now() - (blob.used ?? 0)) this.used(blob)
+
+    return blob.data ?? this.fetched(item.hash)
+  }
+
+
+  // When bytes were last read, which is what is let go first when there is no
+  // room (see sync.js evict).  Coarse, so a read is not a write each time.
+  async used(blob) {
+    const tx = await this.tx(BLOBS, 'readwrite')
+    tx.objectStore(BLOBS).put({...blob, used: Date.now()})
+    await done(tx).catch(() => {})
+  }
+
+
+  // Blobs whose bytes are here, the least recently read first
+  async byUse() {
+    return (await req((await this.store(BLOBS)).getAll()))
+      .filter(b => b.data).sort((a, b) => (a.used ?? 0) - (b.used ?? 0))
+  }
+
+
+  // The records holding a blob, as the head or as a version
+  async holdersOf(hash) {
+    return req((await this.store(ASSETS)).index('held').getAll(hash))
+  }
+
+
+  // Bytes let go: the name stays, as does its preview, and a read fetches them
+  // again (see fetched)
+  async forget(hash) {
+    const tx    = await this.tx([BLOBS, DATA], 'readwrite')
+    const blobs = tx.objectStore(BLOBS)
+    const blob  = await req(blobs.get(hash))
+    if (!blob?.data) return 0
+
+    tx.objectStore(DATA).delete(dataRange(blob.data))
+    blobs.put({...blob, data: null})
+    await done(tx)
+
+    return blob.size
+  }
+
+
+  // Bytes this device has the name of and not yet the bytes: fetched, checked
+  // against their name, kept.  Once, however many ask at once.
+  fetched(hash) {
+    let got = this.fetching.get(hash)
+    if (got) return got
+
+    got = this.fetch(hash).finally(() => this.fetching.delete(hash))
+    this.fetching.set(hash, got)
+    return got
+  }
+
+
+  async fetch(hash) {
+    if (!this.remote) throw new Error('Not on this device: sign in to fetch it')
+
+    const data = await this.remote(hash)
+    if (await hashOf(data) != hash)
+      throw new Error(`Fetched bytes are not ${hash}`)
+
+    const tx    = await this.tx([BLOBS, DATA], 'readwrite')
+    const blobs = tx.objectStore(BLOBS)
+    const blob  = await req(blobs.get(hash))
+    if (blob?.data) return blob.data
+
+    const id = uuid()
+    tx.objectStore(DATA).put({data: id, seq: 0, chunk: data})
+    blobs.put({hash, data: id, size: sizeOf(data)})
+    await done(tx)
+
+    return id
   }
 
 
@@ -292,8 +409,9 @@ class AssetStore {
 
   // --- Writing -------------------------------------------------------------
   // Bytes stored under their hash, unless they already are
+  // A name pulled without its bytes takes them now.
   async hold(tx, hash, data) {
-    if (await req(tx.objectStore(BLOBS).count(hash))) return
+    if ((await req(tx.objectStore(BLOBS).get(hash)))?.data) return
 
     const id = uuid()
     tx.objectStore(DATA).put({data: id, seq: 0, chunk: data})
@@ -325,9 +443,9 @@ class AssetStore {
 
     await this.hold(tx, hash, data)
 
-    const rec = held({id: was?.id ?? (free ? as.id : uuid()), kind, path, hash,
-      size: sizeOf(data), mtime: as.mtime ?? Date.now(), meta, done: true,
-      versions: was?.versions})
+    const rec = held(touch({id: was?.id ?? (free ? as.id : uuid()), kind,
+      path, hash, size: sizeOf(data), mtime: as.mtime ?? Date.now(), meta,
+      done: true, versions: was?.versions}, was))
     tx.objectStore(ASSETS).put(rec)
 
     await done(tx)
@@ -348,9 +466,9 @@ class AssetStore {
     const was  = await req(tx.objectStore(ASSETS).index('path')
       .get([kind, path]))
 
-    const rec = held({id: was?.id ?? uuid(), kind, path, hash: null,
+    const rec = held(touch({id: was?.id ?? uuid(), kind, path, hash: null,
       writing: data, size: 0, mtime: Date.now(), meta, done: false,
-      versions: was?.versions})
+      versions: was?.versions}, was))
     tx.objectStore(ASSETS).put(rec)
 
     await done(tx)
@@ -400,7 +518,7 @@ class AssetStore {
     if (hash && now.writing) {
       const blobs = tx.objectStore(BLOBS)
 
-      if (await req(blobs.count(hash)))
+      if ((await req(blobs.get(hash)))?.data)
         tx.objectStore(DATA).delete(dataRange(now.writing))
       else blobs.put({hash, data: now.writing, size})
 
@@ -409,7 +527,7 @@ class AssetStore {
       this.writing.delete(where(kind, path))
     }
 
-    items.put(held(now))
+    items.put(held(touch(now)))
     await done(tx)
     this.invalidate(kind)
     if (fields.done != undefined) this.changed(kind, path)
@@ -440,7 +558,7 @@ class AssetStore {
     if (await req(tx.objectStore(ASSETS).index('held').count(hash))) return
 
     const blob = await req(tx.objectStore(BLOBS).get(hash))
-    if (blob) tx.objectStore(DATA).delete(dataRange(blob.data))
+    if (blob?.data) tx.objectStore(DATA).delete(dataRange(blob.data))
     tx.objectStore(BLOBS).delete(hash)
     tx.objectStore(PREV).delete(hash)
 
@@ -460,7 +578,7 @@ class AssetStore {
     if (!item)  throw new Error(`No such user media: ${kind}/${path}`)
     if (taken)  throw new Error(`Already here: ${dest}`)
 
-    tx.objectStore(ASSETS).put({...item, path: dest})
+    tx.objectStore(ASSETS).put(touch({...item, path: dest}))
 
     await done(tx)
     this.unnote(item)
@@ -475,7 +593,10 @@ class AssetStore {
 
   // An item and its versions.  Announced while the index still has it, so a
   // listener turning the path back into a uri gets the one that was handed out.
-  async remove(kind, path) {
+  // `pulled` is a deletion the account told of rather than one made here: its
+  // tombstone is not sent back.  A folder's marker leaves one too, so a folder
+  // emptied on one device goes on the others.
+  async remove(kind, path, pulled = false) {
     const v = versionOf(path)
     if (v && !await this.record(kind, path))
       return this.dropVersion(kind, v.path, v.stamp)
@@ -483,8 +604,10 @@ class AssetStore {
     const item = await this.record(kind, path)
     if (!item) return
 
-    const keep = item.done && !item.holder && !hidden(path) && !isDir(path)
+    const keep = item.done && !item.holder && (isDir(path) || !hidden(path))
     const dead = {id: item.id, kind, gone: path, deleted: Date.now()}
+    if (pulled) Object.assign(dead, {dirty: 0, up: item.up ?? []})
+    else touch(dead, item)
 
     const tx = await this.tx(ASSETS, 'readwrite')
     if (keep) tx.objectStore(ASSETS).put(dead)
@@ -506,6 +629,126 @@ class AssetStore {
     for (const item of await this.all(kind))
       if (item.done && (item.holder || !hidden(item.path) || isDir(item.path)))
         await this.remove(kind, item.path)
+  }
+
+
+  // --- Sync ----------------------------------------------------------------
+  // What has changed here since it was last pushed (see sync.js)
+  async dirty() {
+    return req((await this.store(ASSETS)).index('dirty')
+      .getAll(IDBKeyRange.lowerBound(1)))
+  }
+
+
+  // One of a record's saves on the server, by its stamp.  Not a change.
+  async pushed(id, saved) {
+    const tx    = await this.tx(ASSETS, 'readwrite')
+    const items = tx.objectStore(ASSETS)
+    const rec   = await req(items.get(id))
+    if (!rec) return
+
+    rec.up = [...new Set([...rec.up ?? [], saved])]
+    items.put(rec)
+    await done(tx)
+  }
+
+
+  // ...and all of it there, unless it changed again since it was read
+  async clean(id, dirty) {
+    const tx    = await this.tx(ASSETS, 'readwrite')
+    const items = tx.objectStore(ASSETS)
+    const rec   = await req(items.get(id))
+    if (rec?.dirty != dirty) return
+
+    rec.dirty = 0
+    items.put(rec)
+    await done(tx)
+  }
+
+
+  // An asset as the account has it, folded into what is here: every save either
+  // side has, the latest the head and the rest versions -- the last write wins
+  // and the other is kept (Joseph, 2026-11-05) -- and the account's saves
+  // marked sent.  A save whose bytes are not here is a blob with a name and no
+  // bytes, fetched on first read.  Not a change here: nothing is pushed for it,
+  // though what was waiting to be still is.
+  //
+  // asset: {id, kind, path, rev}, saves: [{saved, hash, size, meta}]
+  //
+  // Deleted in the account, it is deleted here -- unless this device has saves
+  // the account has not seen, which outlive the deletion and go up.  Deleted
+  // here and not sent yet, it waits for that to go; deleted here and sent, a
+  // save since on another device brings it back.
+  async merge(asset, saves) {
+    const now = await req((await this.store(ASSETS)).get(asset.id))
+    if (now?.writing) return
+
+    if (asset.deleted) {
+      if (now && now.gone == undefined && !unsent(now))
+        await this.remove(now.kind, now.path, true)
+      return
+    }
+
+    if (now?.gone != undefined && now.dirty || !saves.length) return
+
+    const tx    = await this.tx([ASSETS, BLOBS], 'readwrite')
+    const items = tx.objectStore(ASSETS)
+    const blobs = tx.objectStore(BLOBS)
+    const dead  = await req(items.get(asset.id))
+    const was   = dead?.gone == undefined ? dead : null
+
+    // Where the account has it, unless something else is there
+    let path = was?.path ?? asset.path
+    const there = async p =>
+      (await req(items.index('path').get([asset.kind, p])))?.id
+    if (path != asset.path && !await there(asset.path)) path = asset.path
+
+    const stem = asset.path.replace(/(\.[^./]+)?$/, '')
+    for (let i = 2; ![undefined, asset.id].includes(await there(path)); i++)
+      path = `${stem} ${i}${asset.path.slice(stem.length)}`
+
+    // Every save, by when: the account's, and what only this device has
+    const all = new Map(saves.map(s => [s.saved, s]))
+    const add = (saved, {hash, size, meta}) =>
+      all.has(saved) || all.set(saved, {saved, hash, size, meta})
+
+    for (const v of was?.versions ?? []) add(v.stamp, v)
+    if (was?.hash) add(was.mtime, was)
+
+    const list = [...all.values()].sort((a, b) => a.saved - b.saved)
+    const head = list.at(-1)
+
+    for (const s of saves)
+      if (!await req(blobs.count(s.hash)))
+        blobs.put({hash: s.hash, data: null, size: s.size})
+
+    const rec = held({...was, id: asset.id, kind: asset.kind, path,
+      hash: head.hash, size: head.size, mtime: head.saved, meta: head.meta,
+      done: true, rev: asset.rev, dirty: was?.dirty ?? 0,
+      versions: list.slice(0, -1).map(s =>
+        ({stamp: s.saved, hash: s.hash, size: s.size, meta: s.meta})),
+      up: [...new Set([...was?.up ?? [], ...saves.map(s => s.saved)])]})
+    items.put(rec)
+    await done(tx)
+
+    if (dead) this.unnote(dead)
+    this.note(rec)
+    this.invalidate(asset.kind)
+    if (was?.hash != rec.hash || was?.path != rec.path)
+      this.changed(asset.kind, rec.path)
+  }
+
+
+  // What is here now stays here, out of the account this browser signs in to
+  // -- on asking, at a first sign-in (see App.adopt)
+  async keepLocal() {
+    const tx    = await this.tx(ASSETS, 'readwrite')
+    const items = tx.objectStore(ASSETS)
+
+    for (const rec of await req(items.getAll()))
+      if (rec.gone == undefined) items.put({...rec, local: 1, dirty: 0})
+
+    await done(tx)
   }
 
 
@@ -541,7 +784,7 @@ class AssetStore {
     rec.versions = [...rec.versions ?? [], hash
       ? {stamp, hash, size: sizeOf(data), meta}
       : {stamp, hash: rec.hash, size: rec.size, meta: rec.meta}]
-    items.put(held(rec))
+    items.put(held(touch(rec)))
 
     await done(tx)
     this.note(rec)
@@ -556,7 +799,7 @@ class AssetStore {
     if (!gone) return
 
     rec.versions = rec.versions.filter(v => v != gone)
-    items.put(held(rec))
+    items.put(held(touch(rec)))
 
     await done(tx)
     await this.collect(gone.hash)

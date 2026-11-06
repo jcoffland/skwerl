@@ -1,8 +1,8 @@
 #!/bin/sh
-# JmpAPI's accounts -- users, sessions, groups and their procedures -- loaded
-# into the `skwerl` database, the password from api/local.yaml.  Run again
-# after an upgrade: tables are created if missing, routines dropped and made
-# again.
+# JmpAPI's accounts -- users, sessions, groups and their procedures -- and
+# Skwerl's library (api/library.sql) loaded into the `skwerl` database, the
+# password from api/local.yaml.  Run again after an upgrade: tables are
+# created if missing, routines dropped and made again.
 #
 # JmpAPI's SQL is written for a database named `jmpapi`, and clears its
 # routines out of `mysql.proc`, which this user may not touch; both are
@@ -23,4 +23,6 @@ sed 's/^ALTER DATABASE jmpapi/ALTER DATABASE skwerl/' "$share/schema.sql" | db
 sed -e '/^DELETE FROM mysql.proc/d' -e 's/jmpapi\.//g' \
   "$share/procedures.sql" | db
 
-echo "skwerl: accounts loaded"
+db < "$here/library.sql"
+
+echo "skwerl: accounts and library loaded"

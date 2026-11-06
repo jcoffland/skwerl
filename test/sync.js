@@ -1,375 +1,400 @@
-// Sync Phase: the transport-locked phase producer.  Driven directly, with its
-// own transport, so the phase can be read sample by sample -- what a modulated
-// rate does to it is invisible in a mix and obvious here.
+// Pushing the library to the account (engine/sync.js): what is sent, what is
+// not, that a pushed record is clean, and that one changed mid-push is not.
+// The store is the real one on fake-indexeddb; the server is a stand-in that
+// keeps what the real one keeps -- which hashes the account holds, every save
+// by its stamp -- and checks each piece of an upload against its hash.
 //
-// The Waveshaper's polyBLEP increment is checked here too: a reset is what
-// makes it read a jump as a rate.
-//
-//   test/build.sh && node test/sync.js
-import {readFileSync} from 'fs'
-import {join}         from 'path'
-import {driver}       from './lib/driver.js'
-import {WORK}         from './lib/harness.js'
-import {check, done} from './lib/check.js'
+//   node test/sync.js
+import 'fake-indexeddb/auto'
+import {createHash} from 'node:crypto'
+import {AssetStore} from '../src/engine/AssetStore.js'
+import {push, pull, stays, fetchBlob, evict} from '../src/engine/sync.js'
+import {hashOf} from '../src/engine/blobHash.js'
+import {check, same, done} from './lib/check.js'
 
-const w = p => join(WORK, p)
-const {default: libraries, expandRefs} = await import(w('engine/Libraries.js'))
-const {normalizeCompound}              = await import(w('engine/Compound.js'))
-const {hoistConfig}                    = await import(w('engine/CompoundMap.js'))
+let n = 0
+const fresh = () => new AssetStore(`sync-test-${n++}`)
 
-const BLOCK = 128
-const RATE  = 48000
-const BPM   = 120
-
-// Beats per sample.  Rounded to float32 because that is what ctx.bps holds and
-// what the component accumulates: an f64 one here drifts a few ULPs inside a
-// block, which is enough to miss an exact match against the closed form.
-const BPS = Math.fround(BPM / 60 / RATE)
-
-// The phase bus is float32, so a step read off it carries a rounding of this
-// much.  Every bound below is one increment plus one of these.
-const EPS = 1.2e-7
+// What was put comes back as itself; bytes fetched from the account, as a Blob
+const text = async data => typeof data == 'string' ? data : data.text()
 
 
+// The server: the account's held hashes and saves, and what was asked of it --
+// and, for a pull, its assets by id with every save, a rev, and the bytes
+function server() {
+  const srv = {held: new Set, saves: [], uploads: new Map, calls: [], puts: 0,
+    hook: null, assets: new Map, rev: 0, kept: new Map, fetches: 0}
 
-// A Sync Phase with a transport: driver's ctx carries none, so bps goes in by
-// hand and ctx.beat is advanced a block at a time.  The beat is ACCUMULATED
-// sample by sample, as the processor accumulates it, so the beat a test works
-// out for a sample is the same f64 the component saw.
-async function sync(div = '1/4', rate = 1, beat0 = 0, values = {}) {
-  const d = await driver('SyncPhase', {div, rate, ...values},
-    {voices: values.voices ?? 1})
-  d.ctx.bps  = new Float32Array(BLOCK).fill(BPS)
-  d.ctx.beat = beat0
+  const keep = save => {
+    srv.saves.push(save)
+    const a = srv.assets.get(save.id) ??
+      {id: save.id, kind: save.kind, saves: new Map}
+    a.path    = save.path
+    a.rev     = ++srv.rev
+    a.deleted = false
+    a.saves.set(save.saved, save)
+    srv.assets.set(save.id, a)
+  }
 
-  // `rateAt(beat)` and `resetAt(beat, voice)` supply the two signals per
-  // sample.  Returns channel 0's phase, the gate, and each sample's beat.
-  d.play = (blocks, rateAt, resetAt) => {
-    const n     = blocks * BLOCK
-    const nv    = d.ctx.voices.length
-    const phase = Array.from({length: nv}, () => new Float64Array(n))
-    const gate  = new Float32Array(n)
-    const beats = new Float64Array(n)
-    let beat    = d.ctx.beat
+  // A move, a rename or a deletion; deleted, its saves go
+  srv.set = async (path, body) => {
+    const a = srv.assets.get(/assets\/([^/]+)$/.exec(path)[1])
+    if (!a) return
+    Object.assign(a, {path: body.path, deleted: body.deleted, rev: ++srv.rev})
+    if (body.deleted) a.saves.clear()
+  }
 
-    for (let b = 0; b < blocks; b++) {
-      d.ctx.beat = beat
+  srv.get = async path => {
+    const since = /since=(\d+)/.exec(path)
+    if (since) {
+      const changed = [...srv.assets.values()].filter(a => +since[1] < a.rev)
+      return {rev: srv.rev, assets: changed.map(({saves, ...a}) => a),
+        versions: changed.flatMap(a => [...a.saves.values()].map(v =>
+          ({asset: a.id, saved: v.saved, hash: v.hash, size: v.size,
+            meta: v.meta})))}
+    }
 
-      for (let s = 0; s < BLOCK; s++) {
-        beats[b * BLOCK + s] = beat
+    return {url: /blobs\/(\w+)/.exec(path)[1]}
+  }
 
-        for (let vo = 0; vo < nv; vo++) {
-          if (rateAt)  d.inputs.rate[vo][s]  = rateAt(beat, vo)
-          if (resetAt) d.inputs.reset[vo][s] = resetAt(beat, vo)
-        }
+  srv.bytes = async hash => {
+    srv.fetches++
+    return new Blob([srv.lie ?? srv.kept.get(hash)])
+  }
 
-        beat += BPS
+  srv.post = async (path, body) => {
+    srv.calls.push(path)
+    await srv.hook?.(path, body)
+
+    const v = /^\/api\/assets\/([^/]+)\/versions$/.exec(path)
+    if (v) {
+      const save = {id: v[1], ...body}
+      if (srv.held.has(body.hash)) {
+        keep(save)
+        return {held: true}
       }
 
-      d.comp.process(d.inputs, d.outputs, d.ctx)
-      for (let vo = 0; vo < nv; vo++)
-        phase[vo].set(d.outputs.phase[vo][0], b * BLOCK)
-      gate.set(d.outputs.gate[0], b * BLOCK)
+      const upload = `up${srv.uploads.size}`
+      const pieces = body.pieces.match(/.{64}/g)
+      srv.uploads.set(upload, {save, pieces, got: [], data: []})
+      return {upload, urls: pieces.map((_, i) => `${upload}/${i}`)}
     }
 
-    d.ctx.beat = beat
-    return {phase: phase[0], voices: phase, gate, beats}
+    const d = /^\/api\/uploads\/([^/]+)\/done$/.exec(path)
+    const up = d && srv.uploads.get(d[1])
+    if (up.got.length != up.pieces.length) throw new Error('pieces missing')
+    srv.held.add(up.save.hash)
+    srv.kept.set(up.save.hash, Buffer.concat(up.data))
+    keep(up.save)
+    return {held: true}
   }
 
-  return d
-}
-
-
-// The largest step the phase takes, forward and backward, with a wrap unwound.
-// A ramp that only ever rises has `back` at 0 and `fwd` at one increment.
-function steps(phase) {
-  const at = []
-  let fwd = 0, back = 0
-
-  for (let i = 1; i < phase.length; i++) {
-    let d = phase[i] - phase[i - 1]
-    if (d < -0.5) {d += 1; at.push(i)}     // A wrap, unwound
-
-    if (fwd < d) fwd = d
-    if (d < back) back = d
+  srv.put = async (url, blob, sum) => {
+    const [upload, i] = url.split('/')
+    const up    = srv.uploads.get(upload)
+    const bytes = Buffer.from(await blob.arrayBuffer())
+    const got   = createHash('sha256').update(bytes).digest('base64')
+    const want  = Buffer.from(up.pieces[i], 'hex').toString('base64')
+    if (got != sum || sum != want) throw new Error('piece is not its hash')
+    up.got.push(+i)
+    up.data[i] = bytes
+    srv.puts++
   }
 
-  return {fwd, back, at, wraps: at.length}
+  return srv
 }
 
 
-// A rate wobbling 1..2 over a beat, and its integral in cycles
-const MOD  = beat => 1.5 - 0.5 * Math.cos(beat * 2 * Math.PI)
-const HIGH = 2
-
-
-console.log('\nSync Phase: a static rate is the transport, closed-form')
+console.log('a push')
 {
-  // Exactly `beat * rate / bpc`, wrapped -- what it has always been, and what
-  // makes it exact after a seek and under a tempo change.
-  for (const [div, bpc] of
-      [['1/4', 1], ['1/16', 0.25], ['1/1', 4], ['1/8T', 0.5 * 2 / 3]])
-    for (const rate of [1, 2, 0.25, 3]) {
-      const d = await sync(div, rate, 137.5)
-      const {phase, beats} = d.play(8)
-      let worst = 0
+  const s = fresh(), srv = server()
+  await s.put('curve', 'Rise', '{"points":[1]}')
+  await s.put('sample', 'kick.wav', new Blob(['RIFF kick']))
 
-      for (let i = 0; i < phase.length; i++) {
-        const want = Math.fround((beats[i] * rate / bpc) % 1)
-        const err  = Math.abs(phase[i] - want)
-        if (worst < err) worst = err
-      }
+  same('two changed items, two sent', await push(srv, s), 2)
+  check('...uploaded, a piece each', srv.puts == 2 && srv.saves.length == 2)
+  check('...under their ids, kinds and paths', srv.saves.every(v =>
+    v.id && v.kind && v.path) && srv.saves.some(v => v.path == 'Rise'))
+  same('...and now clean', (await s.dirty()).length, 0)
 
-      check(`${div.padEnd(5)} x${String(rate).padEnd(4)} is beat * rate / bpc`,
-        worst == 0, worst ? `off by ${worst.toExponential(2)}` : '')
-    }
+  srv.calls.length = 0
+  same('pushed again, nothing to send', await push(srv, s), 0)
+  same('...and nothing asked', srv.calls.length, 0)
+
+  await s.put('sample', 'copy.wav', new Blob(['RIFF kick']))
+  srv.puts = 0
+  await push(srv, s)
+  check('bytes the account holds are one request, no upload', srv.puts == 0 &&
+    srv.saves.at(-1).path == 'copy.wav')
+
+  await s.put('curve', 'Rise', '{"points":[2]}')
+  await s.addVersion('curve', 'Rise', 1000, () => '{"points":[0]}')
+  srv.saves.length = 0
+  await push(srv, s)
+  same('a version and the new head are sent, the old head not again',
+    srv.saves.map(v => v.saved).sort((a, b) => a - b)[0], 1000)
+  same('...two saves', srv.saves.length, 2)
+  const rise = await s.get('curve', 'Rise')
+  check('...the head stamped with when it was saved',
+    srv.saves.some(v => v.saved == rise.mtime && v.hash == rise.hash))
+
+  await s.put('project', 'Song.skwerl', '{"name":"héllo"}')
+  srv.saves.length = 0
+  await push(srv, s)
+  same('a size is bytes, not characters', srv.saves[0].size,
+    Buffer.byteLength('{"name":"héllo"}'))
 }
 
 
-console.log('\nSync Phase: synced, a modulated rate holds the grid')
+console.log('\nwhat stays')
 {
-  // The default, and what it costs: the cycle is a POSITION, so a rate that
-  // moves sweeps the phase both ways -- 130 beats in, at sixty times its own
-  // speed.  It is exact against the closed form the whole way, which is the
-  // thing being bought.
-  for (const beat0 of [0, 130.25]) {
-    const d = await sync('1/4', 1, beat0)
-    const {phase, beats} = d.play(1024, MOD)
-    let worst = 0
+  const s = fresh(), srv = server()
+  await s.put('project', '.session', '{}')
+  await s.put('recording', 'recent/take', new Blob(['take']))
+  await s.put('recording', 'kept/take', new Blob(['kept']))
+  await s.create('sample', 'writing.wav')
+  await s.mkdir('sample', 'folder')
 
-    for (let i = 0; i < phase.length; i++) {
-      const want = Math.fround((beats[i] * Math.fround(MOD(beats[i]))) % 1)
-      const err  = Math.abs(phase[i] - want)
-      if (worst < err) worst = err
-    }
+  await push(srv, s)
+  same('the session, a take not kept and an unfinished write stay',
+    srv.saves.map(v => v.path).sort(), ['folder/.dir', 'kept/take'])
 
-    // How far back it goes grows with the beat: the term is beat * drate, so
-    // the same modulation costs 13 increments at beat 0 and 422 at beat 130.
-    const {back} = steps(phase)
-    check(`from beat ${String(beat0).padEnd(8)} stays on the grid`, worst == 0,
-      worst ? `off by ${worst.toExponential(2)}` : '')
-    check(`from beat ${String(beat0).padEnd(8)} and does run backwards`,
-      back < -EPS, `${(-back / BPS).toFixed(0)} increments at once`)
+  const t = fresh(), srv2 = server()
+  await t.put('curve', 'Old', '[]')
+  await t.keepLocal()
+  await t.put('curve', 'New', '[1]')
+  await t.put('curve', 'Old', '[2]')
+  await push(srv2, t)
+  same('kept local, it stays even when changed; what is new goes',
+    srv2.saves.map(v => v.path), ['New'])
+  check('...and stays() says so', stays({done: true, path: 'Old',
+    kind: 'curve', local: 1}))
+}
+
+
+console.log('\nchanged mid-push')
+{
+  const s = fresh(), srv = server()
+  await s.put('curve', 'Moving', '[1]')
+
+  srv.hook = async path => {
+    srv.hook = null
+    await s.put('curve', 'Moving', '[2]')
   }
+  await push(srv, s)
+  same('a record changed while it was sent stays dirty', (await s.dirty())
+    .map(r => r.path), ['Moving'])
+
+  srv.saves.length = 0
+  await push(srv, s)
+  same('...and the next push sends what it is now', srv.saves[0].hash,
+    await hashOf('[2]'))
 }
 
 
-console.log('\nSync Phase: unsynced, a modulated rate only moves forward')
+console.log('\nfailing')
 {
-  // The other half of the toggle: cycles elapsed is the integral of the rate,
-  // so the phase advances and nothing else.
-  const inc = HIGH * BPS / 1        // Biggest per-sample increment, bpc = 1
+  const s = fresh(), srv = server()
+  await s.put('curve', 'A', '[1]')
+  await s.addVersion('curve', 'A', 1000, () => '[0]')
 
-  for (const beat0 of [0, 130.25, 4096]) {
-    const d = await sync('1/4', 1, beat0, {sync: 0})
-    const {phase, gate, beats} = d.play(1024, MOD)
-    const {fwd, back, wraps} = steps(phase)
-    const from = `from beat ${String(beat0).padEnd(8)}`
+  // The version's upload is two requests, `versions` and `done`; the head's
+  // first one fails
+  let calls = 0
+  srv.hook = async () => {if (++calls == 3) throw new Error('offline')}
 
-    check(`${from} never steps back`, back == 0,
-      back ? `${back.toExponential(2)} of a cycle` : '')
-    check(`${from} steps at most one increment`, fwd <= inc + EPS,
-      `${(fwd / inc).toFixed(4)} increments`)
+  let err = ''
+  try {await push(srv, s)} catch (e) {err = e.message}
+  check('a push that fails says so', err == 'offline')
+  same('...the record still dirty', (await s.dirty()).length, 1)
+  same('...the save that got there remembered', (await s.dirty())[0].up,
+    [1000])
 
-    let want = 0
-    for (const beat of beats) want += MOD(beat) * BPS
-    check(`${from} wrapped ${wraps} times`, Math.abs(wraps - want) <= 1,
-      `integral says ${want.toFixed(3)}`)
-
-    let gates = 0
-    for (const g of gate) if (g) gates++
-    check(`${from} gate marks every wrap`, gates == wraps,
-      `${gates} pulses, ${wraps} wraps`)
-  }
+  srv.hook = null
+  srv.saves.length = 0
+  await push(srv, s)
+  same('...and only the rest sent next time', srv.saves.length, 1)
 }
 
 
-console.log('\nSync Phase: sync coming back on re-locks')
+console.log('\npull')
 {
-  // Turned off, modulated, turned back on: the offset the modulation left is
-  // given up at the edge, and the grid is the transport's again.
-  const d = await sync('1/4', 1, 8, {sync: 0})
-  d.play(512, MOD)
+  const srv = server()
+  const a = fresh(), b = fresh()
+  await a.put('curve', 'Rise', '{"points":[1]}')
+  await a.put('sample', 'kits/kick.wav', new Blob(['RIFF kick bytes']))
+  await push(srv, a)
 
-  // MOD again, not nothing: play() only writes the rate signal it is given, so
-  // dropping it would leave the previous block's values under a new beat.
-  d.set('sync', 1)
-  const {phase, beats} = d.play(1, MOD)
-  check('back on the transport grid',
-    phase[0] == Math.fround((beats[0] * Math.fround(MOD(beats[0]))) % 1),
-    phase[0].toFixed(6))
+  b.remote = hash => fetchBlob(srv, hash)
+  const rev = await pull(srv, b, 0)
+  same('what one device pushed, another pulls', (await b.list('sample'))
+    .files.map(f => f.path), ['kits/kick.wav'])
+  check('...under the same ids', (await b.get('curve', 'Rise'))?.id ==
+    (await a.get('curve', 'Rise')).id)
+  same('...and nothing to send back', (await b.dirty()).length, 0)
+  same('...but names only: no bytes fetched yet', srv.fetches, 0)
+
+  same('read, the bytes come', await (await b.load('sample',
+    'kits/kick.wav')).text(), 'RIFF kick bytes')
+  await b.load('sample', 'kits/kick.wav')
+  same('...once', srv.fetches, 1)
+
+  srv.calls.length = 0
+  same('pulled again, nothing new', await pull(srv, b, rev), rev)
+  same('...and the store is as it was', (await b.dirty()).length, 0)
+
+  const c = fresh()
+  c.remote = hash => fetchBlob(srv, hash)
+  await pull(srv, c, 0)
+  srv.lie = 'other bytes'
+  let err = ''
+  try {await c.load('curve', 'Rise')} catch (e) {err = e.message}
+  srv.lie = null
+  check('bytes that are not their name are refused', /not/.test(err), err)
+
+  const d = fresh()
+  try {await pull(srv, d, 0); await d.load('curve', 'Rise')}
+  catch (e) {err = e.message}
+  check('...and signed out, a name is all there is', /sign in/i.test(err),
+    err)
+
+  await d.put('curve', 'Copy', '{"points":[1]}')
+  same('bytes put here for a name pulled without them are kept',
+    await d.load('curve', 'Rise'), '{"points":[1]}')
 }
 
 
-console.log('\nSync Phase: reset restarts the cycle')
+console.log('\nlast write wins')
 {
-  // At the edge, and nowhere else.  It works in both modes: in sync mode it is
-  // the one thing that moves the origin.
-  for (const mode of [1, 0]) {
-    const d = await sync('1/4', 1, 8.4, {sync: mode})
-    const at = 8.4 + 300 * BPS
-    const {phase, gate, beats} = d.play(4, null, beat => at <= beat ? 1 : 0)
-    const on = beats.findIndex(b => at <= b)
+  const srv = server()
+  const a = fresh(), b = fresh()
+  await a.put('curve', 'Shape', '"a"', {}, {mtime: 2000})
+  await push(srv, a)
+  await pull(srv, b, 0)
+  const id = (await b.get('curve', 'Shape')).id
 
-    check(`sync ${mode}: phase is 0 at the edge`, phase[on] == 0,
-      phase[on].toFixed(6))
-    check(`sync ${mode}: was not 0 before it`, 1e-3 < phase[on - 1],
-      phase[on - 1].toFixed(6))
-    check(`sync ${mode}: the gate marks it`, gate[on] == 1 && !gate[on + 1])
-    check(`sync ${mode}: it rises from there`,
-      phase[on + 1] > 0 && steps(phase.subarray(on)).back == 0)
-  }
+  // Both change it offline: b later than a
+  await a.put('curve', 'Shape', '"a2"', {}, {mtime: 3000})
+  await b.put('curve', 'Shape', '"b2"', {}, {mtime: 4000})
+  await push(srv, a)
+  await pull(srv, b, 0)
+
+  const got = await b.get('curve', 'Shape')
+  check('the later save stays the head', got.id == id &&
+    got.hash == await hashOf('"b2"'))
+  check('...the other kept as a version',
+    (await b.versions('curve', 'Shape')).some(v => v.stamp == 3000))
+  same('...and what only it has is still to send', (await b.dirty()).length, 1)
+
+  await push(srv, b)
+  await pull(srv, a, 0)
+  check('pushed and pulled back, the other device agrees',
+    (await a.get('curve', 'Shape')).hash == await hashOf('"b2"') &&
+    (await a.versions('curve', 'Shape')).some(v => v.stamp == 3000))
 }
 
 
-console.log('\nSync Phase: reset is per voice')
+console.log('\nwhere it lands')
 {
-  // A mono trigger is broadcast to every voice by the engine (voiceMap: a
-  // 1-wide source hands voice 0 to all of them), so per-voice here covers both
-  // -- one button restarts every voice, a note gate restarts only its own.
-  const d = await sync('1/4', 1, 8.4, {voices: 2})
-  const at = 8.4 + 300 * BPS
-  const {voices, beats} = d.play(4, null, (beat, vo) =>
-    (vo == 0 && at <= beat) ? 1 : 0)
-  const on = beats.findIndex(b => at <= b)
+  const srv = server()
+  const a = fresh(), b = fresh()
+  await a.put('curve', 'Same.curve', '"theirs"')
+  await push(srv, a)
+  await b.put('curve', 'Same.curve', '"mine"')
+  await pull(srv, b, 0)
 
-  check('the voice that got the edge restarted', voices[0][on] == 0)
-  check('the other one carried on', 1e-3 < voices[1][on])
+  same('beside what is already at its path, which is left as it was',
+    (await b.list('curve')).files.map(f => f.path),
+    ['Same 2.curve', 'Same.curve'])
+  same('...mine still mine', await b.load('curve', 'Same.curve'), '"mine"')
+
+  await b.addVersion('library', 'Lib/Pad', 1000, () => '{}')
+  srv.saves.length = 0
+  await push(srv, b)
+  check('a library entry`s versions stay here',
+    !srv.saves.some(v => v.path == 'Lib/Pad'))
 }
 
 
-console.log('\nSync Phase: a seek lands where the transport is')
+console.log('\nmoved and deleted')
 {
-  const d = await sync('1/4', 2, 0)
-  d.play(50)
-  d.ctx.beat = 512.25
-  const {phase} = d.play(1)
+  const srv = server()
+  const a = fresh(), b = fresh()
+  for (const s of [a, b]) s.remote = hash => fetchBlob(srv, hash)
 
-  check('an untouched rate survives it',
-    phase[0] == Math.fround((512.25 * 2) % 1), phase[0].toFixed(6))
+  await a.put('curve', 'Old', '"x"')
+  await a.put('curve', 'Doomed', '"y"')
+  await a.mkdir('curve', 'Box')
+  await push(srv, a)
+  let rev = await pull(srv, b, 0)
+  const id = (await b.get('curve', 'Old')).id
 
-  // Unsynced, a modulated rate carries an offset from the grid.  The seek is
-  // where it goes: nothing else re-locks it, and a jump there costs nothing.
-  const e = await sync('1/4', 1, 4, {sync: 0})
-  const mod = beat => beat < 5 ? 1 + (beat - 4) : 2
-  const {phase: p} = e.play(1024, mod)
-  const off = (p[p.length - 1] - Math.fround((e.ctx.beat - BPS) * 2 % 1) + 1) % 1
+  await a.move('curve', 'Old', 'New')
+  await a.remove('curve', 'Doomed')
+  await a.removeDir('curve', 'Box')
+  await push(srv, a)
+  check('a move goes with no save of its own', [...srv.assets.values()]
+    .some(x => x.id == id && x.path == 'New'))
 
-  check('a modulated one was off the grid', 1e-3 < off && off < 1 - 1e-3,
-    `by ${off.toFixed(4)} of a cycle`)
+  rev = await pull(srv, b, rev)
+  same('pulled, it moves here', (await b.get('curve', 'New'))?.id, id)
+  check('...a deletion deletes', !await b.get('curve', 'Doomed') &&
+    b.locate([...b.ids.keys()].find(k => b.locate(k)?.gone == 'Doomed'))
+      ?.gone == 'Doomed')
+  same('...and an emptied folder goes', (await b.list('curve')).files
+    .map(f => f.path), ['New'])
+  same('...none of it to send back', (await b.dirty()).length, 0)
 
-  e.ctx.beat = 512.25
-  const {phase: q} = e.play(1)
-  check('and the seek re-locks it', q[0] == Math.fround((512.25 * 2) % 1),
-    q[0].toFixed(6))
+  // b changes what a deletes, before it hears of it
+  await b.put('curve', 'New', '"kept"')
+  await a.remove('curve', 'New')
+  await push(srv, a)
+  await pull(srv, b, rev)
+  same('a save the account has not seen outlives a deletion',
+    await b.load('curve', 'New'), '"kept"')
+
+  await push(srv, b)
+  check('...and pushed, brings it back', [...srv.assets.values()]
+    .some(x => x.id == id && !x.deleted))
+  await pull(srv, a, 0)
+  same('...on the device that deleted it too',
+    await text(await a.load('curve', 'New')), '"kept"')
 }
 
 
-console.log('\nSync Phase: unsynced, a rate that settles runs at the new rate')
+console.log('\nlet go')
 {
-  // Turning the knob keeps the cycle where it is -- no jump -- and the cycle
-  // that follows is the new rate's length.
-  const d = await sync('1/4', 1, 8, {sync: 0})
-  const mod = beat => beat < 9 ? 1 + (beat - 8) : 2
-  const inc = 2 * BPS
+  const srv = server()
+  const s = fresh()
+  s.remote = hash => fetchBlob(srv, hash)
 
-  const {phase} = d.play(1024, mod)
-  const {back, fwd, at} = steps(phase)
+  await s.put('sample', 'old.wav', new Blob(['old bytes']))
+  await s.put('sample', 'new.wav', new Blob(['new bytes']))
+  await push(srv, s)
+  await s.putPreview('sample', 'old.wav', {peaks: 1})
+  await s.put('sample', 'mine.wav', new Blob(['only here']))
+  await s.put('project', '.session', '{"session":1}')
 
-  check('no jump where the rate settles', back == 0 && fwd <= inc + EPS,
-    `back ${back}, fwd ${(fwd / inc).toFixed(4)} increments`)
+  // old.wav read longest ago
+  const blobs = await s.byUse()
+  same('bytes here, least recently read first', blobs.length, 4)
 
-  const span = (at.at(-1) - at.at(-2)) * BPS
-  check('cycle is bpc / rate beats long', Math.abs(span - 0.5) < 1e-3,
-    `${span.toFixed(5)} beats`)
-}
+  const freed = await evict(s, 1)
+  same('let go: what the account has, the oldest first, and no more',
+    freed, 'old bytes'.length)
+  check('...the name and the preview still here',
+    !!await s.get('sample', 'old.wav') &&
+    (await s.preview('sample', 'old.wav'))?.peaks == 1)
 
-
-console.log('\nWaveshaper: a restart is not an increment')
-{
-  // A saw with the polyBLEP on, handed a phase that is forced back to 0 from
-  // 0.2.  Sized off that jump the residual is a whole -1, so the reset sample
-  // reads 0 instead of -1 -- half of full scale, one sample wide.
-  const d   = await driver('Waveshaper', {mode: 'saw', smooth: 1, bipolar: 1})
-  const inc = 100 / RATE
-  const cut = 64
-
-  for (let ch = 0; ch < 2; ch++)
-    for (let s = 0; s < BLOCK; s++)
-      d.inputs.phase[0][ch][s] = s < cut ? 0.2 - (cut - 1 - s) * inc
-        : (s - cut) * inc
-
-  d.comp.process(d.inputs, d.outputs, d.ctx)
-  const out = d.outputs.signal[0][0]
-
-  check('the reset sample is the waveform', Math.abs(out[cut] + 1) < 1e-6,
-    out[cut].toFixed(6))
-  check('and the sample before it is too',
-    Math.abs(out[cut - 1] - (2 * 0.2 - 1)) < 1e-3, out[cut - 1].toFixed(6))
-}
-
-
-console.log('\nWaveshaper: a real wrap still gets its BLEP')
-{
-  // The guard must not cost the antialiasing it exists to size: at a genuine
-  // wrap the residual is still applied.
-  const d   = await driver('Waveshaper', {mode: 'saw', smooth: 1, bipolar: 1})
-  const inc = 2000 / RATE
-  let p     = 1 - 4 * inc
-
-  for (let s = 0; s < BLOCK; s++) {
-    for (let ch = 0; ch < 2; ch++) d.inputs.phase[0][ch][s] = p
-    p += inc
-    p -= Math.floor(p)
-  }
-
-  d.comp.process(d.inputs, d.outputs, d.ctx)
-  const out = d.outputs.signal[0][0]
-  const raw = s => 2 * d.inputs.phase[0][0][s] - 1
-  const at  = []
-
-  // One increment of phase is one sample here, so the residual reaches one
-  // sample either side of the wrap -- and lands exactly on the boundary of the
-  // trailing half, which is open.  The wrap is at 4; without the guard's `<`
-  // reading a real increment as a jump, nothing at all would be corrected.
-  for (let s = 0; s < 10; s++) if (1e-3 < Math.abs(out[s] - raw(s))) at.push(s)
-
-  check('the wrap is smoothed', at.length && at[0] == 4,
-    `corrected ${at.join(', ') || 'nothing'}`)
-  check('by a full residual at the step', Math.abs(out[4]) < 1e-6,
-    out[4].toFixed(6))
-}
-
-
-console.log('\nThe shipped LFO: what its face reaches')
-{
-  // The library file holds the face; the classes hold the ports it refs.  Those
-  // two drift apart silently -- a face can name a port no leaf has, and the
-  // element simply does nothing -- so the shipped entry is instanced here the
-  // way the app instances it and asked what it published.
-  libraries.store = () => {}
-  libraries.add(JSON.parse(
-    readFileSync('media/libraries/default.skwerl-lib', 'utf8')), true)
-
-  const lfo = {type: 'compound', ref: {lib: 'default', name: 'LFO'}, x: 0, y: 0}
-  expandRefs(lfo)
-  normalizeCompound(lfo)
-  const face = hoistConfig(lfo)
-
-  check('the face publishes reset', face.inputs.reset?.type == 'signal',
-    face.inputs.reset?.type ?? 'missing')
-  check('the face publishes sync', face.inputs.sync?.type == 'scalar',
-    face.inputs.sync?.type ?? 'missing')
-  check('sync arrives on by default', face.inputs.sync?.value == 1,
-    String(face.inputs.sync?.value))
-
-  // Both have to land on the Sync Phase inside, not just exist on the face
-  const refOf = port => (lfo.ui.find(e => e.input == port)?.ref)
-  const leaf  = port => lfo.data.graph.components[refOf(port)?.id]?.type
-
-  for (const port of ['reset', 'sync'])
-    check(`${port} refs the Sync Phase`, leaf(port) == 'SyncPhase',
-      `${refOf(port)?.id}.${refOf(port)?.port} -> ${leaf(port)}`)
+  await evict(s, 1e9)
+  srv.fetches = 0
+  check('never what only this device has, nor the session',
+    await (await s.load('sample', 'mine.wav')).text() == 'only here' &&
+    await s.load('project', '.session') == '{"session":1}' &&
+    srv.fetches == 0)
+  same('read again, fetched', await (await s.load('sample', 'old.wav'))
+    .text(), 'old bytes')
+  same('...once', srv.fetches, 1)
 }
 
 

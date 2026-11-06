@@ -419,8 +419,8 @@ PUT    /api/assets/{uuid}               create, rename, move, delete (flag)
 POST   /api/assets/{uuid}/versions      {hash, size, chunks, saved, meta}
                                         -> part URLs to upload, or nothing
 POST   /api/uploads/{id}/done           verify, publish the blob, add version
-GET    /api/blobs/{hash}                -> presigned GET, if the caller holds it
-                                           or a share grants it
+GET    /api/blobs/{hash}                -> {url}, a presigned GET, if the
+                                           caller holds it or a share grants it
 
 POST   /api/shares                      {asset} -> {code}
 GET    /api/s/{code}                    the pinned project and what it needs
@@ -438,8 +438,11 @@ real.  A client cannot claim a blob it does not have.
 
 One copy per hash across all accounts (Joseph, 2026-11-05).  But a client is
 never told the server already has a hash: **an account adding a blob it does
-not hold yet always uploads it**.  The upload goes to a staging key, is
-verified, and is then either published or dropped as a duplicate.  Telling the
+not hold yet always uploads it**.  Every upload goes to a key of its own
+(`u/<upload>`), never one named by the hash -- a URL saying whether the hash
+was new would say the same thing -- and is verified; the first verified
+upload of a hash is that blob (its key in `blobs`), and a later one is
+dropped as a duplicate.  Telling the
 client "already have it" would let anyone test whether a given file exists in
 anyone's library.  An account re-adding a blob it already holds -- a version it
 reverted to, the same sample in two folders -- uploads nothing; that leaks only
@@ -610,16 +613,63 @@ An old `.skwerlspace` imports through the same pass.
       passes `/api` through.  `engine/account.js` and Sign In… / Sign Out
       on the main menu, shown only when a provider is configured.  Nothing
       syncs yet.
-   2. **Uploads**: the signer (`api/sign.js`), versions and blobs
-      endpoints, multipart parts checked by SHA-256, `done` verifying the list
-      hash, staging and hidden global dedup, `holds` and quota.  Tested
-      against MinIO from Node, no browser.
-   3. **Push**: store v3 (`rev`, `dirty`, `here`), `sync.js` pushing what is
-      dirty; first sign-in moving a library into the account.
-   4. **Pull**: changes since a rev, records without their bytes, fetch on
-      first read; last write wins, the loser a version.
-   5. **Moves, renames, deletes** across devices, and bytes evicted from the
-      device once they are on the server (a cache, least recently used).
+   2. ~~**Uploads**~~ (2026-11-06): `api/sign.js` (SigV4 by hand, no
+      dependencies: begin, finish, get, drop, setup), `api/library.yaml`
+      and `api/library.sql` (blobs, holds, assets, versions, uploads, revs,
+      the `quota` config row).  A piece a part, each signed with its
+      SHA-256 so S3 refuses other bytes; `finish` checks S3's per-part
+      checksums, sizes and the list hash, completes, and drops a duplicate.
+      Vite passes `/s3` to MinIO and URLs are signed for the browser's host.
+      `node api/test.mjs`, with the services up: small and 8MiB-plus
+      blobs, held bytes added without an upload, a second account
+      deduplicated unseen, lying bytes and a lying name refused, another
+      account's asset refused, quota.  Three JmpAPI 1.2.0 behaviours
+      worked around (api/README.md).
+   3. ~~**Push**~~ (2026-11-06): store v3 -- `dirty`, a count every write
+      raises (indexed), `up` the stamps of saves already sent, `local` for
+      what stays here; the upgrade marks everything dirty.  `engine/sync.js`
+      sends each dirty record's versions and then its head (stamped with its
+      mtime), bytes hashed again as they are read, and cleans it only if it
+      is still at the count it read.  Not sent: unfinished writes, deletions
+      (step 5), dotted items, takes in `recent` (the open question below,
+      answered "not until kept" for now), and what was kept local.  `Sync`
+      runs at sign-in, 5s after a change and every minute; `App.adopt`
+      asks once per account whether to move this browser's library in or
+      keep it here.  `test/sync.js` against a stand-in server; a real push
+      in `node api/test.mjs`; the question and the push checked in Chromium
+      with a throwaway account.  `rev` and `here` come with pull.
+   4. ~~**Pull**~~ (2026-11-06): `GET /api/assets?since=<rev>` (rev,
+      assets, every save); `AssetStore.merge` folds an asset in -- all the
+      saves either side has, the latest the head and the rest versions,
+      the account's marked sent; a path taken by another item here lands
+      beside it as "name 2"; a local deletion or an unfinished write is
+      left alone.  A save pulled without bytes is a blob with `data: null`;
+      `load()` fetches it through the store's `remote` (set by `Sync`
+      while signed in), checks it against its name and keeps it, once
+      however many ask.  `Sync.run` pulls then pushes; the rev is kept per
+      account in localStorage.  Holders are not pushed: a library entry's
+      versions have no file elsewhere.  `test/sync.js` (two devices on a
+      stand-in server: names first then bytes, refusing lying bytes, last
+      write wins both ways, a path collision) and a second device in
+      `node api/test.mjs`.
+   5. ~~**Moves, renames, deletes**~~ (2026-11-06): `PUT /api/assets/{id}`
+      `{path, deleted}` (`AssetSet`): a deletion drops the asset's saves and
+      the account's hold on bytes nothing else of its uses; a save brings a
+      deleted asset back.  Push sends each dirty record's path, or its
+      tombstone, after its saves; a folder's marker leaves a tombstone too.
+      Pulled, a deletion deletes here (`remove(.., pulled)`, not sent back)
+      unless this device has saves the account has not seen; a tombstone
+      already sent comes back when another device saves the asset.
+      **Eviction**: a blob's last read is kept (hourly at most); past 70%
+      of the origin's quota a sync lets bytes go, least recently read
+      first, down to 50% -- only those whose every holder is sent and
+      clean, never the session or what only this device has.  Names and
+      previews stay; a read fetches again.  `test/sync.js`, and a move and a
+      deletion across two devices in `node api/test.mjs`.
+
+   Phase 3 is built.  **Not yet:** bytes no account holds any more stay in
+   S3 -- a sweep of `blobs` without `holds` (and their objects) is to do;
+   and an upload never finished leaves its row and object behind.
 4. **Sharing.**  Publish, pinned refs, short links, read-only viewing, remix.
 5. **Social, moderation**, groups.
 
@@ -634,5 +684,6 @@ the server an addition rather than a rewrite.
    paging) is fewer objects; per chunk deduplicates partly-equal files, which
    fixed-size chunks rarely find.  Per blob unless measuring says otherwise.
  - **Which recordings sync** -- a setting, as above, or never until kept.
+   For now, never until kept: a take in `recent` stays on the device.
  - **Groups**: JmpAPI has them; what a shared library for a band or a class
    needs on top is not designed.

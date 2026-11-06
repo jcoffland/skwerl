@@ -1,0 +1,110 @@
+---
+# The library on the server: versions of the signed-in account's assets, and
+# their bytes (see docs/Storage.md, The server).  The bytes never come through
+# here -- an upload goes from the browser straight to S3 by URLs api/sign.js
+# signs, and a read is a redirect to one.  The procedures are api/library.sql.
+title: Library
+
+args:
+  id:     {pattern: '[0-9a-f-]{36}'}
+  hash:   {pattern: '[0-9a-f]{64}'}
+
+endpoints:
+  # What changed past `since`: `{rev, assets, versions}`, the rev to ask from
+  # next time
+  /api/assets:
+    allow: [$authenticated]
+
+    get:
+      args: {since: {type: u64, default: 0}}
+      fields: ['*', assets, versions]
+      sql: CALL AssetsSince({session.uid}, {args.since})
+
+  # A version of an asset.  Bytes the account already holds are added at
+  # once, `{held: true}`; otherwise the answer is where to put them, a URL a
+  # piece, and the upload to call done when they are all in.
+  /api/assets/{id}/versions:
+    allow: [$authenticated]
+    args: {id: {inherit: id}}
+
+    post:
+      args:
+        kind:   {pattern: '[a-z0-9]{1,16}'}
+        path:   {min: 1, max: 1024}
+        hash:   {inherit: hash}
+        size:   {type: u64}
+        pieces: {pattern: '([0-9a-f]{64})+', max: 1048576}
+        saved:  {type: u64}
+        meta:   {default: '{}', max: 65536}
+
+      steps:
+        - sql: >
+            CALL VersionBegin({session.uid}, {args.id}, {args.kind},
+              {args.path}, {args.hash}, {args.size}, {args.saved},
+              {args.meta})
+          return: dict
+          into: v
+
+        - if:   '{v.held}'
+          then: {reply: {held: true}}
+          else:
+            - sql: >
+                CALL UploadAdd({session.uid}, {args.id}, {args.kind},
+                  {args.path}, {args.hash}, {args.size}, {args.saved},
+                  {args.meta}, {args.pieces})
+              return: dict
+              into: n
+
+            # ...which answers with the URLs itself
+            - exec:
+                cmd:   [node, api/sign.js, begin]
+                input: {upload: '{n.upload}', key: '{n.key}',
+                  size: '{args.size}', pieces: '{args.pieces}'}
+
+  # Where an asset is now, or that it is gone: a move, a rename or a delete,
+  # which no save carries
+  /api/assets/{id}:
+    allow: [$authenticated]
+    args: {id: {inherit: id}}
+
+    put:
+      args:
+        path:    {min: 1, max: 1024}
+        deleted: {type: bool, default: false}
+      sql: >
+        CALL AssetSet({session.uid}, {args.id}, {args.path}, {args.deleted})
+
+  # Every piece is in: checked against what S3 says it received, then held
+  /api/uploads/{upload}/done:
+    allow: [$authenticated]
+    args: {upload: {inherit: id}}
+
+    post:
+      steps:
+        - sql: CALL UploadGet({session.uid}, {args.upload})
+          return: dict
+          into: u
+
+        # Field by field: a captured row handed over whole arrives as a string
+        - exec:
+            cmd:   [node, api/sign.js, finish]
+            input: {key: '{u.key}', hash: '{u.hash}', size: '{u.size}',
+              pieces: '{u.pieces}', known: '{u.known}'}
+
+        - sql: CALL UploadDone({session.uid}, {args.upload})
+          return: dict
+
+  # Where to read a blob the account holds: `{url}`, signed for an hour
+  /api/blobs/{hash}:
+    allow: [$authenticated]
+    args: {hash: {inherit: hash}}
+
+    get:
+      steps:
+        - sql: CALL BlobGet({session.uid}, {args.hash})
+          return: dict
+          into: b
+
+        - exec:
+            cmd:   [node, api/sign.js, get]
+            input: {key: '{b.key}'}

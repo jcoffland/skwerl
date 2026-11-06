@@ -26,6 +26,10 @@ import recordings       from './engine/RecordingStore.js'
 import {forgetStale}    from './engine/SampleCache.js'
 import {migrate}        from './engine/migrateMedia.js'
 import {account, signIn, signOut} from './engine/account.js'
+import {Sync, stays}    from './engine/sync.js'
+
+// Which account this browser's library has been offered to (see App.adopt)
+const ADOPTED = 'skwerl-account'
 import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import registry, {parse, format, baseName, KINDS, versionURI, idRef}
@@ -525,7 +529,10 @@ export default {
       await this.migrateMedia()
       await registry.ready()
 
-      account().then(a => this.account = a)
+      account().then(a => {
+        this.account = a
+        this.adopt()
+      })
 
       // ...and a take kept the old way, hidden, brought out into `takes/`
       const takes = await partsToTakes().catch(e => console.log('Takes', e))
@@ -2436,7 +2443,50 @@ export default {
     },
 
 
+    // This browser's library and the account signed in to.  Asked once per
+    // account: what is here already moves into it, or stays here and only
+    // what is made from now on goes up (Joseph, 2026-11-05).  Put off, it is
+    // asked again next time, and nothing is sent until it is answered.
+    async adopt() {
+      const uid   = this.account.user?.uid
+      const store = registry.store()
+      if (!uid) return this._sync?.stop()
+
+      let was = null
+      try {was = localStorage.getItem(ADOPTED)} catch (e) {}
+
+      if (was != uid) {
+        const mine = (await store.dirty())
+          .filter(r => r.gone == undefined && !stays(r)).length
+        const how  = !mine ? 'move' : await this.$refs.confirmDialog.open({
+          title:   'This browser’s library',
+          message: `Move the ${mine} items in this browser’s library into ` +
+            `the account of ${this.account.user.user}?  Kept here, they ` +
+            'stay on this browser and only what you make from now on is ' +
+            'synced.',
+          buttons: [{name: 'move', label: 'Move', accept: true},
+            {name: 'keep', label: 'Keep here'}]})
+
+        if (how != 'move' && how != 'keep') return
+        if (how == 'keep') await store.keepLocal()
+        try {localStorage.setItem(ADOPTED, uid)} catch (e) {}
+      }
+
+      // The first push can be the whole library, so it says how far it is --
+      // where a render is not saying so already
+      const r     = this.render
+      const label = 'Syncing the library'
+      const mine  = () => !r.on || r.label == label
+
+      this._sync ??= new Sync(store, this.message)
+      await this._sync.start(uid, f => mine() &&
+        Object.assign(r, {on: true, stop: null, fraction: f, label}))
+      if (r.label == label) Object.assign(r, {on: false, stop: false})
+    },
+
+
     async signOut() {
+      this._sync?.stop()
       await signOut()
       this.account = await account()
       this.message('Signed out')

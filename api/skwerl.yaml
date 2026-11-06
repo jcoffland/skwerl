@@ -20,4 +20,5 @@ options:
   db-user: skwerl
 
 apis:
-  auth: !include auth.yaml
+  auth:    !include auth.yaml
+  library: !include library.yaml

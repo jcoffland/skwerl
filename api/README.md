@@ -23,7 +23,10 @@ which passes `/api` through to JmpAPI on 127.0.0.1:7000.
    (`JMPAPI` and `JMPAPI_SHARE` point the scripts elsewhere.)
 
 3. **MinIO**: `go install github.com/minio/minio@latest`, and
-   `api/minio.env` with `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`.
+   `api/minio.env` with `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`.  The
+   signer's own settings in `api/s3.env` -- `S3_ENDPOINT` (where it reaches
+   S3), `S3_PUBLIC` (where a browser does: `<dev origin>/s3`, which Vite
+   passes to MinIO), `S3_REGION`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`.
 
 4. **Secrets**: `api/local.example.yaml` copied to `api/local.yaml` and filled
    in -- the database password, and a client id and secret per OAuth
@@ -31,12 +34,23 @@ which passes `/api` through to JmpAPI on 127.0.0.1:7000.
    provider sends the browser back there and the page finishes the sign-in
    (see src/engine/account.js).
 
-5. **Tables**: `api/db.sh`.
+5. **Tables**: `api/db.sh`.  **Bucket**:
+   `set -a; . api/s3.env; node api/sign.js setup`.
 
 ## Running
 
 ```sh
 api/minio.sh     # S3 on 127.0.0.1:9000, console on :9001
 api/run.sh       # JmpAPI on 127.0.0.1:7000
-npm run dev      # the page, /api passed through
+npm run dev      # the page, /api and /s3 passed through
+node api/test.mjs   # uploads end to end, with all three running
 ```
+
+## What JmpAPI 1.2.0 does that the YAML works around
+
+- What an `exec` merges into `args` is dropped downstream (undeclared), so
+  `begin` answers the request itself and the database mints the upload.
+- A captured row passed whole as an `exec` input arrives as a JSON string;
+  the fields are passed one by one.
+- An `exec` reply other than 2xx carries no headers, so a blob is read by a
+  `{url}` answer rather than a redirect.
