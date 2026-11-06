@@ -11,16 +11,25 @@
 // upload's own hold, once older than that.
 //
 //   node api/sweep.js [grace seconds, default a day] [--check]
+//     [--only <email pattern>]
 //
 // `--check` derives the hold rows from the JSON again and adds any missing,
-// which a correct server never needs.  Run from a timer (see api/README.md).
-// Running it twice does no harm.
+// which a correct server never needs.  `--only` thins and expires scratch for
+// the accounts whose email is LIKE the pattern and no others -- what a test
+// does, so it touches no one's library but its own.  Run from a timer (see
+// api/README.md).  Running it twice does no harm.
 import {sql, rows, sign} from './tools.mjs'
 import {thin} from '../src/engine/versions.js'
 
 const args  = process.argv.slice(2)
-const grace = +(args.find(a => !a.startsWith('--')) ?? 86400)
+const only  = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
+const grace = +(args.find((a, i) => !a.startsWith('--') &&
+  args[i - 1] != '--only') ?? 86400)
 const past  = `NOW() - INTERVAL ${grace} SECOND`
+
+// Whose libraries this may change
+const whose = only == null ? 'TRUE' : `uid IN (SELECT id FROM users
+  WHERE email LIKE '${only.replace(/'/g, "''")}')`
 let blobs = 0, uploads = 0, versions = 0
 
 // Each source's rows, from its JSON
@@ -46,7 +55,8 @@ const keep = +sql(`SELECT ConfigGetFunc('keep', 10)`)
 const many = new Map
 for (const [entry, id, saved] of rows(`SELECT entry, id, saved FROM versions
     WHERE entry IN (SELECT entry FROM versions GROUP BY entry
-      HAVING ${keep} < COUNT(*))`))
+      HAVING ${keep} < COUNT(*))
+    AND entry IN (SELECT id FROM library WHERE ${whose})`))
   many.set(entry, [...many.get(entry) ?? [], {id, saved: +saved}])
 
 for (const [entry, vs] of many)
@@ -59,7 +69,8 @@ for (const [entry, vs] of many)
 
   } catch (e) {console.error(`versions of ${entry}: ${e.message}`)}
 
-sql(`DELETE FROM scratch WHERE touched <= NOW() - INTERVAL 30 DAY`)
+sql(`DELETE FROM scratch WHERE touched <= NOW() - INTERVAL 30 DAY
+  AND ${whose}`)
 sql(`DELETE FROM uploaded WHERE created <= ${past}`)
 
 // The clock: stopped for what is held again, started for what is not held

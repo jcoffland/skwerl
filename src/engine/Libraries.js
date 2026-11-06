@@ -473,9 +473,15 @@ class Libraries {
   // One of the user's own, from where it is kept: at startup, or carried in
   // by what was opened (see mediaCarry.installAssets).  A name it had to give
   // up is written back, so the next load does not have to decide again.
+  //
+  // Anything else kept under the kind -- a holder of an entry's versions, as
+  // a pull can bring one back -- is not loaded, and never written over
   async load(file) {
     const {lib, assets, blobs} =
       await unpackLibrary(await registry.store().load(KIND, file))
+    if (!lib?.library || !lib.components)
+      return console.log(`${file}: not a component library`)
+
     await installBlobs(blobs)
     await installAssets(assets)
     const was = lib.library

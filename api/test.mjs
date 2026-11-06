@@ -18,8 +18,8 @@ import {sql, rows, sign} from './tools.mjs'
 
 // What it said of itself, which is only ever trouble
 const sweep = (...args) => spawnSync('node',
-  [fileURLToPath(new URL('sweep.js', import.meta.url)), ...args],
-  {encoding: 'utf8'}).stderr
+  [fileURLToPath(new URL('sweep.js', import.meta.url)), ...args, '--only',
+    'test-%@skwerl.invalid'], {encoding: 'utf8'}).stderr
 
 // Whether S3 has an object
 const stored = async key => (await fetch(sign('get', {key}).response.url))
@@ -366,6 +366,18 @@ try {
     check('a move and a deletion there reach here', (await here.get('sample',
       'sync/kit/kick.wav'))?.id == kick.id && !await here.get('project',
       'sync/Song.skwerl'))
+
+    // A holder of a library entry's versions: one again where it is pulled,
+    // listed nowhere
+    await here.addVersion('library', 'sync/Lib/Pad', 100, () => '{"type":1}')
+    await a.push()
+    await b.pull()
+    const held = await there.get('library', 'sync/Lib/Pad')
+    check('a holder pulled is a holder, not a file', held?.holder &&
+      !held.head && !(await there.list('library')).files.some(f =>
+        f.path == 'sync/Lib/Pad'))
+    same('...its versions with it', (await there.versions('library',
+      'sync/Lib/Pad')).length, 1)
 
     // A version dropped there: gone on the server, and not pulled back
     await there.put('project', 'sync/Two.skwerl', '{"a":1}')

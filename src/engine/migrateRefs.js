@@ -19,12 +19,15 @@ import {expandRefs} from './Libraries.js'
 // with the `asset:`, `user:` and `disk:` reading of references it needs.
 
 const KEY  = name => `skwerl-refs-moved-${name}`
-const PASS = 2      // the second: a library entry's versions, old histories
+const PASS = 4      // 2: an entry's versions, old histories; 3, 4: repairs
 
 const done = () => {
   try {return PASS <= +localStorage.getItem(KEY(registry.store('user').name))}
   catch (e) {return false}
 }
+
+// The first pass came through this load: only then is the second the last
+let first = false
 
 
 // One document's text, converted -- or as it was, where nothing changed.  An
@@ -67,11 +70,64 @@ async function each(projects) {
 }
 
 
+// The holders of library entries' versions a pull brought back as library
+// files (2026-11-07: the account gave them a head), and the empty libraries
+// named `undefined` that loading them wrote over them: holders again, and
+// those heads gone.  Before the libraries load.
+async function repairHolders() {
+  const user = registry.store('user')
+  let n = 0
+
+  for (const rec of await user.all('library')) {
+    if (rec.holder || !rec.head || !rec.path?.includes('/')) continue
+
+    let doc = null
+    try {doc = JSON.parse(await user.load('library', rec.path))} catch (e) {}
+    const entry = doc?.type == 'compound'
+    const bogus = doc && !Object.keys(doc.components ?? {}).length &&
+      (doc.library == undefined || /^undefined( \d+)?$/.test(doc.library))
+
+    if (entry || bogus) {
+      await user.unhead(rec.id, bogus)
+      n++
+    }
+  }
+
+  return n
+}
+
+
+// Text that is not JSON, kept as a document before only JSON was one: bytes,
+// under the id it had.  What the account refused it as ("Not JSON") goes
+// with the document.
+async function repairText() {
+  const user = registry.store('user')
+  let n = 0
+
+  for (const row of await user.unsent('versions')) {
+    if (row.dropped) continue
+    try {JSON.parse(row.json); continue} catch (e) {}
+
+    const at = user.locate(row.entry)
+    if (at?.path == undefined) continue
+    const rec  = await user.get(at.kind, at.path)
+    const text = await user.load(at.kind, at.path)
+
+    await user.remove(at.kind, at.path)
+    await user.put(at.kind, at.path, new Blob([text]), rec.meta,
+      {id: row.entry, mtime: rec.mtime})
+    n++
+  }
+
+  return n
+}
+
+
 // The first pass: every document but projects -- and the app's own
 // libraries, in dev
 export async function migrateDocs() {
   if (done()) return 0
-  let n = await each(false)
+  let n = await repairHolders() + await repairText() + await each(false)
 
   if (import.meta.env?.DEV)
     for (const item of await registry.list({source: 'disk', kind: 'library'}))
@@ -85,17 +141,19 @@ export async function migrateDocs() {
         }
       } catch (e) {console.log(`Converting ${item.path}: ${e.message}`)}
 
+  first = true
   return n
 }
 
 
-// ...and the second: projects, the libraries loaded
+// ...and the second: projects, the libraries loaded.  Done once both are.
 export async function migrateProjects() {
   if (done()) return 0
   const n = await each(true)
 
-  try {localStorage.setItem(KEY(registry.store('user').name), PASS)}
-  catch (e) {}
+  if (first)
+    try {localStorage.setItem(KEY(registry.store('user').name), PASS)}
+    catch (e) {}
 
   return n
 }

@@ -69,9 +69,13 @@ const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
 const uuid   = () => crypto.randomUUID()
 const where  = (kind, path) => `${kind}/${path}`
 
-// What is a document: text, or anything written to a Skwerl file
-const isDoc = (path, data) =>
-  typeof data == 'string' || /\.skwerl(-[\w-]+)?$/.test(path)
+// What is a document: anything written to a Skwerl file, or text that is
+// JSON -- other text is bytes like any (Joseph, 2026-11-06: documents are JSON)
+const isJSON = text => {
+  try {JSON.parse(text); return true} catch (e) {return false}
+}
+const isDoc = (path, data) => /\.skwerl(-[\w-]+)?$/.test(path) ||
+  typeof data == 'string' && isJSON(data)
 
 const textOf = async data => typeof data == 'string' ? data
   : data instanceof ArrayBuffer ? new TextDecoder().decode(data) : data.text()
@@ -805,6 +809,26 @@ class LibraryStore {
   }
 
 
+  // An entry made a holder of versions again, its head no file's -- that one
+  // buried, if `drop`.  Goes with the migration (see migrateRefs.js).
+  async unhead(id, drop = false) {
+    const lib = await this.store(LIBRARY)
+    const rec = await req(lib.get(id))
+    if (!rec) return
+
+    if (drop && rec.head) {
+      const os  = await this.store(VERSION, 'readwrite')
+      const row = await req(os.get(rec.head))
+      if (row) await this.bury(row, os)
+    }
+
+    await req((await this.store(LIBRARY, 'readwrite')).put(touch({...rec,
+      head: null, holder: true})))
+    this.invalidate(rec.kind)
+    this.changed(rec.kind, rec.path)
+  }
+
+
   // --- Sync ----------------------------------------------------------------
   // What has changed here since it was last pushed (see sync.js)
   async dirty() {
@@ -907,14 +931,15 @@ class LibraryStore {
         for (const hash of s.blobs ?? []) await this.collect(hash)
       }
 
-    const meta = typeof entry.meta == 'string' ? JSON.parse(entry.meta || '{}')
-      : entry.meta ?? {}
+    // A holder of versions says so in its meta: the account gives every
+    // document a head, and a holder has none (see sync.js entry)
+    const {holder, ...meta} = typeof entry.meta == 'string'
+      ? JSON.parse(entry.meta || '{}') : entry.meta ?? {}
     const head = saves.find(s => s.id == entry.head)
     const rec  = {id: entry.id, kind: entry.kind, path, hash: entry.hash ||
-      null, head: entry.head || null, size: now?.size ?? 0,
+      null, head: holder ? null : entry.head || null, size: now?.size ?? 0,
       mtime: head ? +head.saved : now?.mtime ?? Date.now(), meta, done: true,
-      dirty: 0, rev: +entry.rev, ...!entry.hash && !entry.head ?
-        {holder: true} : {}}
+      dirty: 0, rev: +entry.rev, ...holder ? {holder: true} : {}}
 
     await req((await this.store(LIBRARY, 'readwrite')).put(rec))
     if (now) this.unnote(now)

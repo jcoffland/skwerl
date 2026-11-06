@@ -938,6 +938,15 @@ phase 2 converted to asset records (`skwerl-library`):
       one is buried; a version dropped when it was sent (Compact, History,
       a rewrite) leaves a tombstone until `DELETE /api/versions/{id}` --
       before this, Compact signed in came back on the next pull.
+      **Pass 3, same day**: the server gives every document a head, so a
+      pulled holder of an entry's versions came back a library file, and
+      Libraries.restore wrote empty libraries named `undefined…` over them
+      (and crashed on the one named `undefined`).  Now a holder says so in
+      its meta (sync.js, LibraryStore.merge), Libraries.load refuses what is
+      not a library, only JSON text is a document, and the pass makes those
+      holders again (`unhead`, the bogus head buried) and a non-JSON
+      "document" bytes.  `api/sweep.js --only <pattern>`: the test's sweeps
+      had thinned Joseph's account (233 -> 212 versions, by the schedule).
 6. **Social, moderation**, groups.
 
 ## Open

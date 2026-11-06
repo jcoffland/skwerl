@@ -102,8 +102,8 @@ export class Sync {
       else {
         if (rec.hash) await this.upload(rec.hash)
         await this.http.set(`/library/${rec.id}`, {path: rec.path,
-          kind: rec.kind, hash: rec.hash ?? '',
-          meta: JSON.stringify(rec.meta ?? {})})
+          kind: rec.kind, hash: rec.hash ?? '', meta: JSON.stringify(
+            rec.holder ? {...rec.meta, holder: true} : rec.meta ?? {})})
       }
     }
 

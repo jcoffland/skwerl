@@ -246,6 +246,21 @@ console.log('\nwhat the account has heard')
 }
 
 
+console.log('\na holder written over, repaired')
+{
+  const s = fresh()
+  await s.addVersion('library', 'Lib/Pad', 100, () => '{"type":"compound"}')
+  await s.put('library', 'Lib/Pad', '{"version":"1.0","components":{}}')
+  const rec = await s.get('library', 'Lib/Pad')
+  await s.unhead(rec.id, true)
+  const now = await s.get('library', 'Lib/Pad')
+  check('a holder again, listed nowhere', now.holder && !now.head &&
+    !(await s.list('library')).files.length)
+  same('...its versions as they were', (await s.versions('library', 'Lib/Pad'))
+    .map(v => v.stamp), [100])
+}
+
+
 console.log('\none database an account')
 {
   const s = new LibraryStore('library-test-a')

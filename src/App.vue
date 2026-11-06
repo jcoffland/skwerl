@@ -2593,10 +2593,21 @@ export default {
       if (!await user.get('project', SESSION)) return
 
       try {
-        const json = await user.load('project', SESSION)
-        const data = JSON.parse(json)
+        const raw  = await user.load('project', SESSION)
+        const data = JSON.parse(typeof raw == 'string' ? raw : await raw.text())
         const id   = crypto.randomUUID()
-        await user.putScratch(id, json, {name: data.name,
+
+        // ...what it refers to carried, as every document was (see
+        // migrateRefs): kept as bytes, it was not one of them
+        delete data.project?.history
+        if (data.project) await carryIn(data.project)
+        if (data.project) writeTables(data.project, {
+          blob: hash => carried.blobs.info.get(hash),
+          doc:  id => carried.docs.entry(id)})
+
+        // ...listed at its top too, which is what keeps them (see writeProject)
+        await user.putScratch(id, serializeJSON({blobs: data.project?.blobs,
+          ...data}), {name: data.name,
           entry: parse(data.uri ?? '')?.id ?? null, modified: data.modified})
         try {sessionStorage.setItem('skwerl-scratch', id)} catch (e) {}
         await user.remove('project', SESSION)
