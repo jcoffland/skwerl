@@ -37,7 +37,8 @@ const LIBRARY = 'library'    // id -> {id, kind, path, hash, head, size, mtime,
                              //   meta, done, writing, holder, dirty, rev}
                              //   or a tombstone {id, kind, gone, deleted}
 const VERSION = 'versions'   // id -> {id, entry, saved, json, meta, blobs,
-                             //   push, share}
+                             //   push, share}  or a tombstone {id, entry,
+                             //   saved, dropped, push}
 const SCRATCH = 'scratch'    // id -> {id, entry, json, blobs, touched, push}
 const BLOBS   = 'blobs'      // hash -> {hash, data, size, up}
 const DATA    = 'chunks'     // [data, seq] -> {data, seq, chunk}
@@ -242,10 +243,21 @@ class LibraryStore {
   }
 
 
-  // A document's saves, oldest first
-  async saves(id, store) {
-    return req((store ?? await this.store(VERSION)).index('entry')
+  // A document's saves, oldest first -- `all`, with what was dropped here
+  // and the account has yet to hear of
+  async saves(id, store, all = false) {
+    const rows = await req((store ?? await this.store(VERSION)).index('entry')
       .getAll(savesOf(id)))
+    return all ? rows : rows.filter(s => !s.dropped)
+  }
+
+
+  // A version let go: gone, if it was never sent; else a tombstone until the
+  // account has heard (see sync.js), so the next pull does not bring it back
+  async bury(row, os) {
+    if (row.push) await req(os.delete(row.id))
+    else await req(os.put({id: row.id, entry: row.entry, saved: row.saved,
+      blobs: [], dropped: true, push: 1}))
   }
 
 
@@ -643,7 +655,7 @@ class LibraryStore {
     else touch(dead, item)
 
     const tx    = await this.tx([LIBRARY, VERSION], 'readwrite')
-    const saves = await this.saves(item.id, tx.objectStore(VERSION))
+    const saves = await this.saves(item.id, tx.objectStore(VERSION), true)
     for (const s of saves) tx.objectStore(VERSION).delete(s.id)
     if (keep) tx.objectStore(LIBRARY).put(dead)
     else tx.objectStore(LIBRARY).delete(item.id)
@@ -706,14 +718,31 @@ class LibraryStore {
   }
 
 
-  // Every save of an entry written again as `fn` makes it, ids and times as
-  // they were: what a migration does to what was kept (see migrateRefs.js)
+  // Every save of an entry written again as `fn` makes it, its time as it
+  // was: what a migration does to what was kept (see migrateRefs.js).  One
+  // the account has is immutable there, so it becomes a new version and the
+  // old one goes.  -> how many changed.
   async rewrite(id, fn) {
+    let n = 0
+
     for (const row of await this.saves(id)) {
       const json = await fn(row.json)
-      if (json != row.json) await req((await this.store(VERSION, 'readwrite'))
-        .put({...row, json, blobs: tableOf(json), push: 1}))
+      if (json == row.json) continue
+      n++
+
+      const os  = await this.store(VERSION, 'readwrite')
+      const now = {...row, json, blobs: tableOf(json), push: 1,
+        ...row.push ? {} : {id: uuid()}}
+      await req(os.put(now))
+      if (now.id == row.id) continue
+
+      await this.bury(row, os)
+      const lib = await this.store(LIBRARY, 'readwrite')
+      const rec = await req(lib.get(id))
+      if (rec?.head == row.id) await req(lib.put({...rec, head: now.id}))
     }
+
+    return n
   }
 
 
@@ -723,7 +752,7 @@ class LibraryStore {
       .find(s => s.saved == stamp && s.id != rec.head)
     if (!gone) return
 
-    await req((await this.store(VERSION, 'readwrite')).delete(gone.id))
+    await this.bury(gone, await this.store(VERSION, 'readwrite'))
     for (const hash of gone.blobs ?? []) await this.collect(hash)
   }
 
@@ -861,7 +890,8 @@ class LibraryStore {
       await req((await this.store(BLOBS, 'readwrite')).put({hash: entry.hash,
         data: null, size: 0, up: 1}))
 
-    const have = new Map((await this.saves(entry.id)).map(s => [s.id, s]))
+    const have = new Map((await this.saves(entry.id, null, true))
+      .map(s => [s.id, s]))
     for (const s of saves)
       if (!have.has(s.id)) {
         const json = await read(s.id)

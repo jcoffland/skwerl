@@ -366,8 +366,12 @@ class Libraries {
 
   // A saved version as the tree shows an entry (see entries), to be opened in
   // the editor -- which is where it can be saved back (see App.entryHistory)
+  //
+  // What it carries is learned as it is read, and not kept on the entry
   async versionOf(lib, name, version) {
-    const entry = clean(JSON.parse(await registry.store().load(KIND, version.path)))
+    const {blobs: b, docs: d, ...entry} = clean(JSON.parse(
+      await registry.store().load(KIND, version.path)))
+    learn({blobs: b, docs: d})
     normalizeCompound(entry)
     return {...hoistConfig(entry), ref: this.refOf({lib, name})}
   }

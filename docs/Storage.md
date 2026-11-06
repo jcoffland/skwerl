@@ -927,6 +927,17 @@ phase 2 converted to asset records (`skwerl-library`):
       `installAssets`, the `asset:` id reading in documents, `assetIds.js`
       and `/media/ids`, `media/assets.json`, and the old `skwerl-library`
       database.
+      **2026-11-07**: his browser ran it and synced (184 entries, 233
+      versions, 71 blobs on the server).  Left: two library entries'
+      versions -- a lone component config, which `slots` did not walk --
+      and undo histories in projects saved before undo left files.  Pass 2
+      (`PASS` in migrateRefs.js): `slots` walks a lone config, a project's
+      dead `history` goes, `carry` leaves a reference it cannot read rather
+      than failing the document, and a document unchanged keeps its text.
+      A rewritten version the server has becomes a new version and the old
+      one is buried; a version dropped when it was sent (Compact, History,
+      a rewrite) leaves a tombstone until `DELETE /api/versions/{id}` --
+      before this, Compact signed in came back on the next pull.
 6. **Social, moderation**, groups.
 
 ## Open

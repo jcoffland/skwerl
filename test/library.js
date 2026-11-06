@@ -207,6 +207,45 @@ console.log('\npreviews, folders, holders')
 }
 
 
+console.log('\nwhat the account has heard')
+{
+  const s = fresh()
+  await s.put('project', 'S.skwerl', '{"a":1}')
+  await s.put('project', 'S.skwerl', '{"a":2}')
+  const rec  = await s.get('project', 'S.skwerl')
+  const sent = async () => {for (const r of await s.unsent('versions'))
+    await s.sent('versions', r.id)}
+
+  const [v] = await s.versions('project', 'S.skwerl')
+  await s.dropVersion('project', 'S.skwerl', v.stamp)
+  same('a version never sent, dropped, is gone', (await s.saves(rec.id, null,
+    true)).length, 1)
+
+  await s.put('project', 'S.skwerl', '{"a":3}')
+  await sent()
+  const [w] = await s.versions('project', 'S.skwerl')
+  await s.dropVersion('project', 'S.skwerl', w.stamp)
+  const buried = (await s.saves(rec.id, null, true)).find(r => r.dropped)
+  check('one sent leaves a tombstone, to be sent', !!buried?.push &&
+    !(await s.versions('project', 'S.skwerl')).length)
+  await sent()
+  same('...gone once it has', (await s.saves(rec.id, null, true)).length, 1)
+
+  await s.put('project', 'S.skwerl', '{"a":4}')
+  const head = (await s.get('project', 'S.skwerl')).head
+  await s.rewrite(rec.id, j => j.replace('4', '44'))
+  same('rewritten, a version not sent keeps its id',
+    (await s.get('project', 'S.skwerl')).head, head)
+  await sent()
+  same('...one sent', await s.rewrite(rec.id, j => j.replace('44', '5')), 1)
+  const now = await s.get('project', 'S.skwerl')
+  check('one sent becomes a new version, the old one buried',
+    now.head != head && (await s.saves(rec.id, null, true))
+      .some(r => r.id == head && r.dropped))
+  same('...read as it is now', await s.load('project', 'S.skwerl'), '{"a":5}')
+}
+
+
 console.log('\none database an account')
 {
   const s = new LibraryStore('library-test-a')

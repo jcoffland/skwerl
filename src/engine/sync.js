@@ -112,11 +112,20 @@ export class Sync {
 
 
   // What a version lists that this browser has the bytes of goes up first; a
-  // remix's, which it may not, the share lists (see VersionAdd)
+  // remix's, which it may not, the share lists (see VersionAdd) -- and one
+  // dropped here, gone there
   async version(row) {
-    for (const hash of row.blobs ?? []) await this.upload(hash)
-    await this.http.post(`/library/${row.entry}/versions`, {version: row.id,
-      saved: row.saved, json: row.json, share: row.share ?? ''})
+    if (row.dropped)
+      await this.http.del(`/versions/${row.id}`).catch(e => {
+        if (e.status != 404) throw e
+      })
+
+    else {
+      for (const hash of row.blobs ?? []) await this.upload(hash)
+      await this.http.post(`/library/${row.entry}/versions`, {version: row.id,
+        saved: row.saved, json: row.json, share: row.share ?? ''})
+    }
+
     await this.store.sent('versions', row.id)
   }
 

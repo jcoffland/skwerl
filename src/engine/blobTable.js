@@ -53,12 +53,18 @@ export function* holders(config) {
 
 // Every object of a document that may keep a `src`: the document itself as a
 // holder (a sample document, a lanes file), a set's items, its components',
-// and theirs within compounds.  Not the copies it carries: see reach.
+// and theirs within compounds -- or, a component on its own (a library
+// entry's saved version), its own.  Not the copies it carries: see reach.
 export function* slots(doc) {
   if (!doc || typeof doc != 'object') return
 
   yield* holders({data: doc})
   yield* each(doc.items)
+
+  if (doc.type) {
+    yield* holders(doc)
+    yield* slots(doc.data?.graph)
+  }
 
   for (const config of Object.values(doc.components ?? {})) {
     yield* holders(config)

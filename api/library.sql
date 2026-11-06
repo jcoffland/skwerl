@@ -289,6 +289,23 @@ BEGIN
 END //
 
 
+-- One version gone at the account's asking: Compact, a version deleted, a
+-- rewrite's old one (see VersionsDrop)
+CREATE PROCEDURE VersionDrop(IN _uid INT, IN _id CHAR(36))
+BEGIN
+  DECLARE _entry CHAR(36);
+
+  SELECT v.entry INTO _entry FROM versions v JOIN library l ON l.id = v.entry
+    WHERE v.id = _id AND l.uid = _uid;
+
+  IF _entry IS NULL THEN
+    SIGNAL SQLSTATE '02000' SET MESSAGE_TEXT = 'No such version';
+  END IF;
+
+  CALL VersionsDrop(_entry, JSON_ARRAY(_id));
+END //
+
+
 -- What changed in the account past a rev: the rev it is at now, the entries,
 -- and each changed document's versions -- one a device has and this does not
 -- list is gone

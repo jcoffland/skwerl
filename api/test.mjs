@@ -367,6 +367,22 @@ try {
       'sync/kit/kick.wav'))?.id == kick.id && !await here.get('project',
       'sync/Song.skwerl'))
 
+    // A version dropped there: gone on the server, and not pulled back
+    await there.put('project', 'sync/Two.skwerl', '{"a":1}')
+    await there.put('project', 'sync/Two.skwerl', '{"a":2}')
+    await b.push()
+    const [old] = await there.versions('project', 'sync/Two.skwerl')
+    await there.dropVersion('project', 'sync/Two.skwerl', old.stamp)
+    await b.push()
+    same('a version dropped goes from the server', sql(`SELECT COUNT(*)
+      FROM versions v JOIN library l ON l.id = v.entry
+      WHERE l.path = 'sync/Two.skwerl'`), '1')
+    await there.put('project', 'sync/Two.skwerl', '{"a":3}')
+    await b.push()
+    await b.pull()
+    same('...and is not pulled back', (await there.versions('project',
+      'sync/Two.skwerl')).length, 1)
+
     const q = sql(`SELECT value FROM config WHERE name = 'quota'`)
     sql(`UPDATE config SET value = 1 WHERE name = 'quota'`)
     let told = ''

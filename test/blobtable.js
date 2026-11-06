@@ -46,6 +46,9 @@ same('a set`s items', [...reach({items: [{src: blobRef(A)},
   {name: 'x', src: blobRef(B)}]}).blobs], [A, B])
 same('a lanes file`s clips', [...reach({lanes: [{clips: [{src:
   blobRef(D)}]}]}).blobs], [D])
+same('a component on its own, as a library entry`s version is', [...reach(
+  {type: 'compound', data: {graph: {components: {w: {type: 'Wavetable',
+    data: {banks: [{src: blobRef(B)}]}}}}}}).blobs], [B])
 
 
 console.log('\nwritten')

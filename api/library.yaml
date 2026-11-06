@@ -63,6 +63,9 @@ endpoints:
       sql: CALL VersionGet({session.uid}, {args.id})
       return: dict
 
+    delete:
+      sql: CALL VersionDrop({session.uid}, {args.id})
+
   # A blob on its way.  One the account holds is `{held: true}`; otherwise the
   # answer is where to put it, a URL a piece, and the upload to call done.
   /api/blobs:

@@ -49,10 +49,12 @@ export async function carry(uri, memo = new Map) {
     }
   }
 
-  // Audio -- or a file in a format only imported, which is kept as it is
-  const hash = rec?.hash || at.source == 'disk' &&
-    await disk.hashOf(at.kind, at.path) || await hashBytes(await
-    registry.raw(uri))
+  // Audio -- or a file in a format only imported, which is kept as it is.
+  // One that cannot be read is left as it is, to say so where it is used.
+  let hash = rec?.hash || at.source == 'disk' &&
+    await disk.hashOf(at.kind, at.path)
+  try {hash ||= await hashBytes(await registry.raw(uri))}
+  catch (e) {return uri}
   const meta = rec?.meta && Object.keys(rec.meta).length ? {meta: rec.meta}
     : {}
 
