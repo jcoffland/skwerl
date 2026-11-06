@@ -26,8 +26,9 @@ import {baseName} from './portConfig.js'
 // what a variant needs: an EQ4 is an EQ with four bands, answering to the same
 // port names and the same controls, so it is documented once rather than in two
 // files to keep in step (see audio/EQ4.js).
-export const helpWho = config =>
-  config?.ref ? `lib/${config.ref.lib}/${config.ref.name}`
+// A copy of a library entry answers as the entry does.
+export const helpWho = (config, ref = config?.ref ?? config?.from) =>
+  ref?.lib ? `lib/${ref.lib}/${ref.name}`
     : config?.type == 'compound' ? null : config?.helpAs ?? config?.type
 
 

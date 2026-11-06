@@ -1,21 +1,21 @@
 <script>
 import Dialog     from './Dialog.vue'
-import registry, {baseName} from '../engine/MediaRegistry.js'
-import {usageOf}  from '../engine/share.js'
+import {http}     from '../engine/server.js'
+import {sharesOf, unpublish, linkOf} from '../engine/share.js'
 import {sizeText} from '../engine/mediaTree.js'
 
 
-// What the account holds against its quota, and what each remix costs of it:
-// what it uses of someone else's is held for it, and paid for, until it goes
-// (see docs/Storage.md, Sharing).  Deleting one here is deleting the project,
-// which the next sync takes to the server, and its refs with it.
+// What the account holds against its quota (see docs/Storage.md, The server):
+// every blob a library entry, a saved version, a share or a backed-up project
+// lists, counted once -- and its shares, each a copy, which hold what they
+// list until they are taken down
 export default {
   name: 'StorageDialog',
   components: {Dialog},
 
 
   data() {
-    return {usage: null, error: null, busy: false}
+    return {usage: null, shares: [], error: null}
   },
 
 
@@ -25,19 +25,10 @@ export default {
       return +quota ? `${sizeText(+used)} of ${sizeText(+quota)}`
         : sizeText(+used || 0)
     },
-
-    remixes() {
-      return (this.usage?.projects ?? []).map(p => ({id: p.project,
-        name: baseName(p.path ?? '').replace(/\.skwerl$/i, ''),
-        size: sizeText(+p.size), frees: sizeText(+p.frees)}))
-    },
   },
 
 
   methods: {
-    sizeText,
-
-
     async open() {
       this.load()
       return await this.$refs.dialog.open()
@@ -50,25 +41,31 @@ export default {
     async load() {
       this.error = null
 
-      try {this.usage = await usageOf()}
-      catch (e) {this.error = e.message}
+      try {
+        ;[this.usage, this.shares] = await Promise.all([http.get('/usage'),
+          sharesOf()])
+      } catch (e) {this.error = e.message}
     },
 
 
-    async remove(r) {
-      const root = this.$root
-      if (!await root.confirm({title: 'Delete Remix', label: 'Delete',
-        message: `Delete “${r.name}”?  ${r.frees} of what it uses is ` +
-          'held for nothing else of yours, and is let go with it.'})) return
+    when: t => new Date(t).toLocaleString(),
 
-      this.busy = true
+
+    async copy(s) {
+      await navigator.clipboard.writeText(linkOf(s.code))
+      this.$root.message('Link copied')
+    },
+
+
+    async drop(s) {
+      if (!await this.$root.confirm({title: 'Unpublish', label: 'Unpublish',
+        message: `Take “${s.name}” down?  Its link stops working; remixes ` +
+          'of it stay.'})) return
+
       try {
-        await registry.remove(`asset:project/${r.id}`)
-        await root._sync?.run()
+        await unpublish(s.code)
         await this.load()
-
       } catch (e) {this.error = e.message}
-      finally {this.busy = false}
     },
   }
 }
@@ -85,26 +82,19 @@ Dialog.storage-dialog(ref="dialog", v-help, icon="database", title="Storage")
       progress(v-if="+usage.quota", :value="+usage.used",
         :max="+usage.quota")
 
-    p(v-if="!remixes.length").
-      None of your projects is a remix holding something of someone else's.
-
-    template(v-else)
-      p.
-        What your remixes use of others' is kept for them in your account, and
-        counts here.
-      table
+    table(v-if="shares.length")
+      tbody
         tr
-          th Remix
-          th Uses
-          th Frees
+          th Shared
           th
-        tr(v-for="r in remixes", :key="r.id")
-          td {{r.name}}
-          td {{r.size}}
-          td {{r.frees}}
+          th
+        tr(v-for="s in shares", :key="s.code")
+          td {{s.name}}
+          td {{when(s.created)}}
           td
-            button(:disabled="busy", title="Delete this remix",
-              @click="remove(r)")
+            button(title="Copy its link", @click="copy(s)")
+              .fa.fa-link
+            button(title="Take it down", @click="drop(s)")
               .fa.fa-trash
 
   .sd-loading(v-else) Loading…
@@ -137,7 +127,4 @@ Dialog.storage-dialog(ref="dialog", v-help, icon="database", title="Storage")
     th, td
       padding 0.25em 0.75em
       text-align left
-
-    td:nth-child(2), td:nth-child(3), th:nth-child(2), th:nth-child(3)
-      text-align right
 </style>

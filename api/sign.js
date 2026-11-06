@@ -11,10 +11,10 @@
 //   setup   the bucket, made if missing (by hand, see api/README.md)
 //
 // A blob's bytes go straight from the browser to S3, a part per 8MiB piece,
-// each part signed with its piece's SHA-256 so S3 refuses bytes that do not
-// match it.  What `finish` then has is S3's word for every piece, and the
-// blob's name is the hash of those (see src/engine/blobHash.js) -- so the name
-// is verified without the bytes coming anywhere near here.
+// each part's URL signed with its piece's SHA-256 as `x-amz-content-sha256`,
+// so S3 refuses bytes that do not match it.  A part S3 took is then its
+// piece, and the blob's name is the hash of those (see src/engine/blobHash.js)
+// -- so the name is verified without the bytes coming anywhere near here.
 //
 // Every upload goes to a key of its own, never to one named by its hash: a
 // URL that said whether the hash was new would tell anyone whether a file is
@@ -24,7 +24,10 @@
 //
 // S3_ENDPOINT is where this reaches S3, S3_PUBLIC where a browser does --
 // through Vite's /s3 in dev -- and a URL is signed for the host and path S3 is
-// handed, whichever way it came.
+// handed, whichever way it came.  S3_PAYLOAD is how a store wants that header
+// signed: `hash`, the piece's hash as the payload (MinIO), or `unsigned`,
+// UNSIGNED-PAYLOAD and the body still checked against the header (R2).  Each
+// refuses the other's (tested 2026-11-06, docs/Storage.md Open).
 import {createHash, createHmac} from 'crypto'
 
 const env = process.env
@@ -35,6 +38,7 @@ const S3  = {
   bucket:   env.S3_BUCKET || 'skwerl',
   key:      env.S3_KEY,
   secret:   env.S3_SECRET,
+  unsigned: env.S3_PAYLOAD == 'unsigned',
 }
 
 const PIECE   = 8 << 20       // as engine/blobHash.js
@@ -42,7 +46,6 @@ const EXPIRES = 3600          // s a signed URL is good for
 
 const sha  = data => createHash('sha256').update(data).digest()
 const hmac = (key, data) => createHmac('sha256', key).update(data).digest()
-const b64  = hex => Buffer.from(hex, 'hex').toString('base64')
 
 // RFC 3986, which is what SigV4 canonicalizes by
 const enc = s => encodeURIComponent(s)
@@ -81,17 +84,19 @@ function sign(method, path, q, headers, payload, t) {
 
 
 // A URL a browser can use without credentials, the headers named in it being
-// ones it must send exactly
-function presign(method, key, q = {}, headers = {}) {
+// ones it must send exactly, and its bytes `piece`'s, if given
+function presign(method, key, q = {}, piece) {
   const t    = now()
   const base = new URL(S3.public)
-  const h    = {host: base.host, ...headers}
+  const h    = {host: base.host,
+    ...piece && {'x-amz-content-sha256': piece}}
   const all  = {...q, 'X-Amz-Algorithm': 'AWS4-HMAC-SHA256',
     'X-Amz-Credential': `${S3.key}/${t.date}/${S3.region}/s3/aws4_request`,
     'X-Amz-Date': t.time, 'X-Amz-Expires': String(EXPIRES),
     'X-Amz-SignedHeaders': Object.keys(h).sort().join(';')}
 
-  const {sig} = sign(method, pathOf(key), all, h, 'UNSIGNED-PAYLOAD', t)
+  const {sig} = sign(method, pathOf(key), all, h,
+    piece && !S3.unsigned ? piece : 'UNSIGNED-PAYLOAD', t)
 
   return S3.public.replace(/\/$/, '') + encPath(pathOf(key)) + '?' +
     query(all) + `&X-Amz-Signature=${sig}`
@@ -142,20 +147,16 @@ async function begin({upload, key, size, pieces}) {
   if (list.length != Math.max(1, Math.ceil(size / PIECE)))
     return {code: 400, error: `${list.length} pieces for ${size} bytes`}
 
-  const part = p => ({'x-amz-checksum-sha256': b64(p)})
-
   if (list.length == 1)
-    return {response: {upload,
-      urls: [presign('PUT', key, {}, part(list[0]))]}}
+    return {response: {upload, urls: [presign('PUT', key, {}, list[0])]}}
 
-  const r = await call('POST', key, {q: {uploads: ''},
-    headers: {'x-amz-checksum-algorithm': 'SHA256'}})
+  const r = await call('POST', key, {q: {uploads: ''}})
   const s3upload = tag(r.text, 'UploadId')[0]
   if (!s3upload) throw new Error(`multipart: ${r.status} ${r.text}`)
 
   return {response: {upload, urls: list.map((p, i) =>
     presign('PUT', key, {partNumber: String(i + 1), uploadId: s3upload},
-      part(p)))}}
+      p))}}
 }
 
 
@@ -167,7 +168,7 @@ async function uploadOf(key) {
 }
 
 
-// Every part as S3 has it: number, ETag, checksum, size
+// Every part as S3 has it: number, ETag, size
 async function partsOf(key, s3upload) {
   const out = []
 
@@ -178,7 +179,7 @@ async function partsOf(key, s3upload) {
 
     for (const p of r.text.match(/<Part>[\s\S]*?<\/Part>/g) ?? [])
       out.push({n: +tag(p, 'PartNumber')[0], etag: tag(p, 'ETag')[0],
-        sum: tag(p, 'ChecksumSHA256')[0], size: +tag(p, 'Size')[0]})
+        size: +tag(p, 'Size')[0]})
 
     if (tag(r.text, 'IsTruncated')[0] != 'true') return out
     marker = tag(r.text, 'NextPartNumberMarker')[0]
@@ -204,26 +205,25 @@ async function finish({key, hash, size, pieces}) {
   if (sha(Buffer.concat(list.map(p => Buffer.from(p, 'hex'))))
     .toString('hex') != hash) return fail('pieces are not the hash')
 
-  if (!s3upload) {
-    const r = await call('HEAD', key,
-      {headers: {'x-amz-checksum-mode': 'ENABLED'}})
+  // ...and what S3 took, each piece, each where and as long as it should be
+  const want = i => Math.min(PIECE, size - i * PIECE)
+
+  if (list.length == 1) {
+    const r = await call('HEAD', key)
     if (r.status != 200) return fail('nothing was uploaded')
-    if (r.headers.get('x-amz-checksum-sha256') != b64(list[0]) ||
-      +r.headers.get('content-length') != size)
+    if (+r.headers.get('content-length') != size)
       return fail('the upload is not the blob')
 
   } else {
     if (!s3upload) return fail('nothing was uploaded')
     const parts = (await partsOf(key, s3upload)).sort((a, b) => a.n - b.n)
     if (parts.length != list.length ||
-      parts.some((p, i) => p.n != i + 1 || p.sum != b64(list[i])) ||
-      parts.reduce((n, p) => n + p.size, 0) != size)
+      parts.some((p, i) => p.n != i + 1 || p.size != want(i)))
       return fail('the parts are not the blob')
 
     const body = '<CompleteMultipartUpload>' + parts.map(p =>
-      `<Part><PartNumber>${p.n}</PartNumber><ETag>${p.etag}</ETag>` +
-      `<ChecksumSHA256>${p.sum}</ChecksumSHA256></Part>`).join('') +
-      '</CompleteMultipartUpload>'
+      `<Part><PartNumber>${p.n}</PartNumber><ETag>${p.etag}</ETag></Part>`)
+      .join('') + '</CompleteMultipartUpload>'
 
     const r = await call('POST', key, {q: {uploadId: s3upload}, body})
     if (r.status != 200 || /<Error>/.test(r.text))

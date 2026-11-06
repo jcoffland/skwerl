@@ -3,6 +3,7 @@ import path from 'path'
 import {resolve, shipped} from './media.js'
 import {PREVIEW, preview} from './MediaServer.js'
 import {shippedIds} from './assetIds.js'
+import {blobIndex}  from './blobIndex.js'
 
 // A build has no backend, so the three routes MediaServer.js answers are
 // emitted as static files under dist/media.  The client (MediaLibrary.js)
@@ -26,7 +27,13 @@ function emit(out) {
   // The ids of what ships, as the dev server's `ids` route answers them
   write(path.join(dir, 'ids'), JSON.stringify(shippedIds()))
 
-  for (const [kind, files] of Object.entries(shipped())) {
+  // ...and its audio by hash, as the `blobs` route answers it
+  const ship = shipped()
+  write(path.join(dir, 'blobs'), JSON.stringify(blobIndex(new Set(Object
+    .entries(ship).flatMap(([kind, files]) => files.map(f =>
+      `${kind}/${f.path}`))))))
+
+  for (const [kind, files] of Object.entries(ship)) {
     write(path.join(dir, 'list', kind), JSON.stringify({kind, files}))
     if (!files.length) continue
 

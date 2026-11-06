@@ -3,6 +3,7 @@ import registry from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames, SIZE} from '../algo/WaveTable.js'
 import {docFromSamples} from '../engine/wtWave.js'
 import {readItems, carryTable} from '../engine/wavetableFile.js'
+import {carry} from '../engine/carry.js'
 
 
 // The table a bank with no file plays, drawn once
@@ -43,12 +44,16 @@ export default {
 
     // A file's items as banks: a reference as it is, anything else by where
     // it is in the file
+    // ...each file carried first, so what its items refer to is the copy's
+    // (see engine/carry.js)
     async readBanks(uris) {
       try {
-        return (await Promise.all(uris.map(async uri =>
-          (await readItems(uri)).map((it, k) => it.src
+        return (await Promise.all(uris.map(async uri => {
+          const src = await carry(uri)
+          return (await readItems(src)).map((it, k) => it.src
             ? {src: it.src, name: it.name, ...(0 < it.item ? {item: it.item} : {})}
-            : {src: uri, name: it.name, ...(k ? {item: k} : {})})))).flat()
+            : {src, name: it.name, ...(k ? {item: k} : {})})
+        }))).flat()
 
       } catch (e) {
         this.$root.message(`Could not read that table: ${e.message}`)

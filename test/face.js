@@ -165,6 +165,10 @@ libraries.publish('mine', 'WT Osc', local)
 const entry = libraries.libs.mine.components['WT Osc']
 eq('an entry stores no hoisted data',  Object.keys(entry.state.wave).length, 0)
 
+// A copy brought back to its entry, as Upgrade does (see
+// Libraries.upgradeCommands): what it keeps of its own, against the entry
+const asRef = c => refConfig({...c, ref: c.from ?? c.ref})
+
 const instance = comp => {
   expandRefs(comp)
   normalizeCompound(comp)           // as ComponentGraph.addComponent does
@@ -181,7 +185,7 @@ eq('an instance publishes the entry',  pub(instComp).wave.data.banks[0].name, 'P
 pub(instComp).wave.data = {...pub(instComp).wave.data,
   banks: [{name: 'Reso', src: 'user://wavetables/Reso.wav'}]}
 
-const stored = JSON.parse(JSON.stringify(refConfig(instComp)))
+const stored = JSON.parse(JSON.stringify(asRef(instComp)))
 eq('the project stores the pick',      stored.state.wave.data.banks[0].name, 'Reso')
 
 const back = (await load(instance(stored))).graph.graph.components.wtc
@@ -201,7 +205,7 @@ Object.assign(instComp.inputs.index, {      // as a set-value on the face does
   pad:  {id: 'pad0-ax-1',      mode: 'rel', sens: 0.01},
 })
 
-const kept = JSON.parse(JSON.stringify(refConfig(instComp)))
+const kept = JSON.parse(JSON.stringify(asRef(instComp)))
 eq('the project stores all a port owns',
   OWNED.filter(k => kept.inputs?.index?.[k] == undefined).join(), '')
 
@@ -286,25 +290,16 @@ const holders = async cfg => {
   return got
 }
 
-// Linked: App.command expands, harvests, and the worker echoes back the face
-const linked = instance({type: 'compound', ref: {lib: 'mine', name: 'Outer'}})
-dropMedia()
-harvestMedia('o', linked)
-const lHeld = await holders((await load(linked)).graph.graph.components.wtc)
-
-eq('a table inside a linked compound is fetched', lHeld.length, 1)
-eq('  addressed by the leaf it belongs to',       lHeld[0], 'o/osc/wt')
-
-// Imported: the walk reaches the nested face on its own, and must not ALSO
-// take the harvested copy -- that is the same table fetched and sent twice
+// Placed: a copy of the entry (see Libraries.expandRefs), so the walk reaches
+// the nested face on its own, and must not ALSO take the harvested copy --
+// that is the same table fetched and sent twice
 const imp = instance({type: 'compound', ref: {lib: 'mine', name: 'Outer'}})
-delete imp.ref
 dropMedia()
 harvestMedia('o', imp)
 const iHeld = await holders((await load(imp)).graph.graph.components.wtc)
 
-eq('an imported one is fetched once, not twice', iHeld.length, 1)
-eq('  addressed by the face that publishes it',  iHeld[0], 'o/osc.wave')
+eq('a placed one is fetched once, not twice',   iHeld.length, 1)
+eq('  addressed by the face that publishes it', iHeld[0], 'o/osc.wave')
 dropMedia()
 
 // ---- 10. re-pointing an element re-publishes, on both sides ---------------
@@ -363,8 +358,8 @@ const echoed     = structuredClone(faceOnly(wOuter))
 const uiOuter = new CompGraphHistory()
 uiOuter.command('add-comp', {id: 'wtc', config: echoed})
 
-check('the UI holds the inner face alone',
-  !echoed.data.graph.components.wto.data)
+check('the UI holds the copy whole',
+  !!echoed.data.graph.components.wto.data)
 
 // Drag its index knob and its wavetable view onto the outer face
 for (const [port, w, h] of [['index', 40, 40], ['wave', 180, 140]]) {
@@ -410,7 +405,7 @@ uiOuter.command('edit', {id: 'wtc', port: 'wave',
   patch: [['set', ['data', 'banks', 0, 'name'], 'Reso']]})
 
 eq('an edit reaches the instance store',
-  refConfig(uiOuter.graph.components.wtc.data.graph.components.wto)
+  asRef(uiOuter.graph.components.wtc.data.graph.components.wto)
     .state.wave.data.banks[0].name, 'Reso')
 
 // A value set on the outer face, two compounds above the leaf it drives.
@@ -787,7 +782,7 @@ eq('a dangling link loads as an empty compound',
   eq('a sibling write on a linked face reaches its leaf',
     link.components.get('wtc/at').config.inputs.scale.value, 'Blues')
 
-  const kept = JSON.parse(JSON.stringify(refConfig(lc)))
+  const kept = JSON.parse(JSON.stringify(asRef(lc)))
   eq('the project stores it under the element', kept.writes.at.scale.value,
     'Blues')
 
@@ -802,7 +797,7 @@ eq('a dangling link loads as an empty compound',
   // so a record the expansion dropped left the second save with nothing to
   // write and the setting came back as the entry's default (Joseph,
   // 2026-09-17).  This is what faceOwn is for.
-  const twice = JSON.parse(JSON.stringify(refConfig(again.graph.components.wtc)))
+  const twice = JSON.parse(JSON.stringify(asRef(again.graph.components.wtc)))
   eq('  and the NEXT save still has it', twice.writes?.at?.scale?.value, 'Blues')
 
   const third = (await load(instance(twice))).graph

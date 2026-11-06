@@ -9,6 +9,11 @@ const API = '/api'
 // trip there and back
 const KEY = 'skwerl-sign-in'
 
+// Whose library this browser opens: the account last known signed in,
+// remembered so the library opens before the server answers -- or without
+// one, offline (see docs/Storage.md, One library)
+const WHO = 'skwerl-account'
+
 // Where the provider sends the browser back to: the app's root, which is what
 // is registered with the provider -- not the link it may have left from
 const here = () => location.origin + import.meta.env.BASE_URL
@@ -45,16 +50,39 @@ async function finish() {
 }
 
 
-// {user, providers}: the session's user, or null, and the providers that can
-// be signed in with
+// {user, providers, known}: the session's user, or null, the providers that
+// can be signed in with, and whether the server said so -- signed out is its
+// 401, and no answer is not knowing
 export async function account() {
   await finish()
 
-  const [user, providers] = await Promise.all([
-    json(`${API}/login/`, null), json(`${API}/login/providers`, [])])
+  let user = null, known = false
+  try {
+    const rsp = await fetch(`${API}/login/`, {credentials: 'same-origin'})
+    known = rsp.ok || rsp.status == 401
+    if (rsp.ok) user = await rsp.json()
+  } catch (e) {}
 
-  return {user: user?.uid ? user : null, providers: providers ?? []}
+  const providers = await json(`${API}/login/providers`, [])
+  return {user: user?.uid ? user : null, providers: providers ?? [], known}
 }
+
+
+export function lastAccount() {
+  try {return localStorage.getItem(WHO)} catch (e) {return null}
+}
+
+
+export function remember(uid) {
+  try {
+    if (uid == null) localStorage.removeItem(WHO)
+    else localStorage.setItem(WHO, uid)
+  } catch (e) {}
+}
+
+
+// The browser's database for an account's library, or for none
+export const libraryName = uid => `skwerl-library-${uid ?? 'local'}`
 
 
 // Away to the provider, which sends the browser back here with a code (see

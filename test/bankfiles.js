@@ -22,7 +22,7 @@ register('./lib/vueScript.mjs', import.meta.url,
 const load = async p => (await import(join(WORK, p))).default
 const lib  = p => import(join(WORK, p))
 
-const user     = await load('engine/AssetStore.js')
+const user     = await load('engine/LibraryStore.js')
 const registry = await load('engine/MediaRegistry.js')
 const {savableFor}    = await lib('engine/mediaSave.js')
 const {nesFile, blankPreset, blankLayer} = await lib('algo/nesInst.js')
@@ -34,6 +34,11 @@ const {blankSamp}     = await lib('engine/sampleDoc.js')
 const {pm6File, readPresets} = await lib('engine/pm6File.js')
 const {initPreset}    = await lib('algo/SyxFile.js')
 const {default: WaveFile} = await lib('algo/WaveFile.js')
+const {hashOf: blobHash}  = await lib('engine/blobHash.js')
+
+// What a bank's `src` is now it is carried (see engine/carry.js): `blob`, or
+// `doc`, a copy
+const sort = src => src?.split(':')[0] ?? null
 
 memStore(user)
 
@@ -182,17 +187,22 @@ console.log('Wavetable')
   same('a set of references', JSON.parse(await registry.text(refs)).items
     .map(it => Object.keys(it).sort().join('+')), ['name+src', 'name+src',
     'frames+name'])
-  same('...read back as them, the default table pointed into the set',
-    await h.readBanks([refs]), [{src: wav, name: 'Saw'},
-      {src: wt, name: 'Shape'}, {src: refs, name: 'default', item: 2}])
+  const back = await h.readBanks([refs])
+  same('...read back carried: audio by hash, a document copied, the default ' +
+    'the copy of the set`s', back.map(b => [sort(b.src), b.name,
+      b.item ?? null]), [['blob', 'Saw', null], ['doc', 'Shape', null],
+      ['doc', 'default', 2]])
+  same('...the audio the file`s', back[0].src, `blob:${await blobHash(
+    await registry.raw(wav))}`)
 
   const carried = await saved(h, list, 'Carried', {carry: true})
   same('carried: what they refer to, in the file', JSON.parse(
     await registry.text(carried)).items.map(it => Object.keys(it).sort()
     .join('+')), ['name+wav', 'frames+name', 'frames+name'])
-  same('...read back as references into it', await h.readBanks([carried]),
-    [{src: carried, name: 'Saw'}, {src: carried, name: 'Shape', item: 1},
-      {src: carried, name: 'default', item: 2}])
+  same('...read back as its audio and items of the copy of it',
+    (await h.readBanks([carried])).map(b => [sort(b.src), b.name,
+      b.item ?? null]), [['blob', 'Saw', null], ['doc', 'Shape', 1],
+      ['doc', 'default', 2]])
 
   const was = [...await readWavetable(wav), ...await readWavetable(wt)]
   const now = (await readWavetable(carried)).slice(0, 2)
@@ -217,18 +227,18 @@ console.log('Sampler')
 
   const refs = await saved(h, list, 'Kit')
   const back = await h.readBanks([refs])
-  same('a reference and a document, read back as they were',
+  const kick = `blob:${await blobHash(await registry.raw(src))}`
+  same('a reference and a document, read back carried',
     back.map(b => [b.src, b.name, b.regions?.[0]?.from ?? null]),
-    [[src, 'Kick', null], [src, 'Cut', 0.02]])
+    [[kick, 'Kick', null], [kick, 'Cut', 0.02]])
 
   const carried = await saved(h, list, 'KitC', {carry: true})
   check('carried: no file named in it', !JSON.stringify(JSON.parse(
     await registry.text(carried)).items.map(it => it.src)).includes('Kick.wav'))
 
   const landed = await h.readBanks([carried])
-  same('...read back into the library, beside nothing of yours',
-    landed.map(b => b.src), ['user:sample/KitC/Kick.wav',
-      'user:sample/KitC/Cut.wav'])
+  same('...read back as its audio, by hash', landed.map(b => b.src),
+    [kick, kick])
   const bytes = async uri => new Uint8Array(await registry.bytes(uri))
   const orig  = await bytes(src)
   check('...the file\'s own bytes', (await bytes(landed[0].src)).every(
@@ -249,16 +259,17 @@ console.log('PM-6')
   const h    = banked(pm6Bank, [])
   const list = [...await h.readBanks([file]), {src: null, name: 'INIT'}]
 
-  same('a file of several: a bank a preset, named as it is', list.slice(0, 3),
-    presets.map((p, preset) => ({src: file, name: p.name, preset})))
+  same('a file of several: a bank a preset of one copy, named as it is',
+    list.slice(0, 3).map(b => [sort(b.src), b.src == list[0].src, b.name,
+      b.preset]), presets.map((p, preset) => ['doc', true, p.name, preset]))
 
   const out = await saved(h, [list[2], list[0], list[3]], 'Mine')
   same('saved as the presets themselves', (await readPresets(out))
     .map(p => [p.name, p.algorithm]),
   [['PAD', 5], ['BRASS', 3], ['INIT VOICE', initPreset().algorithm]])
-  same('...read back as references into it',
-    (await h.readBanks([out])).map(b => [b.src, b.name, b.preset]),
-    [[out, 'PAD', 0], [out, 'BRASS', 1], [out, 'INIT VOICE', 2]])
+  same('...read back as banks of a copy of it',
+    (await h.readBanks([out])).map(b => [sort(b.src), b.name, b.preset]),
+    [['doc', 'PAD', 0], ['doc', 'BRASS', 1], ['doc', 'INIT VOICE', 2]])
 }
 
 

@@ -359,7 +359,7 @@ export function forget(uri) {
 
 
 // A written item is no longer what its preview says it is.  The store drops its
-// own copy on write (see AssetStore.put), but this session's memo would go on
+// own copy on write (see LibraryStore.put), but this session's memo would go on
 // serving the old one for the life of the page -- which is what left an
 // overwritten curve showing its previous shape in the browser.
 registry.onChange((source, kind, path) =>

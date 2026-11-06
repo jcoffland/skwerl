@@ -12,6 +12,7 @@ import PanelView     from '../PanelView.vue'
 import WaveDocEditor from '../../components/WaveDocEditor.vue'
 import MediaGallery  from '../../components/MediaGallery.vue'
 import {relinkFields, bagPatch} from '../../engine/relink.js'
+import {carry} from '../../engine/carry.js'
 
 const VOICE  = ['index', 'unison', 'detune', 'width', 'phspread']
 const SHAPE  = ['spread']
@@ -119,9 +120,10 @@ export default {
     // ...and a session saved As, which is this bank's table from now on.  Its
     // name with it, which the file's path gives where the library's does not
     // (see engine/relink.js, which the face's own load goes through too).
-    pointAt(uri, desc, name) {
+    async pointAt(uri, desc, name) {
       const {patch, inverse} = bagPatch(this.bank,
-        ['data', 'banks', this.onShow], relinkFields('wavetable', uri, name))
+        ['data', 'banks', this.onShow],
+        relinkFields('wavetable', await carry(uri), name))
 
       this.hostEdit(patch, inverse, desc)
     },

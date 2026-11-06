@@ -16,6 +16,7 @@ import tableAudition    from './tableAudition.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {docKey, docPreview} from '../engine/frameDoc.js'
 import {ctrlKey} from './pointer.js'
+import {carry} from '../engine/carry.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
@@ -234,15 +235,15 @@ export default {
     },
 
 
-    load(uri, name) {
+    async load(uri, name) {
       this.browsing = false
       this.keepAudition()
 
       // Which fields go with `src`, and why, is shared with the Sampler and
       // with the error panel that replaces a missing file (see engine/relink.js)
+      const fields = relinkFields('wavetable', await carry(uri), name)
       const {patch, inverse} = bagPatch(this.data, [...this.at, 'banks',
-        this.shown],
-        relinkFields('wavetable', uri, name))
+        this.shown], fields)
 
       this.hostEdit(patch, inverse, 'load wavetable')
     },

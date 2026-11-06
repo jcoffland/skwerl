@@ -4,6 +4,7 @@ import {KINDS, SOURCES} from '../engine/MediaRegistry.js'
 import {mediaErrors, mediaHolders, notices as loadNotices}
   from '../engine/projectErrors.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
+import {carry} from '../engine/carry.js'
 
 
 // What is wrong with the project, as a tab of the bottom panel -- missing media
@@ -93,8 +94,8 @@ export default {
     // `mediaHolders` hands back a list of its own, which is what makes this
     // safe: an edit resolves media synchronously on its way through, and that
     // prunes the very entry being read (see MediaResolve.load).
-    relink(err, file) {
-      const next    = relinkFields(err.kind, file.uri, file.name)
+    async relink(err, file) {
+      const next    = relinkFields(err.kind, await carry(file.uri), file.name)
       const holders = mediaHolders(err)
 
       for (const h of holders) {

@@ -29,7 +29,7 @@ export const keep = new Set()
 
 
 // What identifies a cache: the bytes it was built from.  One of the user's own
-// is named by its blob's hash (see AssetStore), so the pages are of exactly
+// is named by its blob's hash (see LibraryStore), so the pages are of exactly
 // those bytes, wherever the item has moved and however many items hold them.
 // A shipped file has no hash here, so its uri, mtime and size stand in -- a
 // clip written again does not read back the pages of what it used to be.

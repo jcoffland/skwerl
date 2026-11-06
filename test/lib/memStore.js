@@ -1,11 +1,11 @@
 // The user's library store, in memory: IndexedDB is not in Node, so a test of
 // what is written and read back stubs the store's own reads and writes on
-// `user` (engine/AssetStore.js), and every line of policy over them runs.
+// `user` (engine/LibraryStore.js), and every line of policy over them runs.
 // `clock` is what an item's mtime is, for a test that moves time.
 //
 //   const items = memStore(user)
 export function memStore(user, clock = () => Date.now()) {
-  const items = new Map()
+  const items = new Map(), blobs = new Map()
 
   user.all    = async () => [...items.values()]
   user.get    = async (kind, path) => items.get(path)
@@ -17,6 +17,16 @@ export function memStore(user, clock = () => Date.now()) {
       mtime: clock(), done: true})
     return path
   }
+
+  // Bytes by hash, as a `blob:` reference reads them (see engine/Carried.js)
+  user.putBlob = async data => {
+    const {hashOf} = await import('../../src/engine/blobHash.js')
+    const hash = await hashOf(data)
+    blobs.set(hash, data)
+    return hash
+  }
+  user.blob    = async hash => blobs.get(hash) ?? null
+  user.hasBlob = async hash => blobs.has(hash)
 
   user.move = async (kind, path, dest) => {
     items.set(dest, {...items.get(path), path: dest})

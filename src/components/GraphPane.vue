@@ -147,7 +147,7 @@ export default {
       Grid(ref="grid", :graph="graph", :compound="compound",
         :palette="components",
         @cmd="command", @msg="$emit('msg', $event)",
-        @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
+        @upgrade="$emit('upgrade', $event)", @edit-face="$emit('edit-face', $event)",
         @save-lib="$emit('save-lib', $event)",
         @save-media="$emit('save-media', $event)",
         @media-drop="$emit('media-drop', $event)",

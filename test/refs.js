@@ -1,7 +1,8 @@
-// References to the user's own media by id: what a loaded file's paths become
-// (upgrade.fixRefs, the document readers), what a deleted asset leaves (a
-// tombstone), and what an export carries so it opens in another library (see
-// engine/mediaRefs.js, engine/mediaCarry.js, docs/Storage.md).
+// References: what a loaded file's paths become (upgrade.fixRefs, the document
+// readers), what a project holds once it is carried -- audio by hash, a
+// document a copy of its own -- what an export takes with it, and a library
+// entry placed as a copy (see engine/carry.js, engine/mediaCarry.js,
+// engine/Libraries.js, docs/Storage.md).
 //
 //   node test/refs.js       (regenerate test/.work first: test/build.sh)
 import 'fake-indexeddb/auto'
@@ -13,11 +14,16 @@ await installGlobals()
 
 const at = path => import(join(WORK, path))
 const {default: registry, parse, format} = await at('engine/MediaRegistry.js')
-const {default: user}       = await at('engine/AssetStore.js')
+const {default: user}       = await at('engine/LibraryStore.js')
 const {upgradeConfig}       = await at('engine/upgrade.js')
-const {refsOf, linksOf, fixRefs} = await at('engine/mediaRefs.js')
-const {default: libraries}  = await at('engine/Libraries.js')
-const {assetsOf, installAssets, carried} = await at('engine/mediaCarry.js')
+const {fixRefs}             = await at('engine/mediaRefs.js')
+const {default: libraries, expandRefs, upgradable, upgradeCommands} =
+  await at('engine/Libraries.js')
+const {blobsOf, installBlobs} = await at('engine/mediaCarry.js')
+const {carry, carryIn}      = await at('engine/carry.js')
+const {blobRef, hashOf, docOf, writeTables} = await at('engine/blobTable.js')
+const {blobs: carriedBlobs, docs: carriedDocs} = await at('engine/Carried.js')
+const {hashOf: blobHash}    = await at('engine/blobHash.js')
 const {packProject, unpackProject, unpackLibrary} =
   await at('engine/projectFile.js')
 const {sampsOf}             = await at('engine/sampleFile.js')
@@ -67,119 +73,110 @@ console.log('on load')
 }
 
 
-console.log('\nexport and import')
+console.log('\ncarried')
 {
   const project = {components: {
     s:   {type: 'Sampler', data: {src: kick}},
     box: {type: 'compound', data: {graph: {components: {
-      inner: {type: 'Sampler', data: {src: loop}}}}}},
+      inner: {type: 'Sampler', data: {banks: [{src: loop}]}}}}}},
   }}
+  await carryIn(project)
+  const doc = project.components.box.data.graph.components.inner.data
+    .banks[0].src
 
-  same('every reference, compounds included', [...refsOf(project)].sort(),
-    [kick, loop].sort())
+  check('audio is carried by its hash', hashOf(project.components.s.data.src)
+    == await blobHash(new Blob(['RIFFkick'])), project.components.s.data.src)
+  check('...a document as a copy of its own', !!docOf(doc), doc)
+  same('...reading as the copy, what it refers to carried too', JSON.parse(
+    await registry.text(doc)).src, blobRef(await blobHash(
+      new Blob(['RIFFsnare']))))
+  same('...from the entry it was copied from', carriedDocs.entry(docOf(doc))
+    .from.id, parse(loop).id)
 
-  const assets = await assetsOf(project)
-  same('an export carries those and what they refer to',
-    assets.map(a => a.path).sort(),
-    ['kit/kick.wav', 'loop.skwerl-samp', 'drums/snare.wav'].sort())
+  writeTables(project, {blob: h => carriedBlobs.info.get(h),
+    doc: id => carriedDocs.entry(id)})
+  same('saved, the tables list it all', [Object.keys(project.blobs).length,
+    Object.keys(project.docs)], [2, [docOf(doc)]])
+  same('...the blob`s name with it', project.blobs[hashOf(project.components
+    .s.data.src)].name, 'kick.wav')
 
-  const file = await packProject(JSON.stringify(project), new Map, assets)
+  await registry.write('sample', parse(doc).path, JSON.stringify({samp: 2,
+    src: project.components.s.data.src}), undefined, 'doc')
+  writeTables(project, {blob: h => carriedBlobs.info.get(h),
+    doc: id => carriedDocs.entry(id)})
+  same('a copy edited here is the project`s, as it is now',
+    Object.keys(project.blobs).length, 1)
+  same('...and the library`s is as it was', sampsOf(await registry.text(loop))
+    [0].src, snare)
+
+  same('reads its bytes by hash', await (await registry.raw(
+    project.components.s.data.src)).text(), 'RIFFkick')
+}
+
+
+console.log('\nexport and import')
+{
+  const project = {components: {s: {type: 'Sampler',
+    data: {src: await carry(kick)}}}}
+  writeTables(project, {blob: h => carriedBlobs.info.get(h)})
+
+  const file = await packProject(JSON.stringify(project), new Map,
+    await blobsOf(project))
   const back = await unpackProject(file)
-  same('...in the file', back.assets.map(a => a.id).sort(),
-    assets.map(a => a.id).sort())
+  same('an export carries the bytes of every blob it lists',
+    [...back.blobs.keys()], Object.keys(project.blobs))
 
-  // Another library: as this one, with all three gone
-  for (const uri of [kick, snare, loop]) await registry.remove(uri)
-  check('deleted, a reference says what it was', parse(kick).missing &&
-    parse(kick).gone == 'kit/kick.wav')
+  // Another library: this browser`s, for another account
+  user.use('refs-elsewhere')
+  same('opened elsewhere, its blobs come in', await installBlobs(back.blobs), 1)
+  same('...read by hash', await (await registry.raw(back.project.components.s
+    .data.src)).text(), 'RIFFkick')
+  same('...and not twice', await installBlobs(back.blobs), 0)
 
   let err = ''
-  try {await registry.raw(kick)} catch (e) {err = e.message}
-  same('...in words', err, 'kick.wav was deleted')
-
-  await user.put('sample', 'kit/kick.wav', new Blob(['someone else`s']))
-  same('opened, what it carried comes in', await installAssets(back.assets), 3)
-  same('...under the ids it had', await (await registry.raw(kick)).text(),
-    'RIFFkick')
-  check('...beside what is already at its path',
-    parse(kick).path == 'kit/kick 2.wav', parse(kick).path)
-  same('...and what it carried refers on', sampsOf(
-    await registry.text(loop))[0].src, snare)
-  same('opened again, nothing more', await installAssets(back.assets), 0)
+  try {await installBlobs(new Map([['f'.repeat(64), new Blob(['x'])]]))}
+  catch (e) {err = e.message}
+  check('bytes that are not their name are refused', /Not what/.test(err))
+  user.use('skwerl-library-local')
 }
 
 
-console.log('\na library')
-{
-  await user.put('sample', 'pad.wav', new Blob(['RIFFpad']))
-  const pad = format('user', 'sample', 'pad.wav')
-  const lib = {library: 'Mine', version: '1.0', components: {
-    Pad: {type: 'compound', data: {graph: {components: {
-      s: {type: 'Sampler', data: {banks: [{src: pad}]}}}}}},
-  }}
-
-  const file = await carried('library', JSON.stringify(lib))
-  const back = await unpackLibrary(file)
-  same('exported, it carries what its entries refer to',
-    back.assets.map(a => a.path), ['pad.wav'])
-  same('...and is the library it was', back.lib.components.Pad.data.graph
-    .components.s.data.banks[0].src, pad)
-
-  const bare = {library: 'Plain', version: '1.0', components: {}}
-  same('one that refers to nothing stays a plain file',
-    typeof await carried('library', JSON.stringify(bare)), 'string')
-
-  await registry.remove(pad)
-  same('opened elsewhere, its media comes in', await installAssets(
-    back.assets), 1)
-  same('...under its id', await (await registry.raw(pad)).text(), 'RIFFpad')
-}
-
-
-console.log('\nlinked entries')
+console.log('\ncopies')
 {
   await user.put('sample', 'lead.wav', new Blob(['RIFFlead']))
-  const lead = format('user', 'sample', 'lead.wav')
   const synths = {library: 'Synths', version: '1.0', components: {
     Lead: {id: 'e-lead', type: 'compound', data: {graph: {components: {
-      s: {type: 'Sampler', data: {banks: [{src: lead}]}}}}}},
+      s: {type: 'Sampler', data: {banks: [{src: format('user', 'sample',
+        'loop.skwerl-samp')}]}}}}}},
   }}
+  await carryIn(synths)
+  writeTables(synths, {blob: h => carriedBlobs.info.get(h),
+    doc: id => carriedDocs.entry(id)})
   await user.put('library', 'Synths.skwerl-lib', JSON.stringify(synths))
   await libraries.load('Synths.skwerl-lib')
-  const libUri = libraries.uri('Synths')
 
-  // As a project is stored: the instance is its reference alone
-  const ref     = {lib: 'Synths', name: 'Lead', id: 'e-lead'}
-  const project = {components: {box: {type: 'compound', ref}}}
-  same('a linked component`s entry is linked', linksOf(project), [ref])
+  const ref  = {lib: 'Synths', name: 'Lead', id: 'e-lead'}
+  const box  = {type: 'compound', ref, name: 'Mine'}
+  expandRefs(box)
+  const libDoc = synths.components.Lead.data.graph.components.s.data.banks[0]
+    .src
+  const myDoc  = box.data.graph.components.s.data.banks[0].src
 
-  const assets = await assetsOf(project)
-  same('an export carries the user`s library it links to, and its media',
-    assets.map(a => a.path).sort(), ['Synths.skwerl-lib', 'lead.wav'])
+  check('placed, a library entry is a copy: no link', !box.ref &&
+    !!box.data?.graph)
+  same('...from its entry, at what it is now', [box.from.id, box.from.hash],
+    ['e-lead', libraries.entryHash(ref)])
+  check('...carrying its own copies of what the entry carries',
+    docOf(myDoc) && myDoc != libDoc && !!carriedDocs.entry(docOf(myDoc)))
+  same('...the instance`s own kept', box.name, 'Mine')
+  check('up to date, nothing to upgrade', !upgradable(box))
 
-  same('...not one that is not the user`s own', (await assetsOf({components: {
-    box: {type: 'compound', ref: {lib: 'default', name: 'X'}}}})).length, 0)
-
-  // Another library: as this one, without either, and with a library of its
-  // own by the same name
-  const libId = parse(libUri).id
-  await registry.remove(libUri)
-  delete libraries.libs.Synths
-  await registry.remove(lead)
-  await user.put('library', 'Other.skwerl-lib', JSON.stringify(
-    {library: 'Synths', version: '1.0', components: {}}))
-  await libraries.load('Other.skwerl-lib')
-
-  same('opened, both come in', await installAssets(assets), 2)
-  const entry = libraries.get(ref)
-  check('...the entry found by its id', entry?.id == 'e-lead')
-  same('...in a library named apart from the one here',
-    libraries.refOf(ref).lib, 'Synths 2')
-  check('...kept under that name', JSON.parse(await registry.text(
-    format('user', 'library', parse(libUri).path))).library == 'Synths 2' &&
-    parse(libUri).id == libId)
-  same('...and its media under its id', await (await registry.raw(lead))
-    .text(), 'RIFFlead')
+  libraries.libs.Synths.components.Lead.data.graph.components.s.name = 'x'
+  check('the entry changed, it can be', upgradable(box))
+  const graph = {components: {box}, connections: []}
+  same('Upgrade replaces it, as one step', upgradeCommands(graph, ['box'])
+    .map(c => c[0]), ['begin-block', 'begin-block', 'del-comp', 'add-comp',
+      'end-block', 'end-block'])
 }
 
 

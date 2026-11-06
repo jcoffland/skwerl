@@ -14,6 +14,7 @@ import WaveFile     from '../../../algo/WaveFile.js'
 import registry, {parse, format, stemName}
   from '../../../engine/MediaRegistry.js'
 import sampleBag    from './sampleBag.js'
+import {carry}      from '../../../engine/carry.js'
 import resolveMedia, {audition, staleComp}
   from '../../../engine/MediaResolve.js'
 import {WAV}          from '../../../engine/mediaFormats.js'
@@ -499,8 +500,8 @@ export default {
           uri = format(dest.source, dest.kind, dest.path)
         }
 
-        this.commit({src: uri, name: stemName(dest.path), edits: [],
-          params: {}}, 'keep recording')
+        this.commit({src: await carry(uri), name: stemName(dest.path),
+          edits: [], params: {}}, 'keep recording')
 
       } catch (e) {
         this.$root.message(`Could not keep the recording: ${e.message}`)

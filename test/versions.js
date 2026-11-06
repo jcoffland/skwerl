@@ -1,13 +1,13 @@
-// Saved versions: a file's earlier saves kept beside it under a hidden name,
+// Saved versions: a document's earlier saves, read beside it at a hidden name,
 // thinned by age, carried by a rename and dropped by a delete, and read back
 // to be opened and saved over the file, which keeps what it replaces (see
 // docs/Undo_and_Versions.md).
 //
-// On the real store (engine/AssetStore.js), over fake-indexeddb.
+// On the real store (engine/LibraryStore.js), over fake-indexeddb.
 //
 //   node test/versions.js
 import 'fake-indexeddb/auto'
-import user     from '../src/engine/AssetStore.js'
+import user     from '../src/engine/LibraryStore.js'
 import registry, {versionURI, format, parse}
   from '../src/engine/MediaRegistry.js'
 import {versionPath, stampOf, isVersion, hidden}
@@ -51,7 +51,7 @@ console.log('thinning')
   const all = []
   for (let t = 0; t < 70 * DAY; t += 10 * 60e3) all.push(ago(t))
 
-  const kept   = thin(all, t0)
+  const kept   = thin(all, 0)
   const within = (a, b) => kept.filter(t => ago(b) < t && t <= ago(a)).length
 
   same('everything from the last hour', within(0, HOUR - 1), 6)
@@ -63,13 +63,23 @@ console.log('thinning')
     `${within(30 * DAY, 70 * DAY)}`)
   check('newest first', kept.every((t, i) => !i || t < kept[i - 1]))
 
-  // Kept once, kept again: thinning what was already thinned drops nothing
-  check('thinning is stable', thin(kept, t0).join() == kept.join())
+  // Kept once, kept again: thinning what was already thinned drops nothing,
+  // however long after -- it is measured from the last save
+  check('thinning is stable', thin(kept, 0).join() == kept.join())
 
-  // ...and a day later, what survives is still a subset of what was kept
-  const later = thin(kept, t0 + DAY)
+  // ...and a save a day later thins only what was kept
+  const later = thin([...kept, t0 + DAY], 0)
   check('a day on, only what was kept survives',
-    later.every(t => kept.includes(t)))
+    later.every(t => t == t0 + DAY || kept.includes(t)))
+
+  // One save now, 29 in one hour before it: that hour keeps one, or the
+  // newest ten all told
+  const hour = [t0, ...Array.from({length: 29},
+    (_, i) => new Date(2026, 8, 24, 10, i).getTime())]
+  same('an hour keeps its newest', thin(hour, 0).length, 2)
+  same('...and the newest `keep` are kept whatever their hour',
+    thin(hour, 10), hour.slice(0, 1).concat(hour.slice(1).reverse()
+      .slice(0, 9)))
 }
 
 
@@ -82,13 +92,10 @@ console.log('keep and open')
     .map(v => registry.raw(versionURI(uri, v))))
   const paths = async () => (await user.all('project')).map(i => i.path)
 
-  await registry.keep('project', 'songs/Song.skwerl')
-  same('nothing there, nothing kept', (await paths()).length, 0)
-
-  await user.put('project', 'songs/Song.skwerl', 'one')
+  await registry.write('project', 'songs/Song.skwerl', 'one')
+  same('one save, no versions yet', await datas(uri), [])
   now += 10e3
-  await registry.keep('project', 'songs/Song.skwerl')
-  await user.put('project', 'songs/Song.skwerl', 'two')
+  await registry.write('project', 'songs/Song.skwerl', 'two')
   now += 10e3
 
   let vs = await registry.versions(uri)

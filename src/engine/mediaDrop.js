@@ -5,6 +5,7 @@ import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
 import {banksOf}  from './pm6File.js'
 import {nesBanks} from './nesFile.js'
 import {dmcPreset} from '../algo/dpcm.js'
+import {carry} from './carry.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -87,10 +88,10 @@ export async function mediaData(uri) {
   // fetched by MediaResolve, which is also what renders a frame document into
   // them, so nothing here has to know which of the two it got.
   case 'wavetable':
-    return {banks: [{src: uri, name: stemName(path)}], bank: 0}
+    return {banks: [{src: await carry(uri), name: stemName(path)}], bank: 0}
 
   case 'sample': case 'recording':
-    return {src: uri, name: baseName(path)}
+    return {src: await carry(uri), name: baseName(path)}
 
   // A bank per preset in the file, each by its uri, like a sample: the presets
   // themselves are read by MediaResolve

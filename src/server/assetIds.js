@@ -1,7 +1,8 @@
 import fs   from 'fs'
 import path from 'path'
-import {createHash, randomUUID} from 'crypto'
+import {randomUUID} from 'crypto'
 import {KINDS, ROOT, resolve, list, shipped} from './media.js'
+import {hashFile} from './blobIndex.js'
 
 // Ids for what is under the media root, so a project refers to a shipped
 // table as it does to one of the user's own -- `asset:<kind>/<id>` -- and a
@@ -26,7 +27,6 @@ import {KINDS, ROOT, resolve, list, shipped} from './media.js'
 
 const SHIPPED = path.join(ROOT, 'assets.json')
 const LOCAL   = path.join(process.cwd(), '.cache', 'media', 'assets.json')
-const PIECE   = 8 << 20
 const SHORT   = 16
 
 
@@ -43,25 +43,6 @@ function write(file, entries) {
   fs.mkdirSync(path.dirname(file), {recursive: true})
   fs.writeFileSync(file, '{\n' + rows.map(([id, e]) =>
     `  ${JSON.stringify(id)}: ${JSON.stringify(e)}`).join(',\n') + '\n}\n')
-}
-
-
-// As engine/blobHash.js names a blob, read a piece at a time
-export function hashFile(full) {
-  const fd   = fs.openSync(full, 'r')
-  const buf  = Buffer.alloc(PIECE)
-  const list = []
-
-  try {
-    for (;;) {
-      const n = fs.readSync(fd, buf, 0, PIECE, null)
-      if (!n && list.length) break
-      list.push(createHash('sha256').update(buf.subarray(0, n)).digest())
-      if (n < PIECE) break
-    }
-  } finally {fs.closeSync(fd)}
-
-  return createHash('sha256').update(Buffer.concat(list)).digest('hex')
 }
 
 

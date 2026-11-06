@@ -1,79 +1,94 @@
 ---
-# The library on the server: versions of the signed-in account's assets, and
-# their bytes (see docs/Storage.md, The server).  The bytes never come through
-# here -- an upload goes from the browser straight to S3 by URLs api/sign.js
-# signs, and a read is a redirect to one.  The procedures are api/library.sql.
+# The library on the server: the signed-in account's documents, their
+# versions, its blobs, scratch and shares (see docs/Storage.md, The server).
+# A blob's bytes never come through here -- an upload goes from the browser
+# straight to S3 by URLs api/sign.js signs, and a read is a URL to one.  The
+# procedures are api/library.sql.
 title: Library
 
 args:
-  id:     {pattern: '[0-9a-f-]{36}'}
-  hash:   {pattern: '[0-9a-f]{64}'}
-  code:   {pattern: '[0-9A-Za-z]{8}'}
+  id:    {pattern: '[0-9a-f-]{36}'}
+  hash:  {pattern: '[0-9a-f]{64}'}
+  code:  {pattern: '[0-9A-Za-z]{8}'}
+  json:  {max: 16777216}
+  share: {pattern: '([0-9A-Za-z]{8})?', default: ''}
 
 endpoints:
-  # What changed past `since`: `{rev, assets, versions}`, the rev to ask from
+  # What changed past `since`: `{rev, entries, versions}`, the rev to ask from
   # next time
-  /api/assets:
+  /api/library:
     allow: [$authenticated]
 
     get:
       args: {since: {type: u64, default: 0}}
-      fields: ['*', assets, versions]
-      sql: CALL AssetsSince({session.uid}, {args.since})
+      fields: ['*', entries, versions]
+      sql: CALL LibrarySince({session.uid}, {args.since})
 
-  # A version of an asset.  Bytes the account already holds are added at
-  # once, `{held: true}`; otherwise the answer is where to put them, a URL a
-  # piece, and the upload to call done when they are all in.
-  /api/assets/{id}/versions:
-    allow: [$authenticated]
-    args: {id: {inherit: id}}
-
-    post:
-      args:
-        kind:   {pattern: '[a-z0-9]{1,16}'}
-        path:   {min: 1, max: 1024}
-        hash:   {inherit: hash}
-        size:   {type: u64}
-        pieces: {pattern: '([0-9a-f]{64})+', max: 1048576}
-        saved:  {type: u64}
-        meta:   {default: '{}', max: 65536}
-
-      steps:
-        - sql: >
-            CALL VersionBegin({session.uid}, {args.id}, {args.kind},
-              {args.path}, {args.hash}, {args.size}, {args.saved},
-              {args.meta})
-          return: dict
-          into: v
-
-        - if:   '{v.held}'
-          then: {reply: {held: true}}
-          else:
-            - sql: >
-                CALL UploadAdd({session.uid}, {args.id}, {args.kind},
-                  {args.path}, {args.hash}, {args.size}, {args.saved},
-                  {args.meta}, {args.pieces})
-              return: dict
-              into: n
-
-            # ...which answers with the URLs itself
-            - exec:
-                cmd:   [node, api/sign.js, begin]
-                input: {upload: '{n.upload}', key: '{n.key}',
-                  size: '{args.size}', pieces: '{args.pieces}'}
-
-  # Where an asset is now, or that it is gone: a move, a rename or a delete,
-  # which no save carries
-  /api/assets/{id}:
+  # An entry: where a document or a blob is kept, or that it is gone
+  /api/library/{id}:
     allow: [$authenticated]
     args: {id: {inherit: id}}
 
     put:
       args:
         path:    {min: 1, max: 1024}
+        kind:    {pattern: '[a-z0-9]{1,16}'}
+        hash:    {pattern: '([0-9a-f]{64})?', default: ''}
+        meta:    {default: '{}', max: 65536}
         deleted: {type: bool, default: false}
       sql: >
-        CALL AssetSet({session.uid}, {args.id}, {args.path}, {args.deleted})
+        CALL EntryPut({session.uid}, {args.id}, {args.path}, {args.kind},
+          {args.hash}, {args.meta}, {args.deleted})
+
+  # A document saved.  Its blob table must be held, or listed by `share`.
+  /api/library/{id}/versions:
+    allow: [$authenticated]
+    args: {id: {inherit: id}}
+
+    post:
+      args:
+        version: {inherit: id}
+        saved:   {type: u64}
+        json:    {inherit: json}
+        share:   {inherit: share}
+      sql: >
+        CALL VersionAdd({session.uid}, {args.id}, {args.version},
+          {args.saved}, {args.json}, {args.share})
+
+  /api/versions/{id}:
+    allow: [$authenticated]
+    args: {id: {inherit: id}}
+
+    get:
+      sql: CALL VersionGet({session.uid}, {args.id})
+      return: dict
+
+  # A blob on its way.  One the account holds is `{held: true}`; otherwise the
+  # answer is where to put it, a URL a piece, and the upload to call done.
+  /api/blobs:
+    allow: [$authenticated]
+
+    post:
+      args:
+        hash:   {inherit: hash}
+        size:   {type: u64}
+        pieces: {pattern: '([0-9a-f]{64})+', max: 1048576}
+
+      steps:
+        - sql: >
+            CALL BlobBegin({session.uid}, {args.hash}, {args.size},
+              {args.pieces})
+          return: dict
+          into: b
+
+        - if:   '{b.held}'
+          then: {reply: {held: true}}
+          else:
+            # ...which answers with the URLs itself
+            - exec:
+                cmd:   [node, api/sign.js, begin]
+                input: {upload: '{b.upload}', key: '{b.key}',
+                  size: '{args.size}', pieces: '{args.pieces}'}
 
   # Every piece is in: checked against what S3 says it received, then held
   /api/uploads/{upload}/done:
@@ -120,10 +135,37 @@ endpoints:
             cmd:   [node, api/sign.js, get]
             input: {key: '{b.key}'}
 
-  # A project published (see docs/Storage.md, Sharing): `{code}`, the same
-  # code every time for the same project.  Every hash -- the project's and
-  # the manifest's, `[{id, kind, path, hash}]` -- must be held by the account.
-  # Listed, the account's shares.
+  # The account's scratch, for Recover: `[{id, entry, touched}]`
+  /api/scratch:
+    allow: [$authenticated]
+
+    get:
+      sql: CALL ScratchMine({session.uid})
+      return: list
+
+  # A project being worked on, backed up.  Its blob table must be held, or
+  # listed by the share it was opened from.
+  /api/scratch/{id}:
+    allow: [$authenticated]
+    args: {id: {inherit: id}}
+
+    get:
+      sql: CALL ScratchGet({session.uid}, {args.id})
+      return: dict
+
+    put:
+      args:
+        entry: {pattern: '([0-9a-f-]{36})?', default: ''}
+        json:  {inherit: json}
+        share: {inherit: share}
+      sql: >
+        CALL ScratchPut({session.uid}, {args.id}, {args.entry}, {args.json},
+          {args.share})
+
+    delete:
+      sql: CALL ScratchDrop({session.uid}, {args.id})
+
+  # A project shared: a copy, `{code}`.  Listed, the account's.
   /api/shares:
     allow: [$authenticated]
 
@@ -133,16 +175,12 @@ endpoints:
 
     post:
       args:
-        asset:    {inherit: id}
-        hash:     {inherit: hash}
-        manifest: {max: 4194304}
-      sql: >
-        CALL SharePublish({session.uid}, {args.asset}, {args.hash},
-          {args.manifest})
+        name: {min: 1, max: 1024}
+        json: {inherit: json}
+      sql: CALL SharePut({session.uid}, {args.name}, {args.json})
       return: dict
 
-  # What a link shows, to anyone: its newest snapshot.  Unpublished by its
-  # owner.
+  # What a link shows, to anyone.  Taken down by its owner.
   /api/shares/{code}:
     args: {code: {inherit: code}}
 
@@ -154,35 +192,7 @@ endpoints:
       allow: [$authenticated]
       sql: CALL ShareDrop({session.uid}, {args.code})
 
-  # A share remixed into a project of the account's own, at `path`: `{id}`.
-  # Refused over quota (see ShareRemix).
-  /api/shares/{code}/remix:
-    allow: [$authenticated]
-    args: {code: {inherit: code}}
-
-    post:
-      args: {path: {min: 1, max: 1024}}
-      sql: CALL ShareRemix({session.uid}, {args.code}, {args.path})
-      return: dict
-
-  # What the account's remixes read of others', `[{project, id, kind, path,
-  # hash, size}]`
-  /api/refs:
-    allow: [$authenticated]
-
-    get:
-      sql: CALL RefsMine({session.uid})
-      return: list
-
-  # `{quota, used, projects: [{project, path, size, frees}]}`, in bytes
-  /api/usage:
-    allow: [$authenticated]
-
-    get:
-      sql: CALL UsageOf({session.uid})
-      fields: ['*', projects]
-
-  # Where to read bytes a share needs, to anyone with its link: `{url}`
+  # Where to read a blob a share lists, to anyone with its link: `{url}`
   /api/shares/{code}/blobs/{hash}:
     args: {code: {inherit: code}, hash: {inherit: hash}}
 
@@ -195,3 +205,11 @@ endpoints:
         - exec:
             cmd:   [node, api/sign.js, get]
             input: {key: '{b.key}'}
+
+  # `{quota, used}`, in bytes
+  /api/usage:
+    allow: [$authenticated]
+
+    get:
+      sql: CALL UsageOf({session.uid})
+      return: dict

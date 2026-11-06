@@ -36,6 +36,8 @@ import {extract, parseClip, reID, origin, holdClip, heldClip}
 import {mouseAct, isPrimary, ctrlKey, extend} from '../ui/pointer.js'
 import {typing, ownsKeys, unclaimed} from '../ui/keys.js'
 import {computed, toRaw} from 'vue'
+import * as carried    from '../engine/Carried.js'
+import {writeTables}    from '../engine/blobTable.js'
 
 
 const rectanglesOverlap = (a, b) => {
@@ -807,9 +809,17 @@ export default {
 
 
     // The selection as a clip.  Indented: it may well be read, or edited,
-    // wherever it is pasted.
+    // wherever it is pasted.  With what it carries, so it plays in another
+    // tab's project as in this one (see engine/blobTable.js); a reference
+    // to nothing goes as it is, and says so where it lands.
     clipText() {
-      return JSON.stringify(extract(this.graph, this.selection), null, 2)
+      const clip = extract(this.graph, this.selection)
+      try {
+        writeTables(clip, {blob: hash => carried.blobs.info.get(hash),
+          doc: id => carried.docs.entry(id)})
+      } catch (e) {}
+
+      return JSON.stringify(clip, null, 2)
     },
 
 
@@ -837,6 +847,7 @@ export default {
     // The group's top-left lands at the pointer, stepped diagonally until it
     // finds room -- pasting back over the originals is the common case
     pasteClip(clip) {
+      carried.learn(clip)
       const {components, connections} = reID(clip, this.allocID())
       const from = origin(components)
       const at   = this.lastCell ?? from
@@ -1462,7 +1473,7 @@ export default {
         @pointerdown="onComponentPointerDown(id, $event)",
         @startResize="startComponentResize", @ungroup="ungroup",
         @del-strip="delStrip($event.id, $event.at)",
-        @import="$emit('import', $event)", @edit-face="$emit('edit-face', $event)",
+        @upgrade="$emit('upgrade', $event)", @edit-face="$emit('edit-face', $event)",
         @save-lib="$emit('save-lib', $event)",
         @save-media="$emit('save-media', $event)")
 

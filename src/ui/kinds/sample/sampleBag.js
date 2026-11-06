@@ -2,7 +2,9 @@ import {samples}      from '../../../engine/mediaAudio.js'
 import {clipSeconds}  from '../../../engine/SampleCache.js'
 import {HOLD_SECONDS} from '../../../engine/samplePages.js'
 import {bagPatch, relinkFields} from '../../../engine/relink.js'
-import {parse, isSampleDoc, stemName} from '../../../engine/MediaRegistry.js'
+import {parse, isSampleDoc, stemName, baseName}
+  from '../../../engine/MediaRegistry.js'
+import {carry}        from '../../../engine/carry.js'
 import {readSamps} from '../../../engine/sampleFile.js'
 import {isSamp}   from '../../../engine/sampleDoc.js'
 import SampleBuffer        from '../../../algo/SampleBuffer.js'
@@ -38,19 +40,22 @@ import {replay}       from '../../../algo/sampleEdit.js'
 // and what holds one takes the first.
 export async function sampleItems(uri, name) {
   const path = parse(uri)?.path
+  uri = await carry(uri)
 
-  if (!isSampleDoc(path)) return [relinkFields(parse(uri)?.kind, uri, name)]
+  if (!isSampleDoc(path)) return [relinkFields(parse(uri)?.kind, uri,
+    name || baseName(path ?? ''))]
 
   const items = await readSamps(uri)
   const stem  = stemName(name || path || '')
 
-  return items.map((it, i) => {
+  return Promise.all(items.map(async (it, i) => {
     const named = it.name || (items.length < 2 ? stem : `${stem} ${i + 1}`)
 
-    return isSamp(it) ? {src: it.src, name: named, regions: it.regions,
-      play: it.play, slip: it.slip, seq: it.seq, edits: null, params: null}
+    return isSamp(it) ? {src: await carry(it.src), name: named,
+      regions: it.regions, play: it.play, slip: it.slip, seq: it.seq,
+      edits: null, params: null}
       : relinkFields(parse(it.src)?.kind, it.src, named)
-  })
+  }))
 }
 
 
@@ -219,9 +224,9 @@ export default {
     // this means "the same edit, another take".  A document reads its file by
     // TIME, so the regions go on meaning what they meant -- which is what the
     // format is for (see docs/Sample_Clips.md, engine/sampleDoc.js).
-    replaceSrc(uri, name) {
-      this.commit({src: uri, name: stemName(name || parse(uri)?.path || '')},
-        'replace audio')
+    async replaceSrc(uri, name) {
+      this.commit({src: await carry(uri),
+        name: stemName(name || parse(uri)?.path || '')}, 'replace audio')
     },
   },
 }

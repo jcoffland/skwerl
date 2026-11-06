@@ -12,11 +12,17 @@ An empty project.  Anything unsaved is asked about first.
 
 A project from the library, in place of the one loaded.
 
+## tool.recover-project
+
+Work no tab has open: a project left unsaved when its tab or the browser was
+closed.  Pick one to carry on where it was left, undo and all.
+
 ## tool.save-project
 
 Saves back over the project you opened, with no questions asked -- it is the
 one you are working on.  A project that has never been saved asks where to put
-it, once.  **Ctrl-S**.
+it, once.  Each save is kept as a version (**History**).  A project opened
+from someone's link is saved as your own copy of it: a remix.  **Ctrl-S**.
 
 ## tool.save-project-as
 
@@ -31,6 +37,19 @@ browser.
 Throws away everything since the last save and opens the project as it was
 saved.  Asked about first.
 
+## tool.upgrade-all
+
+A component placed from a library is a copy of it, and stays as it was when
+placed: a library changing never changes your song.  This brings every copy in
+the graph you are looking at up to its library entry as it is now, keeping
+what you set on each.  One step, so Undo takes it back.  Only those copies --
+not what is inside them.
+
+## tool.compact-project
+
+Deletes the project's undo history and every saved version of it but the last,
+for good.
+
 ## tool.import-project
 
 Loads a `.skwerl` from disk in place of the project loaded.  It is not put in
@@ -38,7 +57,8 @@ the library, so it starts out unsaved: the first Save asks where it goes.
 
 ## tool.export-project
 
-Writes the project loaded to a `.skwerl` on disk, media it holds included.
+Writes the project loaded to a `.skwerl` on disk, with every sample and table
+it uses, so it opens anywhere.
 
 ## tool.export-space
 
@@ -67,8 +87,9 @@ as Google.  Only there when a server is.
 ## part.account
 
 The account you are signed in as.  Its menu says who that is, shows how much
-of its room is used (**Storage…**), and signs out; what is in this browser's
-library stays in it.
+of its room is used and what you have shared (**Storage…**), and signs out.
+While you are signed in, your library is kept in step with the account's, on
+every browser you sign in to.
 
 ## tool.open-about
 

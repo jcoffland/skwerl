@@ -1,15 +1,15 @@
 import disk  from './MediaLibrary.js'
-import user  from './AssetStore.js'
-import share from './ShareSource.js'
-import {baseName, dirOf, joinPath, stemName, isDir, hidden}
+import user  from './LibraryStore.js'
+import {blobs, docs, learn} from './Carried.js'
+import {reach, reid} from './blobTable.js'
+import {baseName, dirOf, joinPath, stemName, isDir}
   from './mediaPath.js'
-import {thin} from './versions.js'
 import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
 // Sources are `disk` (shipped, read-only), `user` (this browser, and the
-// account it syncs with) and `share` (what a link shows, read-only, listing
-// nothing) -- see docs/Storage.md.
+// account it syncs with), and what documents carry: `blob` (audio by hash)
+// and `doc` (copies of documents) -- see docs/Storage.md and Carried.js.
 // Everything above this module works in URIs and never talks to a store
 // directly.
 //
@@ -26,7 +26,7 @@ export {KINDS} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 
-const providers = {disk, user, share}
+const providers = {disk, user, blob: blobs, doc: docs}
 
 const URI = /^(\w+):(\w+)\/(.+)$/
 
@@ -41,8 +41,10 @@ const URI = /^(\w+):(\w+)\/(.+)$/
 // was deleted here.
 export function parse(uri) {
   if (!uri) return null
+  if (uri.startsWith('blob:')) return blobs.at(uri.slice(5))
 
   const m = URI.exec(uri)
+  if (m?.[1] == 'doc') return docs.at(m[2], m[3])
   if (m?.[1] == 'asset' && KINDS[m[2]]) {
     const mine = user.locate(m[3])
     if (mine?.path != undefined)
@@ -50,10 +52,6 @@ export function parse(uri) {
 
     const ship = disk.locate(m[3])
     if (ship) return {source: 'disk', kind: ship.kind, path: ship.path, id: m[3]}
-
-    const seen = share.locate(m[3])
-    if (seen) return {source: 'share', kind: seen.kind, path: seen.path,
-      id: m[3]}
 
     return {source: 'user', kind: m[2], path: m[3], id: m[3], missing: true,
       gone: mine?.gone}
@@ -68,6 +66,9 @@ export function parse(uri) {
 
 // ...and back.  An item with an id is named by it, wherever it is.
 export function format(source, kind, path) {
+  const as = providers[source]?.uriOf?.(kind, path)
+  if (as) return as
+
   const id = providers[source]?.idOf?.(kind, path)
   return id ? `asset:${kind}/${id}` : `${source}:${kind}/${path}`
 }
@@ -82,6 +83,37 @@ export function idRef(uri) {
   const at = parse(uri)
   const to = format(at.source, at.kind, at.path)
   return to.startsWith('asset:') ? to : uri
+}
+
+
+// A document going into a store, with what it carries: every copy it refers
+// to under an id of its own and its blobs listed, so it reads anywhere -- a
+// container shares no id with another (see blobTable.reid).  What is not a
+// document, carries nothing, or lists all it carries already goes as it is.
+async function tabled(data) {
+  const text = typeof data == 'string' ? data
+    : data instanceof Blob && data.size < 64 << 20 ? await data.text() : null
+  if (text == null || !/(blob|doc):/.test(text)) return data
+
+  let doc
+  try {doc = JSON.parse(text)} catch (e) {return data}
+  if (!doc || typeof doc != 'object') return data
+
+  // A container already, as a project's or a library's save writes it
+  const {blobs: b = {}, docs: d = {}, ...body} = doc
+  const r = reach(body, id => d[id] ?? docs.entry(id))
+  if ([...r.blobs].every(h => b[h]) && [...r.docs].every(id => d[id]))
+    return data
+
+  const out = reid(body, {blob: hash => b[hash] ?? blobs.info.get(hash),
+    doc: id => d[id] ?? docs.entry(id)})
+  learn(out)
+
+  const json = JSON.stringify({...body,
+    ...Object.keys(out.blobs).length ? {blobs: out.blobs} : {},
+    ...Object.keys(out.docs).length ? {docs: out.docs} : {}},
+    null, /\n {2}"/.test(text) ? 2 : 0)
+  return typeof data == 'string' ? json : new Blob([json])
 }
 
 
@@ -128,7 +160,7 @@ export function parseQuery(query) {
 
 // Group a flat listing into {name, path, dirs, files} for a folder view.  A
 // folder marker makes the folder it names and nothing else, which is how an
-// empty one is reached at all (see AssetStore.mkdir).
+// empty one is reached at all (see LibraryStore.mkdir).
 export function tree(files) {
   const root = {name: '', path: '', dirs: [], files: []}
 
@@ -265,11 +297,18 @@ class MediaRegistry {
   }
 
 
+  // ...and what a document read carries learned, so what it refers to reads
+  // for whoever reads it next (see Carried.js)
   async text(uri) {
     const data = await this.raw(uri)
-    if (typeof data == 'string') return data
-    if (data instanceof ArrayBuffer) return new TextDecoder().decode(data)
-    return data.text()
+    const text = typeof data == 'string' ? data
+      : data instanceof ArrayBuffer ? new TextDecoder().decode(data)
+      : await data.text()
+
+    if (/"(blobs|docs)"\s*:/.test(text))
+      try {learn(JSON.parse(text))} catch (e) {}
+
+    return text
   }
 
 
@@ -313,20 +352,16 @@ class MediaRegistry {
 
 
   // ...and one nothing asked for: an autosave, a library persisting itself, a
-  // project installing its own media.  There is no slot to defend.
-  //
-  // Both keep what they replace, for a kind that has versions: a save, a Save
-  // Library, an import over a project of the same name.  Never a hidden slot
-  // -- the autosaved session is the app's, not a file of anyone's.
+  // project installing its own media.  There is no slot to defend.  Either
+  // keeps what it replaces where the kind has versions (see
+  // LibraryStore.history).
   async write(kind, path, data, meta, source) {
-    if (KINDS[kind]?.versions && !hidden(path))
-      await this.keep(kind, path, source)
-
-    return this.writeStore(source).put(kind, path, data, meta)
+    return this.writeStore(source).put(kind, path,
+      await tabled(data), meta)
   }
 
 
-  // A file's versions go with it: they are its own (see AssetStore)
+  // A file's versions go with it: they are its own (see LibraryStore)
   async remove(uri) {
     const {source, kind, path} = parse(uri)
     return this.writeStore(source).remove(kind, path)
@@ -350,29 +385,12 @@ class MediaRegistry {
   }
 
 
-  // Before a save overwrites: what stands there becomes a version, stamped
-  // with when it was saved, and the versions are thinned (see versions.thin).
-  // The store keeps the blob it already has; nothing is read.
-  async keep(kind, path, source) {
-    const item = await this.writeStore(source).get(kind, path)
-    if (item?.done) await this.addVersion(kind, path, item.mtime, null, null,
-      source)
-  }
-
-
-  // A version of `path` as it was at `stamp`, and the versions thinned.  `read`
-  // gives the data, where it is not what the file holds now: a document that
-  // is not a stored file of its own -- a library entry lives in its library's
-  // (see Libraries.keepEntry).
-  async addVersion(kind, path, stamp, read, meta, source) {
-    const store = this.writeStore(source)
-    await store.addVersion(kind, path, stamp, read, meta ?? {})
-
-    const all  = await store.versions(kind, path)
-    const kept = new Set(thin(all.map(v => v.stamp)))
-
-    for (const v of all)
-      if (!kept.has(v.stamp)) await store.dropVersion(kind, path, v.stamp)
+  // A version of `path` as it was at `stamp`, of what `read` gives: a document
+  // that is not a stored file of its own -- a library entry lives in its
+  // library's (see Libraries.keepEntry).  Thinned by the store.
+  addVersion(kind, path, stamp, read, meta, source) {
+    return this.writeStore(source).addVersion(kind, path, stamp, read,
+      meta ?? {})
   }
 
 

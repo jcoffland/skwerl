@@ -11,6 +11,7 @@ import SampleFace       from '../ui/kinds/sample/SampleFace.vue'
 import {uiCell}         from '../engine/Compound.js'
 import {growShown, growDim, growCount, growHit} from '../engine/grow.js'
 import {SAVABLE}        from '../engine/mediaSave.js'
+import {upgradable}     from '../engine/Libraries.js'
 import {compHelp}       from './uiElement.js'
 import {cpuColor, SPIKE} from '../ui/cpuColor.js'
 import {isPrimary} from '../ui/pointer.js'
@@ -158,13 +159,16 @@ export default {
           label: this.comp.type == 'compound' ? 'Edit Component' : 'Edit Face'})
 
       if (this.comp.type == 'compound') {
-        // A linked compound is a black box: import it to get its internals
-        if (this.comp.ref)
-          items.push({name: 'import', label: 'Import', icon: 'PackageOpen'})
-        else items.push({name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'})
-
+        // A reference whose library was missing has no internals to ungroup
+        if (!this.comp.ref)
+          items.push({name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'})
         items.push({name: 'save-lib', label: 'Save to Library…', icon: 'Save'})
       }
+
+      // A copy of a library entry that has changed since (see
+      // Libraries.upgradable): what is selected, as a copy does
+      if (upgradable(this.comp))
+        items.push({name: 'upgrade', label: 'Upgrade', icon: 'ArrowBigUp'})
 
       // A component whose data is a library kind in its own right (a curve, a
       // set of patterns) can put it there
@@ -365,7 +369,9 @@ export default {
 
       case 'ungroup':    this.$emit('ungroup',    this.id); break
       case 'save-media': this.$emit('save-media', this.id); break
-      case 'import':    this.$emit('import',    this.id); break
+      case 'upgrade':
+        this.$emit('upgrade', this.$parent.selection?.has(this.id)
+          ? [...this.$parent.selection] : [this.id]); break
       // Carries the config: the face to lay out may be the library entry's
       // rather than this instance's, which only the config says (see editFace)
       case 'edit-face':

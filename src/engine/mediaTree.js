@@ -106,7 +106,7 @@ export function kindRows(items, source, opts) {
       continue
 
     // Counted in files: a folder marker is how an empty folder exists, not
-    // something in the library (see AssetStore.mkdir)
+    // something in the library (see LibraryStore.mkdir)
     const key = `${source}/${kind}`
     out.push({key, depth, type: 'kind', kind, source,
       label: KINDS[kind].label, icon: KINDS[kind].icon,

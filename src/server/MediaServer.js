@@ -5,6 +5,7 @@ import WaveTable from '../algo/WaveTable.js'
 import {wavetableOf} from '../engine/wavetableFile.js'
 import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 import {assetIds} from './assetIds.js'
+import {blobIndex} from './blobIndex.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
 // and the kinds live in media.js; this only serves them.
@@ -16,6 +17,7 @@ import {assetIds} from './assetIds.js'
 //
 //   PUT /media/file/library/default.skwerl-lib    writes the file
 //   GET /media/ids                                every file's id (assetIds.js)
+//   GET /media/blobs                              every audio file by hash
 //
 // A shipped LIBRARY is source, exactly as a class face is, so editing one in
 // dev writes the file it shipped in rather than a copy in the browser (see
@@ -31,6 +33,7 @@ const COLS     = 128     // preview samples per frame
 
 const lists = {}         // kind -> {time, data}
 let ids     = null       // {time, data}
+let blobs   = null       // {time, data}
 
 
 // Reduced rows x cols grid for 3D display.  Only wavetables have a preview so
@@ -157,6 +160,12 @@ async function handle(req, res) {
     if (!ids || LIST_TTL < Date.now() - ids.time)
       ids = {time: Date.now(), data: Buffer.from(JSON.stringify(assetIds()))}
     return send(req, res, ids.data, 'application/json')
+  }
+
+  if (action == 'blobs') {
+    if (!blobs || LIST_TTL < Date.now() - blobs.time)
+      blobs = {time: Date.now(), data: Buffer.from(JSON.stringify(blobIndex()))}
+    return send(req, res, blobs.data, 'application/json')
   }
 
   if (!['list', 'preview', 'file'].includes(action))

@@ -1,6 +1,6 @@
 // Folders in the user's library, and what `recent` means for a recording.
 //
-// A folder is a marker item (AssetStore.mkdir), which makes two things easy to
+// A folder is a marker item (LibraryStore.mkdir), which makes two things easy to
 // get wrong and invisible when they are: a marker showing up as a file in the
 // library, and a marker counting as a recording -- where it would be listed,
 // pruned, and the folder deleted out from under the recorder.
@@ -9,7 +9,7 @@
 // what runs is every line of policy over them.
 //
 //   node test/folders.js
-import user from '../src/engine/AssetStore.js'
+import user from '../src/engine/LibraryStore.js'
 import {tree, DIR, isDir} from '../src/engine/MediaRegistry.js'
 import {check, done} from './lib/check.js'
 import recordings, {FOLDER, RENDERS, MAX_RECORDINGS}

@@ -44,6 +44,7 @@ import {MAX_BARS, beatsFor} from '../../engine/MusicalTime.js'
 import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
   spanOf, posOf, fmtBar, fmtTime, secondsAt}
   from '../../engine/transport.js'
+import {carry} from '../../engine/carry.js'
 
 // px between one lane's plot and the next -- and what a clip's HEADER is drawn
 // in, so it is as tall as a header needs rather than as thin as a separator
@@ -1650,7 +1651,7 @@ export default {
 
         // The file, raw: what opening it would give, and the loop it played
         const {patch, inverse} = bagPatch(raw(clip), this.lanePath(lane, at),
-          {...relinkFields('sample', uri, stemName(dest.path)),
+          {...relinkFields('sample', await carry(uri), stemName(dest.path)),
             regions: null, slip: 0, seq: null, play: {from: 0, bars: playLen(doc)}})
 
         this.hostEdit(patch, inverse, 'bounce clip')

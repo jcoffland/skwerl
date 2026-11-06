@@ -6,6 +6,7 @@ import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
 import StorageDialog    from './components/StorageDialog.vue'
+import RecoverDialog    from './components/RecoverDialog.vue'
 import panel            from './components/panelState.js'
 import help, {installHover} from './help/panel.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
@@ -25,16 +26,17 @@ import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import {forgetStale}    from './engine/SampleCache.js'
-import {migrate}        from './engine/migrateMedia.js'
-import {account, signIn, signOut} from './engine/account.js'
-import {Sync, stays, http} from './engine/sync.js'
-import {publish, unpublish, sharesOf, linkOf, openShare, closeShare,
-  openRefs, loadRefs, forgetRefs, remix} from './engine/share.js'
-
-// Which account this browser's library has been offered to (see App.adopt)
-const ADOPTED = 'skwerl-account'
+import {migrate}        from './engine/migrateLibrary.js'
+import {migrateDocs, migrateProjects} from './engine/migrateRefs.js'
+import {account, signIn, signOut, lastAccount, remember, libraryName}
+  from './engine/account.js'
+import {claim, current, taken} from './engine/scratch.js'
+import {Sync}           from './engine/sync.js'
+import {SHARE, linkOf, publish, openShare} from './engine/share.js'
 import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
+import * as carried      from './engine/Carried.js'
+import {writeTables}    from './engine/blobTable.js'
 import registry, {parse, format, baseName, KINDS, versionURI, idRef}
   from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
@@ -43,13 +45,14 @@ import {SAVABLE, saveMediaTo, saveProject, download}
 import {packProject, unpackProject}      from './engine/projectFile.js'
 import {collectParts, installParts, partsToTakes}
   from './engine/projectParts.js'
-import {assetsOf, installAssets}         from './engine/mediaCarry.js'
+import {blobsOf, installBlobs, installAssets} from './engine/mediaCarry.js'
+import {carryIn}        from './engine/carry.js'
 import {readTableDoc}                    from './engine/wavetableFile.js'
 import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld,
   forgetUri}
   from './engine/MediaResolve.js'
 import {watchGraph, harvestGraph, dropGraph} from './ui/portDests.js'
-import {expandRefs, refConfig, importCommands, linkCommands, relinkCommands}
+import {expandRefs, refConfig, upgradeCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
 import {faceStrip}    from './engine/CompoundMap.js'
 import {layoutOf, layoutFor, moveTo, sizeTo, layoutTree, applyLayout}
@@ -119,11 +122,9 @@ const DEFAULT_BARS = 90
 const SEEK_HOLD = 150
 
 
-// The autosaved session, hidden from the project listing by its leading dot
+// The autosaved session of before there was scratch, moved into one once
 const SESSION  = '.session'
 
-// A link to a shared project, `/p/<code>` (see engine/share.js)
-const SHARE    = /\/p\/([0-9A-Za-z]{8})$/
 const AUTOSAVE = 500   // ms: twice a second at most, and on hiding the tab
 
 
@@ -146,8 +147,9 @@ export default {
     GraphPane,
     StatusBar,
     SettingsDialog,
-    AboutDialog,
     StorageDialog,
+    RecoverDialog,
+    AboutDialog,
     SaveLibDialog,
     MediaGallery,
     ConfirmDialog,
@@ -516,6 +518,13 @@ export default {
       // wavetable saved is heard on every oscillator it is on
       this._offMedia = registry.onChange((source, kind, path) => {
         if (kind && forgetUri(format(source, kind, path))) this.resolveMedia()
+
+        // ...and a document the project carries edited is the project's
+        // change (see Carried.js)
+        if (source == 'doc' && !this.libEdit) {
+          this.modified = true
+          this.storeProject()
+        }
       })
       // Per component CPU, while the toolbar toggle is on
       this.engine.onBreaks  = rows => this.onBreaks(rows)
@@ -531,15 +540,29 @@ export default {
       this._autoRec.onMessage = this.message
       this._autoRec.watchMIDI(this.engine.midiHandler)
 
-      // The library as it was, moved into the store it is now, before
-      // anything reads it (see migrateMedia) -- and open, so the uris naming
-      // its items by id read back (see MediaRegistry.parse)
-      await this.migrateMedia()
+      // The library of the account last signed in, or this browser's own:
+      // what it was moved into the store it is now, before anything reads it
+      // (see migrateLibrary) -- and open, so the uris naming its items by id
+      // read back (see MediaRegistry.parse)
+      registry.store('user').use(libraryName(lastAccount()))
+      await this.migrateLibrary()
       await registry.ready()
+      await this.migrateRefs(migrateDocs)
 
+      // ...and another library, if the server says the account is another
       account().then(a => {
         this.account = a
-        this.adopt()
+        const uid = a.user?.uid != null ? String(a.user.uid) : null
+        if (a.known && uid != lastAccount()) {
+          remember(uid)
+          location.reload()
+        }
+
+        // ...and kept with the account's, signed in
+        else if (uid) {
+          this._sync = new Sync(registry.store('user'), this.message)
+          this._sync.start()
+        }
       })
 
       // ...and a take kept the old way, hidden, brought out into `takes/`
@@ -551,28 +574,36 @@ export default {
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
       this.restoreSettings()
+      await this.migrateRefs(migrateProjects)
 
-      // A link opens what it shows; the session waits for it to be left
+      // A link opens what it shows; the scratch waits for it to be left
       const code = SHARE.exec(location.pathname)?.[1]
       if (!code || !await this.openLink(code)) await this.restoreProject()
+
+      // Bytes nothing lists any more, and scratch nobody came back to
+      registry.store('user').sweep().catch(e => console.log('Sweep', e))
     },
 
 
-    // What a link shows, unsaved: played and edited, never in the library --
-    // it is not the user's -- and never autosaved over the session (see
-    // engine/share.js).  False if it would not open.
+    // Shown where a render reports, with nothing to cancel: half a library
+    // moved is not something to stop at
+    // What a link shows, as unsaved work: played and edited, and kept by
+    // saving it -- a remix, the remixer's own copy (see engine/share.js).
+    // False if it would not open.
     async openLink(code) {
       try {
-        const {project, path, by} = await openShare(code)
-        this.project    = projectName(path)
+        const {project, name, by} = await openShare(code)
+        this.project    = name
         this.projectURI = null
+        await this.loadProject(project)
+        this.share      = {code, by}
+        registry.store('user').sharing = code
         this.modified   = false
-        this.loadProject(project, {code, by})
-        this.message(`Opened “${this.project}”, shared by ${by}`)
+        this._loaded    = true
+        this.message(`Opened “${name}”, shared by ${by}`)
         return true
 
       } catch (e) {
-        closeShare()
         history.replaceState(null, '', import.meta.env.BASE_URL)
         await this.alert({title: 'Shared project',
           message: `Could not open the link: ${e.message}`})
@@ -581,9 +612,45 @@ export default {
     },
 
 
-    // Shown where a render reports, with nothing to cancel: half a library
-    // moved is not something to stop at
-    async migrateMedia() {
+    // A project of the user's own published by link: as it was last saved,
+    // its blobs synced first, since the share lists only what the account
+    // holds (see docs/Storage.md, Sharing)
+    async shareProject(uri) {
+      const name = projectName(parse(uri).path)
+      const fail = message => this.alert({title: 'Not published',
+        message: `Could not share “${name}”: ${message}`})
+
+      if (!this._sync) return fail('sign in to share')
+      if (uri == this.projectURI && !await this.askSaveProject()) return
+
+      try {
+        this.message(`Publishing “${name}”…`)
+        await this._sync.run()
+        const code = await publish(name, await registry.text(uri))
+        this.message(`Published “${name}”`)
+
+        if (await this.$refs.confirmDialog.open({title: 'Published',
+          message: `Anyone with the link can open “${name}”: ${linkOf(code)}`,
+          buttons: [{name: 'copy', label: 'Copy Link', accept: true},
+            {name: '', label: 'Close'}]}) != 'copy') return
+
+        await navigator.clipboard.writeText(linkOf(code))
+        this.message('Link copied')
+
+      } catch (e) {fail(e.message)}
+    },
+
+
+    // ...and every reference in it, once (see migrateRefs)
+    async migrateRefs(pass) {
+      try {
+        const n = await pass()
+        if (n) this.message(`References converted in ${n} documents`)
+      } catch (e) {this.message(`Converting references failed: ${e.message}`)}
+    },
+
+
+    async migrateLibrary() {
       const r = this.render
 
       try {
@@ -615,18 +682,16 @@ export default {
 
 
     // --- Library components --------------------------------------------------
-    // Detach a linked compound so it can be edited in this project.
-    importCompound(id) {
-      const cmds = importCommands(this.activeGraph, id)
-      if (!cmds) {
-        this.message('Missing library component')
-        return false
-      }
-
+    // Copies brought up to their library entries as they are now: the ones
+    // picked, or every one of the graph showing -- its own, and nothing inside
+    // them (see Libraries.upgradeCommands).  One step.
+    upgradeComponents(ids = Object.keys(this.activeGraph.components)) {
+      const cmds = upgradeCommands(this.activeGraph, ids)
       for (const [cmd, data] of cmds) this.onGridCommand(cmd, data)
-      this.message('Imported into project')
 
-      return true
+      const n = cmds.filter(c => c[0] == 'add-comp').length
+      this.message(n ? `Upgraded ${n} component${n == 1 ? '' : 's'}`
+        : 'Nothing to upgrade')
     },
 
 
@@ -726,12 +791,8 @@ export default {
       //
       // Before anything is settled below: an entry that could not have been
       // opened anyway must not cost the one that is open.
-      // ...nor one of someone else's, which a remix links to: changed here, it
-      // is a copy, made by Import (see docs/Storage.md, Sharing)
       if (!libraries.writable(ref.lib))
-        return this.message(libraries.shared(ref.lib)
-          ? `${ref.lib} is someone else’s: Import it to change it here`
-          : `${ref.lib} is built-in and cannot be changed`)
+        return this.message(`${ref.lib} is built-in and cannot be changed`)
 
       // Already on it -- back to its root, and its work is left alone
       if (this.libEdit?.lib == ref.lib && this.libEdit.name == ref.name &&
@@ -786,17 +847,13 @@ export default {
     },
 
 
-    // Push a library change into the project at once, so every reference to the
-    // slot shows the new face.  Returns how many instances moved.
-    //
-    // Not a step: undoing one would put back a face the library no longer has,
-    // and the re-add expands against the library as it is now anyway -- so it
-    // restored nothing and stored a whole face per instance to do it.
+    // An entry edited from this project upgrades its copies here, as one step
+    // -- the copy is the project's, so undoing it puts back what it had.  No
+    // other project changes (see docs/Storage.md, Copies and Upgrade).
+    // Returns how many instances moved.
     relinkSlot(ref, except) {
       const cmds = relinkCommands(this.graph, ref, except)
-      this.command('begin-transient')
       for (const [cmd, data] of cmds) this.command(cmd, data)
-      this.command('end-transient')
 
       return cmds.filter(c => c[0] == 'add-comp').length
     },
@@ -1053,6 +1110,13 @@ export default {
     // Main-grid structural commands: named by their path from the root when
     // inside a compound, else as they are.
     onGridCommand(cmd, data) {
+      // A library entry placed is a copy of it from here on, and recorded so:
+      // a redo puts back that copy, not the entry as it is by then
+      if (cmd == 'add-comp' && data.config?.ref) {
+        data = {...data, config: deepRaw(data.config)}
+        expandRefs(data.config)
+      }
+
       if (this.compoundStack.length) this.subCommand(cmd, data)
       else this.command(cmd, data)
     },
@@ -1288,7 +1352,7 @@ export default {
       if (!this.projectURI) return this.saveProjectAs()
 
       try {
-        const data = this.getProject()
+        const data = this.projectData()
         await saveProject(this.projectURI, await packProject(
           serializeJSON(data, 2), await collectParts(data)))
 
@@ -1317,49 +1381,7 @@ export default {
     },
 
 
-    // A link's project made the user's own: a fork in their library, its
-    // references as they were, what it uses held by their account -- room
-    // for all of it needed (see docs/Storage.md, Sharing).  Changed while it
-    // was looked at, the changes are its first save.
-    async remixShare() {
-      const fail = message => this.alert({title: 'Not remixed', message})
-      if (!this.account.user)
-        return fail('Sign in to remix: a remix is kept in your account.')
-      if (!this._sync) return fail('The library is not synced.')
-
-      const dest = await this.openBrowser(
-        {mode: 'save', place: 'project', name: this.project})
-      if (!dest) return false
-
-      try {
-        const id = await remix(this.share.code, dest.path)
-        await this._sync.run()
-
-        const uri = `asset:project/${id}`
-        if (parse(uri).missing) throw new Error('it did not sync here')
-
-        history.replaceState(null, '', import.meta.env.BASE_URL)
-        this.share      = null
-        this.projectURI = uri
-        this.project    = projectName(parse(uri).path)
-        openRefs(id)
-
-        if (this.modified) return await this.saveProjectNow()
-        this.storeProject()
-        this.message(`Remixed as “${this.project}”`)
-        return true
-
-      } catch (e) {
-        await fail(e.message)
-        return false
-      }
-    },
-
-
     async saveProjectAs() {
-      // ...which a link has none of: it is kept by remixing it
-      if (this.share) return this.remixShare()
-
       const dest = await this.openBrowser(
         {mode: 'save', place: 'project', name: this.project})
       if (!dest) return false
@@ -1369,7 +1391,15 @@ export default {
       this.project    = projectName(dest.path)
       this.projectURI = format(dest.source, dest.kind, dest.path)
 
-      return this.saveProjectNow()
+      // A link's project saved is a remix: the user's own from here on
+      const saved = await this.saveProjectNow()
+      if (saved && this.share) {
+        history.replaceState(null, '', import.meta.env.BASE_URL)
+        this.message(`Remixed as ${this.project}`)
+        this.share = null
+      }
+
+      return saved
     },
 
 
@@ -1422,12 +1452,12 @@ export default {
         if (!await this.leaveLibEdit()) return
 
         try {
-          const {project, parts, assets} = await unpackProject(file)
-          await this.installCarried(parts, assets)
+          const {project, parts, assets, blobs} = await unpackProject(file)
+          await this.installCarried(parts, assets, blobs)
 
           this.project    = projectName(file.name)
           this.projectURI = null
-          this.loadProject(project)
+          await this.loadProject(project)
           // Not in the library yet, so there is something to save
           this.modified = true
           this.message(`Imported ${file.name}`)
@@ -1440,14 +1470,13 @@ export default {
 
 
     // To the disk, packed as Save packs it into the library and carrying the
-    // media of the user's own it refers to: the ids it holds name nothing in
-    // another library (see mediaCarry)
+    // bytes of every blob it lists: a copy through a file (see mediaCarry)
     async exportProject() {
       try {
-        const data = this.getProject()
+        const data = this.projectData()
         download(this.project + KINDS.project.exts[0], await packProject(
           serializeJSON(data, 2), await collectParts(data),
-          await assetsOf(data)))
+          await blobsOf(data)))
 
       } catch (e) {this.message(`Could not export: ${e.message}`)}
     },
@@ -1455,8 +1484,9 @@ export default {
 
     // What a project file carried, in before it is loaded -- a library among
     // it included, which its linked components need
-    async installCarried(parts, assets) {
+    async installCarried(parts, assets, blobs) {
       if (parts.size) await installParts(parts)
+      await installBlobs(blobs)
       if (await installAssets(assets)) this.refreshLibs()
     },
 
@@ -1464,6 +1494,7 @@ export default {
     // A project from the library replaces what is loaded, whether it was
     // dropped on the grid, picked in the browser, or opened from the tree
     async openProjectMedia(uri) {
+      if (await this.openElsewhere(uri)) return
       if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
 
@@ -1471,13 +1502,13 @@ export default {
       // Whatever the library holds it as: a project with media in it was
       // stored as the container, not as text -- and one imported from a file
       // may carry media of its own (see projectFile.js)
-      const {project, parts, assets} =
+      const {project, parts, assets, blobs} =
         await unpackProject(await registry.raw(uri))
-      await this.installCarried(parts, assets)
+      await this.installCarried(parts, assets, blobs)
 
       this.project    = name
       this.projectURI = uri
-      this.loadProject(project)
+      await this.loadProject(project)
       this.modified = false
       this.message(`Opened ${name}`)
     },
@@ -1504,14 +1535,14 @@ export default {
           return panel.openMedia({...item,
             version: {stamp: version.stamp, doc: await readTableDoc(item.uri, at)}})
 
-        const {project, parts, assets} =
+        const {project, parts, assets, blobs} =
           await unpackProject(await registry.raw(at))
         if (!await this.askSaveProject() || !await this.leaveLibEdit()) return
-        await this.installCarried(parts, assets)
+        await this.installCarried(parts, assets, blobs)
 
         this.project    = projectName(parse(item.uri).path)
         this.projectURI = item.uri
-        this.loadProject(project)
+        await this.loadProject(project)
         this.modified   = true
         this.message(`Opened ${this.project} as saved ${when}`)
 
@@ -2364,6 +2395,14 @@ export default {
     },
 
 
+    // ...with what it carries, written from what it reaches (see blobTable.js)
+    projectData() {
+      return writeTables(this.getProject(), {
+        blob: hash => carried.blobs.info.get(hash),
+        doc:  id => carried.docs.entry(id)})
+    },
+
+
     async newProject() {
       if (!await this.askSaveProject()) return
       if (!await this.leaveLibEdit()) return
@@ -2371,7 +2410,7 @@ export default {
       this.project    = 'unnamed'
       this.projectURI = null     // ...so the first Save asks where it goes
       this.modified   = false
-      this.loadProject({components: {}, connections: [],
+      await this.loadProject({components: {}, connections: [],
         length: DEFAULT_BARS, lengthUnit: 'bars'})
       this.message('New project created')
     },
@@ -2383,6 +2422,36 @@ export default {
     async openProject() {
       const got = await this.openBrowser({mode: 'open', place: 'project'})
       if (got?.[0]) await this.openProjectMedia(got[0].uri)
+    },
+
+
+    // Work no tab has open, as it was left (see RecoverDialog)
+    async recoverProject() {
+      const id = await this.$refs.recoverDialog.open(this._scratch)
+      if (!id || !await this.askSaveProject()) return
+      if (!await this.leaveLibEdit()) return
+      if (!await claim(id)) return this.message('That is open in another tab')
+
+      const was = this._scratch
+      await this.openScratch(id)
+      if (was != id) await registry.store('user').dropScratch(was)
+      this.message(`Recovered ${this.project}`)
+    },
+
+
+    // Undo history and every saved version but the last, gone for good
+    // (Joseph, 2026-11-06): what a project keeps that it does not need
+    async compactProject() {
+      const uri = this.projectURI
+      if (!await this.confirm({title: 'Compact', label: 'Compact',
+        message: `Delete the undo history of “${this.project}”` +
+          (uri ? ' and every saved version of it but the last?' : '?')}))
+        return
+
+      this.clearHistory()
+      for (const v of uri ? await registry.versions(uri) : [])
+        await registry.removeVersion(uri, v)
+      this.message(`Compacted ${this.project}`)
     },
 
 
@@ -2405,16 +2474,15 @@ export default {
       // Not before a project has loaded (see onGraphCommand, restoreProject).
       // A reload fires onHide with nobody touching anything, and one landing
       // while the restore is still under way would store the empty graph over
-      // the session it had yet to read.  Nor while a link is open: what it
-      // shows is not the session.
-      if (!this._loaded || this.share) return
+      // the session it had yet to read.
+      if (!this._loaded) return
 
       const data = {
         name:     this.project,
         // Which slot Save writes to, so a reload goes on saving where the
         // session left off rather than asking again
         uri:      this.projectURI,
-        project:  this.getProject(),
+        project:  this.projectData(),
         modified: this.modified,
         // Where the breadcrumb is, so a reload comes back to it.  A library
         // edit isn't a location in the project, so it stores none.
@@ -2424,10 +2492,23 @@ export default {
         undo:     this._hist,
       }
 
-      // write(), not put(): the session slot is the app's own and there is no
-      // overwrite to ask about (see MediaRegistry)
-      try {await registry.write('project', SESSION, serializeJSON(data))}
-      catch (e) {console.log(`Autosave failed: ${e.message}`)}
+      // ...with a blob table of all of it, undo included, which is what keeps
+      // those here and on the server (see docs/Storage.md, Scratch).  The undo
+      // is commands, not documents, so it alone is read for every `blob:` in
+      // it rather than by the named fields.
+      try {
+        const text  = serializeJSON(data)
+        const blobs = {}
+        for (const [, hash] of text.matchAll(/blob:([0-9a-f]{64})/g))
+          blobs[hash] ??= data.project.blobs?.[hash] ??
+            carried.blobs.info.get(hash) ?? {kind: 'sample'}
+
+        await registry.store('user').putScratch(this._scratch,
+          serializeJSON({blobs, ...data}), {name: this.project,
+            entry: parse(this.projectURI ?? '')?.id ?? null,
+            modified: this.modified, share: this.share?.code ?? null})
+
+      } catch (e) {console.log(`Autosave failed: ${e.message}`)}
     },
 
 
@@ -2436,38 +2517,112 @@ export default {
     onHide() {if (document.hidden) this.writeProject()},
 
 
+    // This tab's scratch, after a reload -- else the newest no tab has open,
+    // which is where a browser closed and opened again left off -- else a new
+    // project
     async restoreProject() {
-      let data
+      const user = registry.store('user')
+      await this.adoptSession()
 
-      // Nothing stored yet is nothing to lose.  A session that would not read
-      // still is, so autosave stays off until a project is loaded over it.
-      try {data = JSON.parse(await registry.store().load('project', SESSION))}
-      catch (e) {
-        this._loaded = !await registry.exists('project', SESSION)
+      const free = async id => !!id && !!await user.getScratch(id) &&
+        await claim(id)
+      let id = await free(current()) ? current() : null
+      for (const s of id ? [] : await user.scratches())
+        if (await free(s.id)) {id = s.id; break}
+
+      if (!id) {
+        await this.freshScratch()
+        this._loaded = true
         return
       }
 
+      await this.openScratch(id)
+    },
+
+
+    // A scratch's work, undo and all, in place of what is loaded.  One that
+    // would not read is still someone's work, so autosave stays off until a
+    // project is loaded over it.
+    async openScratch(id) {
+      let data
+      try {data = JSON.parse((await registry.store('user').getScratch(id)).json)}
+      catch (e) {
+        this.message(`Could not read what was being worked on: ${e.message}`)
+        return
+      }
+
+      this._scratch    = id
       this.project    = data.name
       this.projectURI = data.uri ?? null
       this.modified   = data.modified
       this.restoring  = true
       this._restoreStack = data.stack   // re-opened once the load lands
-      this.loadProject(data.project)
+      await this.loadProject(data.project, id)
       this._hist.load(upgradeSteps(data.undo))
     },
 
 
-    // `share` is the link it came from, `{code, by}`.  Anything else loaded
-    // leaves the link, and its address with it.
-    loadProject(project, share = null) {
-      console.log(`Loading project ${this.project}`)
+    // Another project loaded: the one left has been saved or let go (see
+    // askSaveProject), so its scratch goes, and this tab takes a new one
+    async freshScratch() {
+      const was = this._scratch
+      this._scratch = crypto.randomUUID()
+      await claim(this._scratch)
+      if (was) await registry.store('user').dropScratch(was)
+    },
 
-      // What is someone else's: a link's, or what a remix of the user's own
-      // reads through its refs (see engine/share.js)
-      if (this.share && !share)
+
+    // The project another tab has open, by its scratch: a project is open in
+    // one tab (Joseph, 2026-11-06)
+    async openElsewhere(uri) {
+      const id    = parse(uri)?.id
+      const tabs  = await taken()
+      const there = (await registry.store('user').scratches()).find(s =>
+        s.entry == id && s.id != this._scratch && tabs.has(s.id))
+
+      if (there) await this.alert({title: 'Open in another tab',
+        message: `“${projectName(parse(uri).path)}” is open in another tab ` +
+          'of this browser.  Switch to that one, or close it first.'})
+      return !!there
+    },
+
+
+    // The autosaved session of before there was scratch, made one: once
+    async adoptSession() {
+      const user = registry.store('user')
+      if (!await user.get('project', SESSION)) return
+
+      try {
+        const json = await user.load('project', SESSION)
+        const data = JSON.parse(json)
+        const id   = crypto.randomUUID()
+        await user.putScratch(id, json, {name: data.name,
+          entry: parse(data.uri ?? '')?.id ?? null, modified: data.modified})
+        try {sessionStorage.setItem('skwerl-scratch', id)} catch (e) {}
+        await user.remove('project', SESSION)
+
+      } catch (e) {console.log(`The old session: ${e.message}`)}
+    },
+
+
+    // `scratch` is the one it is being restored from; anything else loaded is
+    // a scratch of its own
+    //
+    // What it refers to the old way -- an old export, opened -- it carries
+    // from here on (see carry.js)
+    async loadProject(project, scratch = null) {
+      console.log(`Loading project ${this.project}`)
+      if (!scratch) {
+        await this.freshScratch()
+        await carryIn(project)
+      }
+
+      // ...leaving a link it was on, and its address with it
+      if (this.share) {
         history.replaceState(null, '', import.meta.env.BASE_URL)
-      if (!share) openRefs(this.projectURI && parse(this.projectURI).id)
-      this.share = share
+        this.share = null
+        registry.store('user').sharing = null
+      }
 
       // Back to the top first.  An open compound's breadcrumb points into the
       // project being replaced, which would leave the pane on a subgraph that
@@ -2495,6 +2650,7 @@ export default {
       // only thing that can say how long a lane drawn without a length of its
       // own was, and after the load every lane has one.
       upgradeProject(project, this.songBars)
+      carried.learn(project)
 
       this.command('load', project)
     },
@@ -2540,101 +2696,12 @@ export default {
     },
 
 
-    // This browser's library and the account signed in to.  Asked once per
-    // account: what is here already moves into it, or stays here and only
-    // what is made from now on goes up (Joseph, 2026-11-05).  Put off, it is
-    // asked again next time, and nothing is sent until it is answered.
-    async adopt() {
-      const uid   = this.account.user?.uid
-      const store = registry.store()
-      if (!uid) return this._sync?.stop()
-
-      let was = null
-      try {was = localStorage.getItem(ADOPTED)} catch (e) {}
-
-      if (was != uid) {
-        const mine = (await store.dirty())
-          .filter(r => r.gone == undefined && !stays(r)).length
-        const how  = !mine ? 'move' : await this.$refs.confirmDialog.open({
-          title:   'This browser’s library',
-          message: `Move the ${mine} items in this browser’s library into ` +
-            `the account of ${this.account.user.user}?  Kept here, they ` +
-            'stay on this browser and only what you make from now on is ' +
-            'synced.',
-          buttons: [{name: 'move', label: 'Move', accept: true},
-            {name: 'keep', label: 'Keep here'}]})
-
-        if (how != 'move' && how != 'keep') return
-        if (how == 'keep') await store.keepLocal()
-        try {localStorage.setItem(ADOPTED, uid)} catch (e) {}
-      }
-
-      // The first push can be the whole library, so it says how far it is --
-      // where a render is not saying so already
-      const r     = this.render
-      const label = 'Syncing the library'
-      const mine  = () => !r.on || r.label == label
-
-      this._sync ??= new Sync(store, this.message, () => loadRefs())
-      await this._sync.start(uid, f => mine() &&
-        Object.assign(r, {on: true, stop: null, fraction: f, label}))
-      if (r.label == label) Object.assign(r, {on: false, stop: false})
-    },
-
-
+    // ...and out, to this browser's own library
     async signOut() {
       this._sync?.stop()
-      forgetRefs()
       await signOut()
-      this.account = await account()
-      this.message('Signed out')
-    },
-
-
-    // A project of the user's own shared by link: published, synced first,
-    // or -- one shared already -- its link copied, published again, or taken
-    // down (see engine/share.js)
-    async shareProject(uri) {
-      const name = projectName(parse(uri).path)
-      const ask  = (title, message, buttons) =>
-        this.$refs.confirmDialog.open({title, message,
-          buttons: [...buttons, {name: '', label: 'Cancel'}]})
-      const copy = {name: 'copy', label: 'Copy Link', accept: true}
-
-      try {
-        if (!this._sync) throw new Error('the library is not synced')
-        if (uri == this.projectURI && !await this.askSaveProject()) return
-
-        const had = (await sharesOf(http)).find(s => s.asset == parse(uri).id)
-        let code  = had?.code
-        const how = had && await ask('Shared',
-          `“${name}” is shared at ${linkOf(code)}`, [copy,
-            {name: 'publish', label: 'Publish Again'},
-            {name: 'drop', label: 'Unpublish'}])
-
-        if (how == 'drop') {
-          await unpublish(http, code)
-          return this.message(`“${name}” is no longer shared`)
-        }
-
-        if (!had || how == 'publish') {
-          this.message(`Publishing “${name}”…`)
-          await this._sync.run()
-          code = await publish(http, uri)
-          this.message(`Published “${name}”`)
-
-          if (await ask('Published', 'Anyone with the link can open ' +
-            `“${name}”: ${linkOf(code)}`, [copy]) != 'copy') return
-
-        } else if (how != 'copy') return
-
-        await navigator.clipboard.writeText(linkOf(code))
-        this.message('Link copied')
-
-      } catch (e) {
-        this.alert({title: 'Not published',
-          message: `Could not share “${name}”: ${e.message}`})
-      }
+      remember(null)
+      location.reload()
     },
 
 
@@ -2966,12 +3033,15 @@ export default {
       case 'save-project':  return this.saveProject()
       case 'save-project-as': return this.saveProjectAs()
       case 'revert-project': return this.revertProject()
+      case 'upgrade-all':    return this.upgradeComponents()
+      case 'recover-project': return this.recoverProject()
+      case 'compact-project': return this.compactProject()
       case 'import-project': return this.importProject()
       case 'export-project': return this.exportProject()
       case 'open-settings': return this.openSettings()
+      case 'open-storage':  return this.$refs.storageDialog.open()
       case 'sign-in':       return this.signIn()
       case 'sign-out':      return this.signOut()
-      case 'open-storage':  return this.$refs.storageDialog.open()
       case 'render-song':   return this.renderSong()
       case 'cancel-render': return this.cancelRender()
       case 'open-about':    return this.openAbout()
@@ -3000,7 +3070,7 @@ export default {
     :path="activePath()", :compound="activeCompound",
     :components="componentTypes", :classFace="classFace",
     @cmd="onGridCommand", @open-compound="openCompound",
-    @import="importCompound",
+    @upgrade="upgradeComponents",
     @save-lib="saveToLibrary", @save-media="saveComponentMedia",
     @media-drop="onMediaDrop",
     @edit-face="editFace",
@@ -3009,8 +3079,9 @@ export default {
   StatusBar(:message="statusMessage")
     Breadcrumb(:stack="compoundStack", :libEdit="libEdit", @jump="leaveTo")
   SettingsDialog(ref="settingsDialog")
-  AboutDialog(ref="aboutDialog")
   StorageDialog(ref="storageDialog")
+  RecoverDialog(ref="recoverDialog")
+  AboutDialog(ref="aboutDialog")
   SaveLibDialog(ref="saveLibDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")

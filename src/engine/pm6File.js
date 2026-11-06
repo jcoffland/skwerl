@@ -1,5 +1,6 @@
 import registry, {parse, stemName} from './MediaRegistry.js'
 import Syx from '../algo/SyxFile.js'
+import {carry} from './carry.js'
 
 // PM-6 presets on file: either a `.skwerl-pm6`, the preset documents as JSON,
 // which is what a bank is KEPT as, or a DX7 `.syx` read as it is.  Both live
@@ -24,8 +25,9 @@ export async function readPresets(uri) {
 // dump, each named as the preset is
 export async function banksOf(uri, name = stemName(parse(uri).path)) {
   const presets = await readPresets(uri)
-  if (presets.length < 2) return [{src: uri, name, preset: 0}]
+  const src     = await carry(uri)
+  if (presets.length < 2) return [{src, name, preset: 0}]
 
   return presets.map((p, preset) =>
-    ({src: uri, name: p.name?.trim() || `${name} ${preset + 1}`, preset}))
+    ({src, name: p.name?.trim() || `${name} ${preset + 1}`, preset}))
 }

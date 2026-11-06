@@ -56,8 +56,8 @@ console.log('\nrenamed')
 
   const config = {type: 'compound', ref: {...ref}}
   check('...expands', expandRefs(config) !== false && !config._missing)
-  same('...and refers to it by the names it has now', config.ref,
-    {lib: 'Mine (local)', name: 'Pad', id})
+  same('...a copy from it by the names it has now', {...config.from,
+    hash: undefined}, {lib: 'Mine (local)', name: 'Pad', id})
 
   check('a reference without an id is not found by it', !libraries.get(
     {lib: 'Mine', name: 'Pad'}))

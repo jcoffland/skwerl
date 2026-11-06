@@ -9,7 +9,7 @@ import {join} from 'path'
 import {WORK} from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
 
-const {default: user}     = await import(join(WORK, 'engine/AssetStore.js'))
+const {default: user}     = await import(join(WORK, 'engine/LibraryStore.js'))
 const {default: resolveMedia, forgetHeld} =
   await import(join(WORK, 'engine/MediaResolve.js'))
 const {DROP_COMP, mediaData} = await import(join(WORK, 'engine/mediaDrop.js'))
@@ -86,11 +86,15 @@ console.log('the library')
   check('...and a .skwerl-pm6', await fileKind({name: 'x.skwerl-pm6'}) == 'pm6')
   check('dropped on the grid it is a PM-6', DROP_COMP.pm6 == 'PM6')
   const many = await mediaData(SYX), one = await mediaData(DOC)
+  // Each carried (see engine/carry.js): a .syx is a file only imported, kept
+  // by its hash; a .skwerl-pm6 a document, copied
   check('...a bank per preset of a .syx', many?.banks?.length == 32 &&
-    many.banks.every((b, i) => b.src == SYX && b.preset == i))
+    many.banks.every((b, i) => /^blob:/.test(b.src) &&
+      b.src == many.banks[0].src && b.preset == i))
   same('...and of a .skwerl-pm6', one?.banks?.map(b => b.preset), [0, 1, 2])
-  same('...by its uri, named as the preset is', one?.banks?.[0],
-    {src: DOC, name: 'BRASS', preset: 0})
+  same('...a copy of it, named as the preset is', {...one?.banks?.[0],
+    src: /^doc:pm6\//.test(one?.banks?.[0]?.src)},
+    {src: true, name: 'BRASS', preset: 0})
 
   const p = await preview(DOC)
   check('the preview is the first preset\'s algorithm',

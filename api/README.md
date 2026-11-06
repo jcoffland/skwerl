@@ -26,7 +26,8 @@ which passes `/api` through to JmpAPI on 127.0.0.1:7000.
    `api/minio.env` with `MINIO_ROOT_USER` and `MINIO_ROOT_PASSWORD`.  The
    signer's own settings in `api/s3.env` -- `S3_ENDPOINT` (where it reaches
    S3), `S3_PUBLIC` (where a browser does: `<dev origin>/s3`, which Vite
-   passes to MinIO), `S3_REGION`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`.
+   passes to MinIO), `S3_REGION`, `S3_BUCKET`, `S3_KEY`, `S3_SECRET`, and
+   `S3_PAYLOAD=unsigned` for R2 (see api/sign.js).
 
 4. **Secrets**: `api/local.example.yaml` copied to `api/local.yaml` and filled
    in -- the database password, and a client id and secret per OAuth
@@ -43,8 +44,10 @@ which passes `/api` through to JmpAPI on 127.0.0.1:7000.
 api/minio.sh     # S3 on 127.0.0.1:9000, console on :9001
 api/run.sh       # JmpAPI on 127.0.0.1:7000
 npm run dev      # the page, /api and /s3 passed through
-node api/test.mjs   # uploads end to end, with all three running
-node api/sweep.js   # bytes nobody has held for a day, and stale uploads, gone
+node api/test.mjs   # the server end to end, with all three running
+node api/sweep.js   # versions thinned, old scratch dropped, bytes nobody has
+                    # held for a day and stale uploads gone; --check also
+                    # derives holds from the JSON again
 ```
 
 The sweep belongs on a timer.  A systemd user timer, for one:

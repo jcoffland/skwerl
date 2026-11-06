@@ -31,7 +31,8 @@ const DROPS = {
 
 // The fields that open `uri` on a holder of that kind.  `name` is what the
 // library called the file; without one the path supplies it, which is the case
-// the error panel is in.
+// the error panel is in.  The uri is what the holder's document refers to:
+// one from the library is carried first (see carry.js).
 export function relinkFields(kind, uri, name) {
   return {src: uri, name: stemName(name || parse(uri)?.path || ''),
     ...DROPS[kind]}

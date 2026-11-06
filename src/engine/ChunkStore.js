@@ -3,7 +3,7 @@ import {hidden, isDir, isVersion, DIR} from './mediaPath.js'
 // Items kept in chunks by (kind, path), in one IndexedDB database of their own.
 //
 // It was the user's library until that became assets over blobs (see
-// AssetStore).  What is left is what a path-keyed chunk store is good for: the
+// LibraryStore).  What is left is what a path-keyed chunk store is good for: the
 // page cache, which is never media and must never follow the library anywhere
 // (`skwerl-cache`, see idbPages), and reading the library as it was, to move
 // it (`skwerl-media`, see migrateMedia).

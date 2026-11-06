@@ -25,8 +25,8 @@ put('shipped.json', JSON.stringify({wavetables: ['skwerl/*.wav']}))
 put('wavetables/skwerl/Default.wav', 'RIFF default')
 put('wavetables/pack/Growl.wav', 'RIFF growl')
 
-const {assetIds, hashFile, shippedIds} = await import(
-  '../src/server/assetIds.js')
+const {assetIds, shippedIds} = await import('../src/server/assetIds.js')
+const {hashFile} = await import('../src/server/blobIndex.js')
 const {hashOf} = await import('../src/engine/blobHash.js')
 
 const find = (ids, p) => Object.keys(ids).find(id => ids[id][1] == p)

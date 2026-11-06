@@ -14,6 +14,8 @@ const ITEMS = [
     hotkey: 'Ctrl-N'},
   {action: 'open-project',     icon: 'folder-open', label: 'Open',
     hotkey: 'Ctrl-O'},
+  // What no tab has open: work left unsaved in a tab closed since
+  {action: 'recover-project',  icon: 'life-ring',   label: 'Recover…'},
   // Nothing to write is nothing to do: Save writes back over the project with
   // no questions asked, so an unchanged one has no save in it (Joseph,
   // 2026-09-13).  Save As stays live -- that is how a copy is made.
@@ -24,6 +26,9 @@ const ITEMS = [
   // Back to what was last saved, which only a saved project has
   {action: 'revert-project',   icon: 'history',     label: 'Revert',
     dead: root => !root.modified || !root.projectURI},
+  // Every copy of a library entry brought up to what the entry is now
+  {action: 'upgrade-all',      icon: 'arrow-circle-up', label: 'Upgrade All'},
+  {action: 'compact-project',  icon: 'compress',    label: 'Compact…'},
   {sep: true},
   // The pairs that are always a FILE.  Everything else opens and saves in the
   // library (see docs/Media_Library.md).

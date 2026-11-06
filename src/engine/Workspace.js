@@ -64,7 +64,7 @@ function readPrefs() {
 
 
 // Every stored item, as the manifest records it, and each of its versions at
-// the dotted path it is read and written at (see AssetStore).  Sizes come from
+// the dotted path it is read and written at (see LibraryStore).  Sizes come from
 // the records, so this costs nothing: no data is read.
 async function contents() {
   const out = []

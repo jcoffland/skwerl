@@ -77,6 +77,29 @@ class MediaLibrary {
   locate(id)       {return this.ids?.get(id)}
 
 
+  // Every audio file that ships, by its blob hash (see server/blobIndex.js),
+  // read once
+  hashes() {
+    return this.blobs ??= fetch(BASE + 'blobs').then(r => r.ok ? r.json() : {})
+      .catch(() => ({}))
+  }
+
+
+  // What ships of a `blob:` reference: the file whose bytes those are, or null
+  async blob(hash) {
+    const at = (await this.hashes())[hash]
+    return at ? this.load(...at) : null
+  }
+
+
+  // ...and the hash of a file that ships, for what refers to it by path
+  async hashOf(kind, path) {
+    const all = await this.hashes()
+    return Object.keys(all).find(h => all[h][0] == kind && all[h][1] == path)
+      ?? null
+  }
+
+
   // [{path, size, mtime}], sorted, paths relative to the kind's root
   list(kind) {
     return this.lists[kind] ??= this.fetch('list', kind)

@@ -3,6 +3,7 @@ import {readPresets, banksOf} from '../engine/pm6File.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
 import {initPreset}  from '../algo/SyxFile.js'
 import banks from './banks.js'
+import {carry} from '../engine/carry.js'
 
 
 // A PM-6's banks, for a view of them: the bank it draws -- `drawn`, the bank
@@ -71,10 +72,10 @@ export default {
     // bank drawn; more -- a DX7 bank dump, several files -- after the last
     // bank (see banks.openBanks).  One undoable step either way.
     loadFiles(uris, name) {
-      return this.openBanks(uris, () => {
+      return this.openBanks(uris, async () => {
         const {patch, inverse} = bagPatch(this.drawnBank,
           [...this.at, 'banks', this.drawn],
-          {...relinkFields('pm6', uris[0], name), preset: 0})
+          {...relinkFields('pm6', await carry(uris[0]), name), preset: 0})
         this.banksEdit(patch, inverse, 'load preset')
       })
     },
@@ -116,9 +117,10 @@ export default {
 
 
     // The bank on show onto another file, as it was: a session saved As
-    pointAt(uri, desc, name) {
+    async pointAt(uri, desc, name) {
       const {patch, inverse} = bagPatch(this.bank,
-        [...this.at, 'banks', this.onShow], relinkFields('pm6', uri, name))
+        [...this.at, 'banks', this.onShow],
+        relinkFields('pm6', await carry(uri), name))
       this.banksEdit(patch, inverse, desc)
     },
   },
