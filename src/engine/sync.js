@@ -145,36 +145,29 @@ export async function fetchBlob(http, hash) {
 }
 
 
-// The server, as the browser reaches it: the page's own origin and cookie
+// The server, as the browser reaches it: the page's own origin and cookie.
+// What it refuses is said in its words, without the database's error number.
+async function call(method, path, body) {
+  const rsp = await fetch(path, {method, credentials: 'same-origin',
+    ...body && {headers: {'content-type': 'application/json'},
+      body: JSON.stringify(body)}})
+  const out = await rsp.json().catch(() => null)
+  if (!rsp.ok) throw new Error((out?.error ?? out?.message ?? rsp.statusText)
+    .replace(/^DB:\d+: /, ''))
+  return out
+}
+
+
 export const http = {
-  async get(path) {
-    const rsp = await fetch(path, {credentials: 'same-origin'})
-    const out = await rsp.json().catch(() => null)
-    if (!rsp.ok) throw new Error(out?.error ?? out?.message ?? rsp.statusText)
-    return out
-  },
+  get:  path         => call('GET', path),
+  post: (path, body) => call('POST', path, body),
+  set:  (path, body) => call('PUT', path, body),
+  del:  path         => call('DELETE', path),
 
   async bytes(url) {
     const rsp = await fetch(url)
     if (!rsp.ok) throw new Error(`fetch: ${rsp.status} ${rsp.statusText}`)
     return rsp.blob()
-  },
-
-  async post(path, body) {
-    const rsp = await fetch(path, {method: 'POST', credentials: 'same-origin',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify(body)})
-    const out = await rsp.json().catch(() => null)
-    if (!rsp.ok) throw new Error(out?.error ?? out?.message ?? rsp.statusText)
-    return out
-  },
-
-  async set(path, body) {
-    const rsp = await fetch(path, {method: 'PUT', credentials: 'same-origin',
-      headers: {'content-type': 'application/json'},
-      body: JSON.stringify(body)})
-    if (!rsp.ok) throw new Error((await rsp.json().catch(() => null))?.error ??
-      rsp.statusText)
   },
 
   async put(url, blob, sum) {
@@ -197,10 +190,13 @@ const EVERY  = 60e3
 const CROWDED = 0.7
 const ROOMY   = 0.5
 
+// `onSynced` is what else of the account is to be brought up to date after
+// each run (see App.adopt).
 export class Sync {
-  constructor(store = user, onMessage = () => {}) {
+  constructor(store = user, onMessage = () => {}, onSynced = null) {
     this.store     = store
     this.onMessage = onMessage
+    this.onSynced  = onSynced
   }
 
 
@@ -228,10 +224,17 @@ export class Sync {
   }
 
 
-  async run(onProgress = null) {
-    if (this.running) return this.again = true
-    this.running = true
+  // -> when it is done, this one or the one it joined, and anything changed
+  // meanwhile with it
+  run(onProgress = null) {
+    if (this.running) {this.again = true; return this.running}
 
+    return this.running = this.loop(onProgress)
+      .finally(() => this.running = null)
+  }
+
+
+  async loop(onProgress) {
     try {
       do {
         this.again = false
@@ -242,6 +245,7 @@ export class Sync {
         try {localStorage.setItem(this.key, rev)} catch (e) {}
 
         await push(http, this.store, onProgress)
+        await this.onSynced?.()
 
         const {usage, quota} = await this.store.usage()
         if (quota && quota * CROWDED < usage)
@@ -249,6 +253,5 @@ export class Sync {
       } while (this.again)
 
     } catch (e) {this.onMessage(`Library not synced: ${e.message}`)}
-    finally {this.running = false}
   }
 }

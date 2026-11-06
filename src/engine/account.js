@@ -5,12 +5,13 @@
 
 const API = '/api'
 
-// Which provider a sign-in went to, across the trip there and back
+// Which provider a sign-in went to, and the address it left from, across the
+// trip there and back
 const KEY = 'skwerl-sign-in'
 
-// Where the provider sends the browser back to: this page, without the
-// query it comes back with -- registered with the provider as it is here
-const here = () => location.origin + location.pathname
+// Where the provider sends the browser back to: the app's root, which is what
+// is registered with the provider -- not the link it may have left from
+const here = () => location.origin + import.meta.env.BASE_URL
 
 const json = async (url, fallback) => {
   try {
@@ -22,21 +23,25 @@ const json = async (url, fallback) => {
 
 // Back from the provider, the code it gave finishes the sign-in, and the
 // address is put back as it was
+//
+// The address goes back at once, before anything is asked of the server: what
+// the page opens is decided by it (see App.mounted).
 async function finish() {
   const q = new URLSearchParams(location.search)
-  let provider = null
+  let trip = null
   try {
-    provider = sessionStorage.getItem(KEY)
+    trip = JSON.parse(sessionStorage.getItem(KEY))
     sessionStorage.removeItem(KEY)
   } catch (e) {}
 
-  if (!provider || !q.get('code') || !q.get('state')) return
+  if (!trip?.provider || !q.get('code') || !q.get('state')) return
 
   const done = new URLSearchParams(
     {state: q.get('state'), code: q.get('code'), redirect_uri: here()})
+  history.replaceState(null, '', (trip.from ?? here()) + location.hash)
 
-  await json(`${API}/login/${encodeURIComponent(provider)}?${done}`, null)
-  history.replaceState(null, '', here() + location.hash)
+  await json(`${API}/login/${encodeURIComponent(trip.provider)}?${done}`,
+    null)
 }
 
 
@@ -55,7 +60,10 @@ export async function account() {
 // Away to the provider, which sends the browser back here with a code (see
 // finish).  JmpAPI answers with where to go rather than sending us there.
 export async function signIn(provider) {
-  try {sessionStorage.setItem(KEY, provider)} catch (e) {}
+  try {
+    sessionStorage.setItem(KEY, JSON.stringify(
+      {provider, from: location.origin + location.pathname}))
+  } catch (e) {}
 
   const go = await json(`${API}/login/${encodeURIComponent(provider)}?` +
     new URLSearchParams({redirect_uri: here()}), null)

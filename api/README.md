@@ -44,7 +44,26 @@ api/minio.sh     # S3 on 127.0.0.1:9000, console on :9001
 api/run.sh       # JmpAPI on 127.0.0.1:7000
 npm run dev      # the page, /api and /s3 passed through
 node api/test.mjs   # uploads end to end, with all three running
+node api/sweep.js   # bytes nobody has held for a day, and stale uploads, gone
 ```
+
+The sweep belongs on a timer.  A systemd user timer, for one:
+
+```ini
+# ~/.config/systemd/user/skwerl-sweep.service
+[Service]
+Type=oneshot
+WorkingDirectory=%h/projects/skwerl
+ExecStart=/usr/bin/node api/sweep.js
+
+# ~/.config/systemd/user/skwerl-sweep.timer
+[Timer]
+OnCalendar=hourly
+[Install]
+WantedBy=timers.target
+```
+
+then `systemctl --user enable --now skwerl-sweep.timer`.
 
 ## What JmpAPI 1.2.0 does that the YAML works around
 

@@ -15,7 +15,8 @@ const at = path => import(join(WORK, path))
 const {default: registry, parse, format} = await at('engine/MediaRegistry.js')
 const {default: user}       = await at('engine/AssetStore.js')
 const {upgradeConfig}       = await at('engine/upgrade.js')
-const {refsOf, fixRefs}     = await at('engine/mediaRefs.js')
+const {refsOf, linksOf, fixRefs} = await at('engine/mediaRefs.js')
+const {default: libraries}  = await at('engine/Libraries.js')
 const {assetsOf, installAssets, carried} = await at('engine/mediaCarry.js')
 const {packProject, unpackProject, unpackLibrary} =
   await at('engine/projectFile.js')
@@ -132,6 +133,53 @@ console.log('\na library')
   same('opened elsewhere, its media comes in', await installAssets(
     back.assets), 1)
   same('...under its id', await (await registry.raw(pad)).text(), 'RIFFpad')
+}
+
+
+console.log('\nlinked entries')
+{
+  await user.put('sample', 'lead.wav', new Blob(['RIFFlead']))
+  const lead = format('user', 'sample', 'lead.wav')
+  const synths = {library: 'Synths', version: '1.0', components: {
+    Lead: {id: 'e-lead', type: 'compound', data: {graph: {components: {
+      s: {type: 'Sampler', data: {banks: [{src: lead}]}}}}}},
+  }}
+  await user.put('library', 'Synths.skwerl-lib', JSON.stringify(synths))
+  await libraries.load('Synths.skwerl-lib')
+  const libUri = libraries.uri('Synths')
+
+  // As a project is stored: the instance is its reference alone
+  const ref     = {lib: 'Synths', name: 'Lead', id: 'e-lead'}
+  const project = {components: {box: {type: 'compound', ref}}}
+  same('a linked component`s entry is linked', linksOf(project), [ref])
+
+  const assets = await assetsOf(project)
+  same('an export carries the user`s library it links to, and its media',
+    assets.map(a => a.path).sort(), ['Synths.skwerl-lib', 'lead.wav'])
+
+  same('...not one that is not the user`s own', (await assetsOf({components: {
+    box: {type: 'compound', ref: {lib: 'default', name: 'X'}}}})).length, 0)
+
+  // Another library: as this one, without either, and with a library of its
+  // own by the same name
+  const libId = parse(libUri).id
+  await registry.remove(libUri)
+  delete libraries.libs.Synths
+  await registry.remove(lead)
+  await user.put('library', 'Other.skwerl-lib', JSON.stringify(
+    {library: 'Synths', version: '1.0', components: {}}))
+  await libraries.load('Other.skwerl-lib')
+
+  same('opened, both come in', await installAssets(assets), 2)
+  const entry = libraries.get(ref)
+  check('...the entry found by its id', entry?.id == 'e-lead')
+  same('...in a library named apart from the one here',
+    libraries.refOf(ref).lib, 'Synths 2')
+  check('...kept under that name', JSON.parse(await registry.text(
+    format('user', 'library', parse(libUri).path))).library == 'Synths 2' &&
+    parse(libUri).id == libId)
+  same('...and its media under its id', await (await registry.raw(lead))
+    .text(), 'RIFFlead')
 }
 
 

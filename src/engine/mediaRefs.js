@@ -49,3 +49,14 @@ export function refsOf(graph, out = new Set) {
 
   return out
 }
+
+
+// Every library entry a graph links to, `{lib, name, id}` (see Libraries)
+export function linksOf(graph, out = []) {
+  for (const config of Object.values(graph?.components ?? {})) {
+    if (config.ref) out.push(config.ref)
+    linksOf(config.data?.graph, out)
+  }
+
+  return out
+}

@@ -2,10 +2,11 @@
 
 Where Skwerl's data lives, how it is addressed, and how it gets to a server.
 
-The first half is what is built: three sources behind one registry, addressed by
-path.  The second half is the plan that replaces the path with an identity, so
-a move no longer breaks a reference, and adds a server -- JmpAPI for accounts
-and metadata, S3-compatible storage for the bytes -- for several users.
+The first half is what is built: sources behind one registry.  The second half
+is the plan: media as blobs named by their hash, everything else JSON that is
+copied rather than referenced, a library that maps paths to them, scratch for
+what is being worked on, and a server -- JmpAPI for accounts and documents,
+S3-compatible storage for the blobs -- for several users.
 
 What the user sees of all this -- the tree, the gallery, Open and Save, drag and
 drop -- is [Media_Library.md](Media_Library.md).  Undo and saved versions are
@@ -189,83 +190,166 @@ path, which an import puts back into its file's record.
 
 # Part 2 -- the plan
 
+**Revised 2026-11-06, twice.**  Phases 2 to 4 below were built on mutable
+asset records -- a UUID whose head moves, references following it, refs and
+manifests for sharing -- and it kept needing patches.  A model of immutable
+versions referring to each other replaced it on paper, and was in turn judged
+too fragile: a reference graph whose garbage collection deletes data if any
+reference is missed.  What is here is the simple one (Joseph, 2026-11-06).
+Blobs, uploads, verification, dedup, the quota and the sweep carry over.  The
+step plan is phase 5.
+
 ## Why
 
  - **References break on a move.**  An address that is a path cannot survive a
    rename.  Projects, banks, Lanes clips and sample documents all hold them.
+ - **A song must not change under its author** (Joseph, 2026-11-06).  Editing a
+   sample, or the app changing a shipped component, must not reach a song that
+   used it -- unless its author upgrades it.
  - **One browser is not a library.**  Quota is the browser's to give (2GiB on
    one of Joseph's machines), eviction is the browser's to decide, and nothing
    reaches a second device or a second person.
  - **Several users**, signed in, each with their own library, sharing projects
    by link.
+ - **Simple, fast and robust** (Joseph, 2026-11-06): only what is big enough to
+   matter is shared; the rest is copied.
 
 ## The model
 
-Identity and content are separate things, so they get separate names:
+**Big bytes are referenced by hash; everything else is copied** (Joseph,
+2026-11-06).  **Everything else has a UUID** (Joseph, 2026-11-06): a
+document, each of its versions, a library entry, a scratch.  A path is a
+field, never a key -- keying anything by it would bring back the orphaning
+this plan exists to end.
 
- - **Blob** -- immutable bytes, named by their hash.  Never edited, so never
-   stale: cached forever, anywhere.  Identical bytes are one blob.
- - **Asset** -- a UUID, minted when the thing is first saved and never changed.
-   Its record holds what can change: kind, name, folder, owner, and the list of
-   **versions**, each a blob hash with when and from where, newest last.
- - **Reference** -- what a project stores:
+ - **Blob** -- audio: samples, recordings, a wavetable's `.wav`.  Immutable,
+   named by its hash, stored once however many use it.  The hash is the
+   version: editing a sample makes a new blob.
+ - **Document** -- everything else, and **always JSON** (Joseph, 2026-11-06): a
+   project, a curve, a preset, a sample document, a wavetable set, a library
+   component.  `.syx`, `.fti`, `.ftm` and the like are import and export only,
+   read into Skwerl's own JSON and written back out from it -- never kept as
+   they are.  A `.skwerl-wt` item carrying a `.wav` inline (base64) carries a
+   `blob:<hash>` instead.  Small, so **copied, never referenced**: a
+   project carries copies of what it uses and needs nothing else to open.
+   Nothing it holds can be deleted from under it.
+ - **Library** -- a user's map from a path to a document, with its saved
+   versions, or to a blob.  A path is only where something is kept; nothing
+   refers to one, so moving or renaming never breaks anything.
+ - **Scratch** -- a project being worked on, with its undo history and
+   whatever its editors hold (see Scratch).
 
+**Ownership is only of bytes.**  Documents are copies, each its owner's, so
+nobody writes anyone else's.  Who **holds** a blob pays for it (the quota);
+bytes nobody holds are swept.
+
+## The blob table
+
+**A document lists the blobs it uses in one place** (Joseph, 2026-11-06), and
+the rest of it refers to that list, **keyed by hash** (Joseph, 2026-11-06):
+
+```json
+{
+  "blobs": {
+    "9f2c...": {"kind": "sample", "name": "kick.wav", "meta": {...}},
+    "41ad...": {"kind": "wavetable", "name": "Growl 01.wav"}
+  },
+  "components": {
+    "s1": {"type": "Sampler", "data": {"banks": [{"src": "blob:9f2c..."}]}}
+  }
+}
 ```
-asset:<kind>/<uuid>          the asset's newest version
-asset:<kind>/<uuid>@<hash>   exactly that version
-blob:<hash>                  bytes nothing else names
-```
 
-The kind is in the uri (Joseph, 2026-11-05): it never changes for an asset,
-and code that dispatches on it -- a drop, a place, a Sampler taking a sample
-or a recording -- knows it even for an asset this device does not have.  It
-also fits today's `<source>:<kind>/<path>` shape.
+Keyed by hash, two tables merge as a union -- a component copied into a
+project brings its entries, and nothing in it is renamed or rewritten.
+Replacing a sample is an edit of the components that use it.
 
-**No path hint** (Joseph, 2026-11-05).  A ref is the uri and nothing else, so
-two refs to one asset are the same string however it moved, and every cache
-keyed by uri goes on working.  The case a hint would cover -- a project opened
-where its assets are not -- is closed at the source instead: **an export
-carries what it references.**  Project and library export bundle the user's
-assets they point at, records and blobs; import adds the ones not already
-there, by id.  A workspace carries everything.  With a server, an id this
-device lacks is fetched.
+ - **What a document costs is its table.**  The server reads only that
+   section, to check a save and to count holds; garbage collection scans
+   tables and nothing else.
+ - **Failure is on the safe side.**  A `blob:<hash>` with no entry cannot
+   resolve, and a save refuses it.  An entry nothing uses any more costs
+   space, not data: it is dropped at save, and one not dropped keeps a blob
+   rather than losing one.
+ - **One place to change**: relinking or replacing a sample is one entry, and
+   its name and meta are said once.
+ - **A copy brings its entries**: a component copied in from a library, a
+   project copied by a remix -- the entries come with it, so a project's
+   table is always the whole of what it uses.
 
-**Deleting leaves a tombstone** (Joseph, 2026-11-05): the record stays -- kind,
-name, folder, `deleted` -- and its data and versions go.  It is hidden from
-listings; a ref to it reports what was deleted rather than an unknown id.
+**One rule keeps reading safe: a document may list only blobs its owner
+holds.**  An account holds a blob by uploading it (dedup never shows) or by
+copying a document that lists it out of a share it can read -- a remix, an
+import.  A save listing anything else is refused.  Reading a blob is then
+holding it, or a share listing it.
 
-Moving or renaming changes the asset record and nothing that points at it.  A
-save appends a version; every reference following the asset hears it, as a
-saved wavetable reaches every player today.  A folder is a view over the
-records: the tree is built from them, not addressed by them.
+## Copies and Upgrade
 
-`blob:` was to be for what a project owns rather than references -- a
-Sampler's recorded take -- and is not needed: a take is **saved by name or
-lost** (Joseph, 2026-11-05).  Releasing record opens the save dialog on
-`takes/`; Cancel drops the take and puts the Sampler back on what it had
-(`SampleFace.keepTake`, `MediaResolve.staleComp`).  A saved take is a sample
-like any other.  The hidden `.part-*` samples that kept takes before are moved
-into `takes/` on start (`projectParts.partsToTakes`); a project file that
-carries them under `parts/` still opens.
+A component a project uses from a library is a **copy that records where it
+came from**: `from`, the entry's document id and the version copied -- so
+moving or renaming the entry does not lose its upgrades.  **Upgrade** replaces
+the copy with what that entry is now (Joseph, 2026-11-06):
 
-Why not let a hash be the identity, with a history behind it?  Then the first
-version's hash IS the identity -- a UUID derived from content -- and two people
-saving the same file get one identity that has to hold two histories, two
-names and two owners.  A random UUID costs nothing and means one thing.
+ - **Upgrade all**: every component and compound of the project.
+ - **Upgrade selected**: the ones picked.
 
-**Versions** replace the dotted `.<name>~<stamp>` records: they are the asset's
-own list.  The thinning in `engine/versions.js` stays (all of the last hour,
-hourly for a day, daily for a month, monthly after), and a blob no version
-holds any more is garbage.  Undo stays per document and in memory, as now.
+Upgrade reaches only the project's own components and compounds -- **not
+what those were copied from, nor anything inside what they refer to**.  An
+entry deleted since leaves nothing to upgrade to; the copy plays on.  Each is
+one undoable edit, saved like any other.
 
-## References follow; a share pins
+What a library component used to be -- a live link, a black box holding only
+its face -- becomes this copy.  A project grows by the internals it carries:
+kilobytes, beside the megabytes of its audio.
 
-**Default: follow the newest** (Joseph, 2026-11-05).  Editing a sample reaches
-every song that uses it, which is how the library behaves today.  **Publishing
-pins**: every `asset:` reference in a shared project is rewritten to
-`asset:<uuid>@<hash>` in the shared copy, so a song a listener opens never
-changes under them.  Remixing a shared project starts from the pinned refs; the
-remixer can unpin to follow.
+## Versions, thinning and Compact
+
+**Saving a document makes a version**; a version is immutable, and a
+document's versions are its history.  Old ones are thinned: all of the last
+hour, hourly for the day before that, daily for the month before that,
+monthly after -- **measured back from the last save, not from now**
+(Joseph, 2026-11-06) -- and the newest few and the head always.  A document
+nobody touches never thins: back from a month's break, the last session's
+saves are all there.  Versions are copies, not referred to, so thinning can
+never strand anything; it only frees the blobs their tables alone listed.
+
+**Where it runs: one place.**  Signed in, the **server** owns the library and
+the sweep is the only thing that thins; the next pull tells each browser what
+went.  **A browser never thins** -- it evicts bytes from its cache for room,
+and fetches them again when read.  Signed out, the browser is the only copy,
+so it runs the same function (`engine/versions.js`); signing in hands the job
+to the server.
+
+**Compact** (Joseph, 2026-11-06): a project's undo history and every version
+of it but the head and what a share was made from, deleted on request.
+
+## Garbage collection
+
+**Only blobs are collected, and only by reading blob tables** (Joseph,
+2026-11-06).  A blob is kept while any table lists it: a version of a
+document, a library entry, a scratch, its undo history, a share.  An account
+holds what its tables list -- kept up to date at each save, corrected by the
+sweep -- and pays for that.  A blob no table lists is let go by the sweep
+after its grace (`blobs.unheld`, `api/sweep.js`).
+
+## Scratch
+
+What is being worked on (Joseph, 2026-11-06):
+
+ - **One a project open, in this browser**, kept here and backed up to the
+   server, so work is never lost.  Its undo history is part of it, and keeps
+   what it refers to: an undo cannot bring back something swept.
+ - **No concurrent editing** (Joseph, 2026-11-06): to edit a project in
+   another browser, save it first and open the saved version there.  Each
+   browser's scratch is its own; two saves of one document from two browsers
+   are two versions, the later the head and the other in its history.
+ - **Save is explicit**, and makes a version.
+ - **In one browser, a project is open in one tab** (Web Locks; Joseph,
+   2026-11-06): a second tab opening it is told where it is.  Different
+   projects in different tabs each have their own scratch, so neither writes
+   over the other -- today's single `.session`, written by every tab, does.
+ - Scratch nobody has open is listed under Open > Recover, and dropped after
+   30 days untouched.
 
 ## Hashing
 
@@ -284,9 +368,8 @@ whole file, for three reasons:
 
 A blob under 8MiB is one chunk, so the rule has no special case.
 
-**Nothing waits on the hash.**  The asset's UUID exists from the first save,
-and that is what everything points at.  The hash is what a version is stored
-under, computed in the background before the version syncs.  The large audio is
+**Nothing waits on a long hash.**  A take is hashed a chunk at a time as it
+is written, so a finished one already has its name.  The large audio is
 also the thing least often rewritten: a sample document is an edit list over a
 file that does not change.  What is re-versioned often is small JSON.
 
@@ -296,134 +379,76 @@ seconds, once, when it is finished -- and nothing waits on it.
 
 ## One library, offline first
 
-The browser store becomes **a copy of the same model**, not a second source
-(Joseph, 2026-11-05).  Signed out, it is the whole library, exactly as `user`
-is today.  Signed in, it is a cache of the account's library that is written
-first and synced after -- so the app is never waiting on the network to save,
-and works on a plane.
-
-There is no Local/Cloud split in the tree.  An item shows whether its newest
-version has synced; an item whose bytes are not on this device fetches them on
-first use.
+The browser store is **a copy of the same model**, not a second source
+(Joseph, 2026-11-05).  Signed out, it is the whole library.  Signed in, it is
+a cache of the account's, written first and synced after -- the app never
+waits on the network to save.  **One store per account, and one signed out**
+(Joseph, 2026-11-06): a browser two people sign in to keeps their libraries
+apart, and never pushes one person's work into the other's account.
 
 ```
-assets    uuid               -> {uuid, kind, name, folder, owner, versions,
-                                 head, rev, synced}
-blobs     hash               -> {hash, size, chunks, done, here}
-chunks    [hash, seq]        -> bytes
-previews  [hash]             -> data
+library   id           -> {id, path, kind, doc | hash, meta, gone, rev, dirty}
+docs      id           -> {id, kind, head}
+versions  id           -> {id, doc, saved, json}       a document's history
+scratch   id           -> {id, doc, json, undo, saved}
+blobs     hash         -> {hash, size, here, used}
+chunks    [hash, seq]  -> bytes
+previews  [hash]       -> data
 ```
 
-`here` says whether the bytes are on this device; a record without them is a
-promise to fetch.  An item being written -- a recording -- is chunks under a
-provisional key until it finishes and gets its hash.
+`path` is indexed, for the tree, and never a key.
 
-Local storage is finite, so blobs the device holds for an account that has
-them on the server are a cache too: evicted least recently used when space is
-needed, never while unsynced.
+A blob without its bytes `here` is fetched the first time something reads it,
+and evicted least recently used when room is short -- never while unsynced.
 
-**The store seam changes key**: `(kind, path)` becomes the asset id for an
-item's record and the hash for its bytes.  Listing by kind and folder stays --
-that is what the tree asks -- but it is a query over records rather than an
-address.  `registry.defaultSource` goes away with the second source.
+## The app's own content
 
-## Shipped media
-
-Every file under the media root has an id (`server/assetIds.js`), in one of two
-manifests of one shape (Joseph, 2026-11-05):
-
-```
-{"<id>": ["<kind>", "<path>", "<hash>"], ...}       one entry a line, sorted
-```
-
- - `media/assets.json`, in git: what `shipped.json` ships, so every checkout
-   and every build agrees on it.
- - `.cache/media/assets.json`, this machine's: everything else -- third-party
-   packs kept locally -- whose ids mean something here only, as their paths
-   did.
-
-The dev server assigns an id the first time it sees a file and writes the
-manifest back (a dev-server write, outside the seam).  A file with no entry is
-new or renamed: it takes the id of a vanished entry with the same content
-hash -- a 16-hex prefix of its blob hash -- or, failing that, the one vanished
-entry of its kind with its name, since a file edited after its id was given
-(a generated table) no longer matches its hash.  A vanished entry stays.  A file
-that starts or stops shipping moves between the manifests and keeps its id.
-
-`/media/ids` serves them; `BuildMedia.js` emits the shipped one with the static
-tree, so a build with no backend resolves the same ids.  `MediaLibrary.open`
-reads it before anything is parsed (`registry.ready()`).
-
-Pinning a shipped asset for a share needs its full hash, taken when each
-release uploads its shipped blobs to the server, so a song pinned to last
-year's table still finds it.
-
-## Resolving a reference
-
-`asset:<uuid>` is looked up, in order, in the device store, the shipped
-manifest, and the server.  `blob:<hash>` the same way by hash.  The first that
-has it answers; none is an error naming the asset, and Locate… still exists for
-the case where nothing has it.
-
-The page cache (`idbPages`) is keyed by **blob hash**.  A cache can then never
-be of the wrong bytes, and the source-tracking added in November 2026 to drop
-stale ones goes: the budget is the only rule left.
+What ships is the same two things.  **Its media is blobs**, published into the
+store with every release -- an update adds blobs and never removes one, so a
+song listing last year's table still reads it.  **Its documents** -- library
+components, presets, curves -- are copied into a project when used, like the
+user's own, so an update never reaches a project unless it is upgraded.
+`media/assets.json` (phase 2.5) is what this replaces.
 
 ## The server
 
-**JmpAPI** for accounts and metadata, **S3-compatible storage** for the bytes,
-which never pass through JmpAPI (Joseph, 2026-11-05).
+**JmpAPI** for accounts and documents, **S3-compatible storage** for blobs,
+which never pass through JmpAPI (Joseph, 2026-11-05): **Cloudflare R2** in
+production, MinIO in dev (Joseph, 2026-11-06), one S3 object a blob.
+Native, no containers; `api/` in this repo, deployed onto a stock JmpAPI (see
+api/README.md).
 
-JmpAPI builds the API from YAML: endpoints map to MariaDB stored procedures,
-sessions are MariaDB-backed, and OAuth2 login (Google, GitHub, Facebook) is a
-handler.  `allow:`/`deny:` on groups gates endpoints, and `=uid` on an arg pins
-it to the session's own user.  It has no object-storage handler, so S3 URLs are
-signed by a small Node script run as an `exec` step -- JSON in, URLs out, no
-JmpAPI rebuild (Joseph, 2026-11-05).  MinIO on our own disks keeps the whole
-thing self-hosted; S3 or R2 are the same API.
-
-**Where it lives:** `api/` in this repo -- the endpoint YAML, `schema.sql`,
-`procedures.sql` and the signer -- deployed onto a stock JmpAPI, so one change
-moves both sides (Joseph, 2026-11-05).
-
-**One origin.**  JmpAPI serves the built app (`http-root`) beside `/api`, so
-the session cookie is the page's own; in dev, Vite proxies `/api` to a local
-JmpAPI for the same reason.
-
-**Native, no containers** (Joseph, 2026-11-05): MariaDB from the distribution,
-JmpAPI from its `.deb` (built against cbang), MinIO as its single binary under
-systemd.
-
-### Schema
+**Documents live in the database** -- small JSON, which the server can read --
+and blobs in S3.
 
 ```
-blobs     (hash PK, size, chunks, created)
-assets    (uuid PK, owner, kind, name, folder, head, rev, created, updated,
-           deleted)
-versions  (id PK, asset, hash, saved, device, meta)        -- immutable
-holds     (owner, hash, bytes)                             -- what quota counts
-shares    (code PK, asset, version, owner, visibility, created)
-granted   (share, hash)                                    -- what a share reads
+blobs     (hash PK, size, s3key, created, unheld)
+holds     (uid, hash)                          -- from the blob tables
+library   (id PK, uid, path, kind, doc | hash, meta, deleted, rev)
+docs      (id PK, uid, kind, head)
+versions  (id PK, doc, saved, json)            -- a document's history
+scratch   (id PK, uid, doc, json, undo, touched)   -- a backup
+shares    (code PK, uid, json, created)        -- a copy
+uploads   (id PK, uid, hash, size, pieces, s3key, created)
 ```
 
-`head` is the version the asset resolves to; `rev` a per-account counter
-bumped on every change, which is what sync reads from.  JmpAPI's own tables
-hold users and sessions.
-
-### Endpoints
+Every key a UUID or a hash; `path` a column.
 
 ```
-GET    /api/assets?since=<rev>          changes since a rev -- the sync pull
-GET    /api/assets/{uuid}               record and versions
-PUT    /api/assets/{uuid}               create, rename, move, delete (flag)
-POST   /api/assets/{uuid}/versions      {hash, size, chunks, saved, meta}
-                                        -> part URLs to upload, or nothing
-POST   /api/uploads/{id}/done           verify, publish the blob, add version
-GET    /api/blobs/{hash}                -> {url}, a presigned GET, if the
-                                           caller holds it or a share grants it
-
-POST   /api/shares                      {asset} -> {code}
-GET    /api/s/{code}                    the pinned project and what it needs
+GET    /api/library?since=<rev>         changes since a rev -- the sync pull
+PUT    /api/library/{id}                {path, ...} a move, a rename, a
+                                        deletion, a blob kept
+POST   /api/docs/{id}/versions          {id, saved, json} a save
+POST   /api/blobs                       {hash, size, pieces} -> part URLs,
+                                        or nothing if held
+POST   /api/uploads/{id}/done           verify, hold the blob
+GET    /api/blobs/{hash}                -> {url}, if held or a share lists it
+PUT    /api/scratch/{id}                the backup
+GET    /api/scratch                     the account's, for Recover
+POST   /api/shares                      {json} -> {code}
+GET    /api/shares/{code}               anyone: the copy
+DELETE /api/shares/{code}
+GET    /api/usage                       {quota, used, ...}
 ```
 
 ### Uploads, verified without touching the bytes
@@ -454,67 +479,50 @@ quota blocks writes, never reads.
 
 ### Sync
 
-Pull: `GET /api/assets?since=<rev>`, applied to the device store.  Push: each
-unsynced version, oldest first, through the upload above.  Blobs are immutable
-and versions append-only, so neither ever conflicts.  What can conflict is the
-head: two devices saving the same asset offline.
+**What is refused.**  Not ownership: everything pushed is the account's own
+copy, under UUIDs its own store minted -- an import and a remix are copies
+with new ids, and one store per account never pushes another's.  Blobs go up
+before the documents listing them, so a table naming a blob not held is a
+bug, not a case.  What is left is **over quota** (Joseph, 2026-11-06): what
+fits goes up; a blob that does not, and every version listing it, stays in this
+browser unsynced and never evicted, and the user is told.  A push never stops
+at one refusal.
 
-**Last write wins, and the loser is kept** (Joseph, 2026-11-05).  The version
-saved latest becomes the head; the other is an ordinary version in the
-history, which History… already shows and opens.  A rename or move is a field
-on the record and resolves the same way, field by field.
-
-**On the device** (`engine/sync.js`, beside `AssetStore`):
-
- - A record carries the server `rev` it was last seen at and whether it has
-   changed here since (`dirty`); a blob, whether its bytes are `here`.  A
-   write marks the record dirty; a sync clears it.
- - Push is what is dirty, oldest first: each version not on the server, then
-   the record's fields (path, deletion).  A tombstone syncs as `deleted`.
- - Pull is everything past the last `rev`: a new record arrives without its
-   bytes, which `load()` fetches the first time something reads it (presigned
-   GET, then kept).  Listings, ids and versions are there at once; audio comes
-   when it is played.
- - It runs at sign-in, after every write (debounced), and on an interval.
-   Offline, writes queue as dirty records and go when the server answers.
-
-**First sign-in** on a browser that already has a library offers, once, to
-move it into the account -- uploaded under the ids it has, so every project
-still resolves -- or to keep it local and start the account empty (Joseph,
-2026-11-05).
+Blobs and versions are immutable and never conflict.  A library entry is
+what can: the last write wins, field by field, and a document's head is the
+latest version saved -- the other stays in its history.  A deletion syncs as
+a tombstone.  Scratch is a browser's own backup and is never merged.
 
 ## Sharing
 
-**Private by default; shared by link** (Joseph, 2026-11-05).  Groups come
-later, on JmpAPI's own.
+**Private by default; shared by link** (Joseph, 2026-11-05).
 
-Publishing a project:
-
-1. Walk it for every reference -- a component's `data.src`, banks, Lanes clips,
-   sample documents, linked library entries, nested compounds.  This is one
-   function (`refsOf`), which `partsOf` in `projectParts.js` is the start of.
-2. Pin each `asset:` reference to its head's hash.
-3. Sync anything the server does not have from this account.
-4. Store the pinned project as a blob, and a share row granting read on every
-   hash it needs.
+**A share is a copy of the project** (Joseph, 2026-11-06): its JSON as it is
+when shared, with its blob table, kept apart from the project and deletable.
+The blobs it lists are readable by anyone with the link, and held by its
+owner while it exists.
 
 ```
 skwerl.app/p/<base62>
 ```
 
-Opening a share loads it read-only, signed in or not.  **Remix** copies it into
-the remixer's library as new assets pointing at the same blobs -- which is what
-makes a remix cost nothing -- with the share it came from recorded, so lineage
-is a graph walkable both ways.
+**Opening a share** loads the copy into scratch, signed in or not: play it,
+turn its knobs, edit it.  **A remix** saves it into the remixer's library: a
+copy of their own, which lists the same blobs -- the remixer now holds them,
+so a remix needs room for them and both pay.  Deleting the share, the
+project, or any of the sharer's samples leaves the remix whole.  `from` on
+the copy records where it came from, which is the remix graph.
 
-Visibility is per share: unlisted (anyone with the link) or public (listed).
-Private is the absence of one.
+**Export and import** are the same copy through a file: the project's JSON and
+its blobs.  Importing uploads the blobs -- their names are their hashes, so
+nothing can collide -- and saves the JSON into the library.
+
+Unlisted (anyone with the link) for now; public, listed shares come later.
 
 ### Later
 
-Likes and comments hang off the project, not the version, so they survive a
-new take.  Comments are flat with one level of reply.  The remix graph comes
-out of the recorded parent with no extra bookkeeping.
+Likes and comments hang off a share.  Comments are flat with one level of
+reply.  The remix graph comes out of `from` with no extra bookkeeping.
 
 ### Abuse
 
@@ -526,36 +534,25 @@ report and takedown by share code.
 ## What stays on the device
 
  - Settings, panel sizes, remembered places -- localStorage.
- - The session autosave.  It is the device's own state, not a version of
-   anything.  A saved project is an asset like any other.
+ - **Scratch**, kept here as well as on the server, so work goes on offline.
  - The page cache, keyed by blob hash, held to its budget.
- - Recordings until they are kept: `recent` is a folder like any other, and
-   whether it syncs is a setting (an hour of Opus is tens of megabytes; an hour
-   of WAV is not).
+ - Recordings until they are kept: a take in `recent` stays here; one saved
+   by name is a blob like any sample, and syncs (Joseph, 2026-11-06).
 
 ## Migration
 
-Joseph is the only user, so conversion is kept explicit and short-lived: it
-goes when his own files have been through it.
+**One pass, then the old code goes** (Joseph, 2026-11-06).  **The server's
+data is not kept** -- nobody uses it -- so its tables and endpoints are
+replaced outright, and the pass reads only Joseph's browser store, which
+phase 2 converted to asset records (`skwerl-library`):
 
-1. One pass on first load of the new store, with progress: every `user` item
-   becomes an asset with a fresh UUID, its path its folder and name, its bytes
-   a blob, its `.<name>~<stamp>` records its older versions.  The old database
-   is kept until the pass finishes.
-2. `.part-*` items become blobs, and the projects pointing at them `blob:`
-   references.
-3. References are found by **named fields** (`refsOf`): `data.src`, banks,
-   Lanes clips, sample documents, wavetable sets, linked library entries --
-   each listed, not found by walking strings (Joseph, 2026-11-05).  A
-   `user:<kind>/<path>` ref becomes an asset uri **on load** (`upgrade.js`) and
-   is written as one **on save**.  `disk:` paths and bare wavetable paths go
-   through the shipped manifest.  A ref neither knows stays as it is, for
-   Locate….
-4. Library entries are referenced by library and entry NAME today
-   (`Libraries.get`), which a rename breaks.  The library becomes an asset and
-   each entry gets an id of its own inside it.
-
-An old `.skwerlspace` imports through the same pass.
+1. Every media item becomes a library entry for its blob; every JSON item a
+   document, its versions its history.
+2. Every reference to media -- `asset:`, `user:`, `disk:`, bare wavetable
+   paths -- in a project or document becomes a `blob:<hash>` with an entry in
+   that document's table.
+3. Linked library components become copies, `from` their entry.
+4. The app's own media is published as blobs.
 
 ## Phases
 
@@ -579,9 +576,7 @@ An old `.skwerlspace` imports through the same pass.
       refer to (`mediaCarry.js`, `assets/` + `assets.json` in the
       container), installed by id on open, beside anything at the same path;
       tombstones on delete, read back as "kick.wav was deleted".
-      `test/refs.js`.  **Not yet:** a stored project's linked compounds,
-      whose internals are not in the file, carry nothing on a gallery
-      Export (the main menu's Export, from the loaded project, does).
+      `test/refs.js`.  (The libraries of linked compounds came with 4.1.)
    5. ~~**The shipped manifest**~~ (2026-11-05): `server/assetIds.js`
       gives every file under the media root an id -- what ships in
       `media/assets.json` (git), the rest in `.cache/media/assets.json`
@@ -667,23 +662,162 @@ An old `.skwerlspace` imports through the same pass.
       previews stay; a read fetches again.  `test/sync.js`, and a move and a
       deletion across two devices in `node api/test.mjs`.
 
-   Phase 3 is built.  **Not yet:** bytes no account holds any more stay in
-   S3 -- a sweep of `blobs` without `holds` (and their objects) is to do;
-   and an upload never finished leaves its row and object behind.
-4. **Sharing.**  Publish, pinned refs, short links, read-only viewing, remix.
-5. **Social, moderation**, groups.
+   Phase 3 is built.  (Bytes no account holds, and uploads never
+   finished: the sweep, 4.5.1.)
+4. **Sharing.**  In steps, each tested before the next:
+   1. ~~**The walk**~~ (2026-11-06): `mediaRefs.linksOf` lists a graph's
+      linked entries; `assetsOf` carries the user's own libraries they are
+      in, whole, and what those refer to -- so a gallery Export of a stored
+      project, whose linked components are references alone, carries them
+      too.  Installed, a library is loaded (`Libraries.load`, which
+      `restore` is now a loop of), under a name of its own where this
+      library has one by that name, written back.  `test/refs.js`.
+   2. ~~**Server: shares**~~ (2026-11-06): `shares` (an 8-letter base62
+      code from `RANDOM_BYTES`, one per project), `snapshots` (each
+      publish: the project's hash and the manifest, `[{id, kind, path,
+      hash}]`) and `pins` (every hash any snapshot needs).
+      `POST /api/shares {asset, hash, manifest}` refuses another account's
+      project or a hash the account does not hold ("Not all of it is
+      synced"); the same project keeps its code.  `GET /api/shares/{code}`
+      and its `blobs/{hash}` need no sign-in, and read only what the share
+      pins.  A pin keeps the publisher's hold -- and so its quota -- while
+      the asset is deleted (`HoldsTidy`, shared with `AssetSet`); `DELETE`
+      unpublishes and lets go.  `node api/test.mjs`.
+   3. ~~**Publish**~~ (2026-11-06): `engine/share.js` -- `manifestOf` a
+      stored project from the walk (`assetsOf(project, false)`: which, not
+      their bytes -- only what can refer on is read), each at its record's
+      hash; `publish` refuses, by name, what is not saved, not synced yet,
+      or kept on this device only (a take in `recent`, what was kept local).
+      **Publish...** on one of the user's own projects in the gallery while
+      signed in (`App.shareProject`): the open project saved first, a sync
+      waited for (`Sync.run` now answers when done), the link to copy; on
+      one shared already, Copy Link / Publish Again / Unpublish.  The walk
+      no longer takes the app's own media along -- it has ids too since 2.5,
+      and an export carried it and installed it as the user's, shadowing
+      the shipped file.  `test/share.js`; publish and unpublish checked in
+      Chromium with a throwaway account.
+   4. ~~**Viewing**~~ (2026-11-06): `engine/ShareSource.js`, a third
+      source beside `disk` and `user` -- read-only, listing nothing, reached
+      only by ids: `parse()` asks it after the other two.  Its `get()` names
+      the save (`hash`, and the `size` and `meta` the manifest now carries),
+      so a sample's pages are cached as `blob-<hash>`, as the user's own;
+      bytes are fetched once a session through the share and checked
+      against their name.  `share.openShare` loads the manifest, the
+      libraries in it (`Libraries.share`: read-only, not listed, not in the
+      palette, found by id ahead of a copy here, gone on `closeShare`) and
+      the project.  `/p/<code>` opens it at startup instead of the session;
+      it is never autosaved; anything else loaded leaves it and its address
+      (`loadProject(project, share)`).  The menu bar says who shared it.
+      Sign-in now always returns to the app's root, the address it left
+      from kept across the trip and put back before the page decides what
+      to open.  Save waits for Remix.  `test/share.js` (a stand-in server
+      and S3); opened signed out in Chromium.  **A host other than Vite**
+      has to serve the app for `/p/*`.
+   5. **Remix** -- redesigned 2026-11-06, see Sharing.  In steps:
+      1. ~~**The sweep**~~ (2026-11-06): holds are the exact count, a row an
+         account a hash, kept by `HoldsTidy` as things change; the bytes
+         they free go later, by `api/sweep.js` on a timer, never by the
+         request that freed them -- S3 is outside the transaction, and an
+         upload of the same bytes may be finishing.  `blobs.unheld` is the
+         clock (started when nothing holds a blob, stopped when something
+         does again); past the grace (a day) the row is deleted by a
+         statement that looks again, then the object.  Uploads older than
+         the grace are aborted.  Whether an upload's bytes were here
+         already is now decided by `UploadDone` in a transaction, and its
+         copy dropped after (`finish` no longer does it on a `known` read
+         when the upload began).  `api/tools.mjs` shared by the sweep and
+         the test.  `node api/test.mjs`.
+      2. ~~**Refs and remix, server**~~ (2026-11-06): `refs (uid, project,
+         asset, kind, path, hash)`.  `POST /api/shares/{code}/remix {path}`
+         (`ShareRemix`, one transaction) makes the project too: a new id, its
+         first version the snapshot's own hash with `{from: code}` in its
+         meta -- nothing uploaded, and no ref without its project.  Room for
+         every byte the account does not hold already is checked first
+         (`QuotaCheck`, shared with `VersionBegin`).  A project deleted takes
+         its refs (`AssetSet`); `HoldsTidy` keeps what an account `Uses()` --
+         a save, a share's pin, a ref.  `GET /api/refs` (what the account's
+         remixes read), `GET /api/usage` (`{quota, used, projects: [{project,
+         path, size, frees}]}`, `frees` being what nothing else of the
+         account's uses).  `node api/test.mjs`: over quota makes nothing; the
+         fork, its ref, both paying; the owner deleting the asset, the
+         project and the share leaves it readable; the remix deleted frees
+         it.
+      3. ~~**Remix, client**~~ (2026-11-06): Save or Save As on a link is
+         **Remix** (`App.remixShare`, Save live on a link even unchanged):
+         signed in only; a name; `POST remix`; a sync, which pulls the new
+         project; the link left for it, and anything changed while looking
+         is its first save.  `ShareSource` now holds whatever the open
+         project uses of someone else's -- a link's manifest, read through
+         the link, or the project's own refs (`openRefs`, on every
+         `loadProject`), read through `/api/blobs` as anything the account
+         holds; two owners' files of one name are told apart (`kick 2.wav`).
+         The account's refs (`loadRefs`, after every sync through `Sync`'s
+         new `onSynced`) are kept in localStorage with any library among
+         them read ahead, so a remix opens -- linked compounds and all --
+         without waiting on the server, across a reload; forgotten at sign
+         out.  `test/share.js`; publish, view, remix and reload checked in
+         Chromium with two throwaway accounts.  **Not yet:** a ref has no
+         `meta` (the manifest's is not kept); a component copied out of a
+         remix into another project reads nothing of someone else's -- the
+         refs are the remix's.
+      4. ~~**Copy on write**~~ (2026-11-06): already so, by construction --
+         checked, not built.  What is someone else's is in a read-only
+         source that lists nothing, so the media browser has no folder of
+         it to save into: every save of an edit lands in the user's own,
+         and the editors that hold a file by reference (WaveDocEditor,
+         Pm6Editor) point their component at the new one, as they do for a
+         shipped file.  A Sampler's edits are the component's and never
+         write its file.  A linked entry of someone else's library is
+         changed by Import, which says so (`Libraries.shared`); a write to
+         the source says whose it is (`readOnly`).  `test/share.js`.
+      5. ~~**Storage view**~~ (2026-11-06): **Storage…** in the avatar menu,
+         `StorageDialog` on `GET /api/usage`: used against the quota, and
+         each remix with what it uses and what deleting it frees; its bin
+         deletes the project (after asking) and syncs, which drops its refs.
+         `sizeText` says GB.  Checked in Chromium with two throwaway
+         accounts.
 
-Phase 2 is worth doing on its own: it fixes the broken references and makes
-the server an addition rather than a rewrite.
+   **Found doing it:** one record the server refuses stops the whole push,
+   so nothing after it is sent (a tombstone of another account's asset did
+   it in the check).  Open below.
+5. **Blobs and copies** -- the model above, replacing the asset records of
+   phases 2 to 4.  In steps, each tested before the next:
+   1. **Server**: documents and their versions in the database, blob tables
+      read at save (only held blobs listed), holds from them, the sweep over
+      tables with thinning, shares as copies, usage.  `node api/test.mjs`.
+   2. **The blob table**: written at save from the named fields, read at
+      load (`blob:<hash>`); one reader and one writer, refusing a reference
+      with no entry.
+   3. **The store**: one per account and one signed out; library entries,
+      documents and versions by UUID, blobs by hash; the registry seam on
+      them.
+   4. **Copies**: library components copied with `from`; Upgrade all and
+      Upgrade selected, the project's own components and compounds only.
+   5. **Scratch**: one a project open, with its undo, backed up; one tab a
+      project; Open > Recover; Compact.  No concurrent editing.
+   6. **Sync** of the library, versions and scratch.
+   7. **The app's own media** published as blobs; `media/assets.json` goes.
+   8. **Sharing** as copies: publish, view, remix; export and import.
+   9. **Migration**, one pass; the asset, refs and manifest code goes.
+6. **Social, moderation**, groups.
 
 ## Open
 
- - **R2's support for per-part SHA-256 checksums** needs checking.  S3 and
-   MinIO have it.
- - **One object per blob or per chunk.**  Per blob (multipart, range GETs for
-   paging) is fewer objects; per chunk deduplicates partly-equal files, which
-   fixed-size chunks rarely find.  Per blob unless measuring says otherwise.
- - **Which recordings sync** -- a setting, as above, or never until kept.
-   For now, never until kept: a take in `recent` stays on the device.
+ - **R2: verified uploads work, signed differently** (tested 2026-11-06,
+   a throwaway script against an R2 bucket and MinIO).  R2 does not do
+   `x-amz-checksum-sha256` -- UploadPart answers 501 (hiloopai/covalence PR
+   26), and ListParts and HeadObject return no checksum -- so `api/sign.js`
+   as written does not work there.  What does: sign each piece's SHA-256 into
+   the presigned URL as the `x-amz-content-sha256` header, and the store
+   refuses other bytes (400 `XAmzContentSHA256Mismatch`), single PUT and
+   UploadPart alike.  The two stores differ in the signature only: **MinIO**
+   signs the header's value as the payload hash, **R2** signs
+   `UNSIGNED-PAYLOAD` and still checks the body against the header; each
+   refuses the other's form (403).  A query-parameter `X-Amz-Content-Sha256`
+   R2 ignores.  So: one setting in `sign.js`, the payload line per store.
+   With that, a part the store accepted IS its piece -- `finish` checks only
+   that each part is there at its size and that the pieces hash to the
+   name; no checksums read back.  Still to check: the bucket's CORS letting
+   the browser send `x-amz-content-sha256`.
  - **Groups**: JmpAPI has them; what a shared library for a band or a class
    needs on top is not designed.

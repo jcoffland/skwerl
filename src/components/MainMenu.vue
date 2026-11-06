@@ -18,7 +18,7 @@ const ITEMS = [
   // no questions asked, so an unchanged one has no save in it (Joseph,
   // 2026-09-13).  Save As stays live -- that is how a copy is made.
   {action: 'save-project',     icon: 'save',        label: 'Save',
-    hotkey: 'Ctrl-S', dead: root => !root.modified},
+    hotkey: 'Ctrl-S', dead: root => !root.modified && !root.share},
   {action: 'save-project-as',  icon: 'book',        label: 'Save As…',
     hotkey: 'Ctrl-Shift-S'},
   // Back to what was last saved, which only a saved project has

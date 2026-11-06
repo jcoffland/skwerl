@@ -14,7 +14,8 @@ in that place is where you come back to.
 - **Ctrl-A** takes every file in the folder on show.
 - **Drag** a tile out onto a component or the grid behind this dialog.
 - **Right-click** for what can be done with what is selected: Load, Rename
-  (**F2**), Export, Transcode, Extract instruments and Delete (**Delete**).
+  (**F2**), Export, Transcode, Extract instruments, Publish and Delete
+  (**Delete**).
 
 **Rename** is for your own projects only: everything else is found by its
 address, so a new name would lose it for whatever uses it.  **Delete** takes
@@ -29,6 +30,12 @@ is held.
 **Extract instruments**, on FamiTracker `.ftm` modules, writes each of a
 module's 2A03 instruments as its own `.fti`, with the DPCM it plays, into a
 folder beside the module named after it.
+
+**Publish**, on one of your own projects while signed in, shares it by link:
+anyone with the link can open it, as it is now and with everything it uses,
+signed in or not.  Publishing it again moves the link on to the project as it
+is then.  On a project already shared, it copies the link, publishes again,
+or unpublishes.
 
 Saving asks for a name instead, and the tiles are the slots there are to write
 over -- click one to save under it.

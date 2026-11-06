@@ -5,7 +5,7 @@
 // handful of HMACs.
 //
 //   begin   {upload, key, size, pieces}  -> replies {upload, urls}
-//   finish  {key, hash, size, pieces, known}  -> continue, or 400
+//   finish  {key, hash, size, pieces}    -> continue, or 400
 //   get     {key}                        -> replies {url}, a presigned GET
 //   drop    {key}                        bytes nothing holds any more, gone
 //   setup   the bucket, made if missing (by hand, see api/README.md)
@@ -19,7 +19,8 @@
 // Every upload goes to a key of its own, never to one named by its hash: a
 // URL that said whether the hash was new would tell anyone whether a file is
 // in someone's library.  The first upload of a hash is that blob; a later one
-// is checked and then dropped (Joseph, 2026-11-05: dedup global, never seen).
+// is checked and then dropped (Joseph, 2026-11-05: dedup global, never seen) --
+// which the database decides, after `finish` (see UploadDone).
 //
 // S3_ENDPOINT is where this reaches S3, S3_PUBLIC where a browser does --
 // through Vite's /s3 in dev -- and a URL is signed for the host and path S3 is
@@ -191,7 +192,7 @@ async function drop(key, s3upload) {
 }
 
 
-async function finish({key, hash, size, pieces, known}) {
+async function finish({key, hash, size, pieces}) {
   const list     = piecesOf(pieces)
   const s3upload = 1 < list.length && await uploadOf(key)
   const fail     = async error => {
@@ -228,9 +229,6 @@ async function finish({key, hash, size, pieces, known}) {
     if (r.status != 200 || /<Error>/.test(r.text))
       return fail(`complete: ${r.status} ${r.text}`)
   }
-
-  // Bytes already held under this name: these were only ever checked
-  if (known) await call('DELETE', key)
 
   return {}
 }

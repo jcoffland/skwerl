@@ -36,7 +36,8 @@ export const matches = (item, text) =>
 // How big an item is, as a row or a preview says it
 export const sizeText = size => size < 1024 ? `${size} B`
   : size < 1048576 ? `${(size / 1024).toFixed(0)} KB`
-  : `${(size / 1048576).toFixed(1)} MB`
+  : size < 1073741824 ? `${(size / 1048576).toFixed(1)} MB`
+  : `${(size / 1073741824).toFixed(1)} GB`
 
 
 // How long a clip runs: tenths under a minute, then m:ss and h:mm:ss

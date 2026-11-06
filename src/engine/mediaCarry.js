@@ -2,7 +2,7 @@ import registry, {KINDS, parse, idRef, isWaveDoc, isSampleDoc}
   from './MediaRegistry.js'
 import {packProject, unpackProject, packLibrary, unpackLibrary}
   from './projectFile.js'
-import {refsOf}   from './mediaRefs.js'
+import {refsOf, linksOf} from './mediaRefs.js'
 import {isPart}   from './projectParts.js'
 
 // What an export takes with it, so that it opens where the user's own media is
@@ -36,25 +36,43 @@ const bytesOf = async data => data instanceof Blob
   ? new Uint8Array(await data.arrayBuffer()) : data
 
 
+// What a graph refers to: its media, and the libraries of the user's own its
+// linked components' entries are in.  A library goes whole -- an entry may
+// link others in it -- and the app's own need not go at all.
+async function usedBy(graph) {
+  const {default: libraries} = await import('./Libraries.js')
+  const libs = linksOf(graph).map(ref => libraries.refOf(ref).lib)
+    .filter(lib => libraries.mine(lib)).map(lib => libraries.uri(lib))
+
+  return [...refsOf(graph), ...libs]
+}
+
+
 // What an export carries so it opens where its media is not: every one of the
 // user's own a project refers to, and what those refer to, by id.  A project's
-// parts travel as parts (see projectParts).
-export async function assetsOf(project) {
+// parts travel as parts (see projectParts), the app's own media not at all.
+// Without `bytes`, only which: what cannot refer on is not read.
+export async function assetsOf(project, bytes = true) {
   const out = new Map
 
   const add = async uri => {
     const at = parse(uri)
-    if (!at?.id || at.missing || out.has(at.id) || isPart(uri)) return
+    if (at?.source != 'user' || !at.id || at.missing || out.has(at.id) ||
+      isPart(uri)) return
 
-    const data = await registry.raw(uri)
+    const lib    = at.kind == 'library'
+    const refers = lib || isSampleDoc(at.path) || isWaveDoc(at.path)
+    const data   = (bytes || refers) && await registry.raw(uri)
     out.set(at.id, {id: at.id, kind: at.kind, path: at.path,
-      meta: (await registry.item(uri))?.meta ?? {}, data})
+      ...bytes && {meta: (await registry.item(uri))?.meta ?? {}, data}})
+    if (!refers) return
 
-    for (const inner of await docRefs(at.path, await bytesOf(data)))
-      if (inner) await add(inner)
+    const inner = lib ? await usedBy((await unpackLibrary(data)).lib)
+      : await docRefs(at.path, await bytesOf(data))
+    for (const uri of inner) if (uri) await add(uri)
   }
 
-  for (const uri of refsOf(project)) await add(uri)
+  for (const uri of await usedBy(project)) await add(uri)
 
   return [...out.values()]
 }
@@ -72,9 +90,13 @@ export async function installAssets(assets) {
 
     const data = KINDS[a.kind]?.text && a.data instanceof Blob
       ? await a.data.text() : a.data
-    await store.put(a.kind, await registry.free(a.kind, a.path), data, a.meta,
-      {id: a.id})
+    const path = await registry.free(a.kind, a.path)
+    await store.put(a.kind, path, data, a.meta, {id: a.id})
     n++
+
+    // ...and a library is of use only once it is loaded
+    if (a.kind == 'library')
+      await (await import('./Libraries.js')).default.load(path)
   }
 
   return n

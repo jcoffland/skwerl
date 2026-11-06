@@ -348,6 +348,10 @@ export default {
       if (this.picks.every(f => isFTM(f.path)))
         out.push({name: 'extract', label: 'Extract instruments',
           act: () => this.onExtract()})
+      if (n == 1 && this.picks[0].kind == 'project' &&
+        this.picks[0].source == 'user' && this.$root.account?.user)
+        out.push({name: 'publish', label: 'Publish…',
+          act: () => this.$root.shareProject(this.picks[0].uri)})
       if (del) out.push({name: 'delete', label: verb('Delete', del),
         key: 'Delete', act: () => this.onDelete()})
 

@@ -111,8 +111,9 @@ class Libraries {
 
   // `file` is where it came from and where it goes back to: the path under the
   // media root for a shipped library, the storage key for a user's own.  Kept
-  // because the two can disagree -- see `restore`.
-  add(lib, builtin = false, file = null) {
+  // because the two can disagree -- see `restore`.  A `shared` one is what a
+  // link shows, and goes back nowhere (see share).
+  add(lib, builtin = false, file = null, shared = false) {
     // A library file is as old as what wrote it.  The whole ENTRY, not just
     // its internals: an entry is a component config like any other, and its
     // own face is as old as the rest of it -- an element there needing a
@@ -120,9 +121,8 @@ class Libraries {
     for (const entry of Object.values(lib.components || {}))
       upgradeConfig(entry)
 
-    this.libs[lib.library] = {
-      name: lib.library, builtin, file, components: lib.components || {},
-    }
+    this.libs[lib.library] = {name: lib.library, builtin, file, shared,
+      components: lib.components || {}}
 
     // An entry from before there were ids is given one, and the file written
     // with it -- where it can be: a library that cannot be written would mint
@@ -168,11 +168,19 @@ class Libraries {
 
 
   has(name) {return !!this.libs[name]}
+  mine(name) {
+    const lib = this.libs[name]
+    return !!lib && !lib.builtin && !lib.shared
+  }
+  shared(name) {return !!this.libs[name]?.shared}
+
+
+  // What can be browsed: not what a link shows, which only plays
+  shown() {return Object.values(this.libs).filter(l => !l.shared)}
 
 
   list() {
-    return Object.values(this.libs)
-      .map(l => ({name: l.name, builtin: l.builtin}))
+    return this.shown().map(l => ({name: l.name, builtin: l.builtin}))
       .sort((a, b) => a.name.localeCompare(b.name))
   }
 
@@ -183,7 +191,7 @@ class Libraries {
   entries() {
     const out = []
 
-    for (const lib of Object.values(this.libs))
+    for (const lib of this.shown())
       for (const [name, config] of Object.entries(lib.components)) {
         const entry = clean(config)
         normalizeCompound(entry)
@@ -200,13 +208,19 @@ class Libraries {
   // and a shadow hid every later change to the file it was copied from -- the
   // two Wavetable entries added to `default` were invisible to anyone who had
   // ever edited one of its components.
-  ownName(name) {
-    if (!this.libs[name]?.builtin) return name
+  //
+  // Given the `file` it is kept in, not the name of another of the user's own
+  // either: one carried in by a project is not the one already here.
+  ownName(name, file = null) {
+    const lib = this.libs[name]
+    if (!lib || !lib.builtin && (file == null || lib.file == file)) return name
 
-    let out = `${name} (local)`
-    for (let i = 2; this.libs[out]; i++) out = `${name} (local ${i})`
+    const at = i => !lib.builtin ? `${name} ${i}`
+      : `${name} (local${i > 1 ? ' ' + i : ''})`
+    let i = lib.builtin ? 1 : 2
+    while (this.libs[at(i)]) i++
 
-    return out
+    return at(i)
   }
 
 
@@ -260,7 +274,7 @@ class Libraries {
   // afterwards was invisible from then on.
   writable(name) {
     const lib = this.libs[name]
-    return !!lib && (!lib.builtin || !!import.meta.env?.DEV)
+    return !!lib && !lib.shared && (!lib.builtin || !!import.meta.env?.DEV)
   }
 
 
@@ -444,21 +458,45 @@ class Libraries {
   // One imported as it was exported may be the container carrying media (see
   // mediaCarry), whose media goes in first.
   async restore() {
-    const store = registry.store()
+    for (const item of (await registry.store().list(KIND)).files)
+      await this.load(item.path)
+  }
 
-    for (const item of (await store.list(KIND)).files) {
-      const {lib, assets} =
-        await unpackLibrary(await store.load(KIND, item.path))
-      await installAssets(assets)
-      const name = this.ownName(lib.library)
 
-      if (name != lib.library) {
-        console.log(`Library "${lib.library}" is one of the app's own; ` +
-          `your copy of it is now "${name}"`)
-        lib.library = name
-      }
+  // One a link shows (see engine/share.js), under a name of its own beside
+  // the user's -- its entries found by their ids, ahead of any copy here, so
+  // what plays is what was published -- until the link is left
+  share(lib) {
+    lib.library = this.ownName(lib.library, '')
+    this.add(lib, false, null, true)
+  }
 
-      this.add(lib, false, item.path)
+
+  unshare() {
+    for (const lib of Object.values(this.libs))
+      if (lib.shared) delete this.libs[lib.name]
+
+    this.ids.clear()
+    for (const lib of Object.values(this.libs))
+      for (const name of Object.keys(lib.components)) this.note(lib.name, name)
+  }
+
+
+  // One of the user's own, from where it is kept: at startup, or carried in
+  // by what was opened (see mediaCarry.installAssets).  A name it had to give
+  // up is written back, so the next load does not have to decide again.
+  async load(file) {
+    const {lib, assets} =
+      await unpackLibrary(await registry.store().load(KIND, file))
+    await installAssets(assets)
+    const was = lib.library
+    lib.library = this.ownName(was, file)
+    this.add(lib, false, file)
+
+    if (lib.library != was) {
+      console.log(`There is a library "${was}" already; ` +
+        `this one is now "${lib.library}"`)
+      await this.store(lib.library)
     }
   }
 }

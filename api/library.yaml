@@ -8,6 +8,7 @@ title: Library
 args:
   id:     {pattern: '[0-9a-f-]{36}'}
   hash:   {pattern: '[0-9a-f]{64}'}
+  code:   {pattern: '[0-9A-Za-z]{8}'}
 
 endpoints:
   # What changed past `since`: `{rev, assets, versions}`, the rev to ask from
@@ -89,10 +90,20 @@ endpoints:
         - exec:
             cmd:   [node, api/sign.js, finish]
             input: {key: '{u.key}', hash: '{u.hash}', size: '{u.size}',
-              pieces: '{u.pieces}', known: '{u.known}'}
+              pieces: '{u.pieces}'}
 
         - sql: CALL UploadDone({session.uid}, {args.upload})
           return: dict
+          into: d
+
+        # Bytes held already under this name: these were only ever checked
+        - if: '{d.drop}'
+          then:
+            - exec:
+                cmd:   [node, api/sign.js, drop]
+                input: {key: '{d.drop}'}
+
+        - reply: {held: true}
 
   # Where to read a blob the account holds: `{url}`, signed for an hour
   /api/blobs/{hash}:
@@ -102,6 +113,82 @@ endpoints:
     get:
       steps:
         - sql: CALL BlobGet({session.uid}, {args.hash})
+          return: dict
+          into: b
+
+        - exec:
+            cmd:   [node, api/sign.js, get]
+            input: {key: '{b.key}'}
+
+  # A project published (see docs/Storage.md, Sharing): `{code}`, the same
+  # code every time for the same project.  Every hash -- the project's and
+  # the manifest's, `[{id, kind, path, hash}]` -- must be held by the account.
+  # Listed, the account's shares.
+  /api/shares:
+    allow: [$authenticated]
+
+    get:
+      sql: CALL SharesMine({session.uid})
+      return: list
+
+    post:
+      args:
+        asset:    {inherit: id}
+        hash:     {inherit: hash}
+        manifest: {max: 4194304}
+      sql: >
+        CALL SharePublish({session.uid}, {args.asset}, {args.hash},
+          {args.manifest})
+      return: dict
+
+  # What a link shows, to anyone: its newest snapshot.  Unpublished by its
+  # owner.
+  /api/shares/{code}:
+    args: {code: {inherit: code}}
+
+    get:
+      sql: CALL ShareGet({args.code})
+      return: dict
+
+    delete:
+      allow: [$authenticated]
+      sql: CALL ShareDrop({session.uid}, {args.code})
+
+  # A share remixed into a project of the account's own, at `path`: `{id}`.
+  # Refused over quota (see ShareRemix).
+  /api/shares/{code}/remix:
+    allow: [$authenticated]
+    args: {code: {inherit: code}}
+
+    post:
+      args: {path: {min: 1, max: 1024}}
+      sql: CALL ShareRemix({session.uid}, {args.code}, {args.path})
+      return: dict
+
+  # What the account's remixes read of others', `[{project, id, kind, path,
+  # hash, size}]`
+  /api/refs:
+    allow: [$authenticated]
+
+    get:
+      sql: CALL RefsMine({session.uid})
+      return: list
+
+  # `{quota, used, projects: [{project, path, size, frees}]}`, in bytes
+  /api/usage:
+    allow: [$authenticated]
+
+    get:
+      sql: CALL UsageOf({session.uid})
+      fields: ['*', projects]
+
+  # Where to read bytes a share needs, to anyone with its link: `{url}`
+  /api/shares/{code}/blobs/{hash}:
+    args: {code: {inherit: code}, hash: {inherit: hash}}
+
+    get:
+      steps:
+        - sql: CALL ShareBlob({args.code}, {args.hash})
           return: dict
           into: b
 

@@ -1,0 +1,47 @@
+#!/usr/bin/env node
+// Bytes no account holds any more, and uploads never finished, taken out of
+// the store (see docs/Storage.md, The server).  What holds what is counted
+// exactly, a row an account a hash, as it changes (see HoldsTidy); what that
+// frees is let go here, later, and not by the request that freed it: S3 is no
+// part of the database's transaction, and an upload of the same bytes may be
+// on its way.  So a blob nobody holds is let go once it has stayed so for the
+// grace -- its row first, in a statement that looks again, and then its
+// object -- and an upload once it is older than that.
+//
+//   node api/sweep.js [grace seconds, default a day]
+//
+// Run from a timer (see api/README.md).  Running it twice does no harm.
+import {sql, rows, sign} from './tools.mjs'
+
+const grace = +(process.argv[2] ?? 86400)
+const past  = `NOW() - INTERVAL ${grace} SECOND`
+let blobs = 0, uploads = 0
+
+// The clock: stopped for what is held again, started for what is not held
+sql(`UPDATE blobs SET unheld = NULL WHERE unheld IS NOT NULL
+  AND hash IN (SELECT hash FROM holds)`)
+sql(`UPDATE blobs SET unheld = NOW() WHERE unheld IS NULL
+  AND hash NOT IN (SELECT hash FROM holds)`)
+
+for (const [hash, key] of rows(`SELECT hash, s3key FROM blobs
+    WHERE unheld <= ${past}`))
+  try {
+    // ...an upload of these bytes finishing meanwhile holds them first (see
+    // UploadDone), and then this deletes nothing
+    const gone = sql(`DELETE FROM blobs WHERE hash = '${hash}'
+      AND NOT EXISTS (SELECT 1 FROM holds WHERE hash = '${hash}');
+      SELECT ROW_COUNT()`)
+    if (gone == '1') {sign('drop', {key}); blobs++}
+
+  } catch (e) {console.error(`blob ${hash}: ${e.message}`)}
+
+for (const [id, key] of rows(`SELECT id, s3key FROM uploads
+    WHERE created <= ${past}`))
+  try {
+    sign('drop', {key})
+    sql(`DELETE FROM uploads WHERE id = '${id}'`)
+    uploads++
+
+  } catch (e) {console.error(`upload ${id}: ${e.message}`)}
+
+console.log(`sweep: ${blobs} blobs, ${uploads} uploads`)

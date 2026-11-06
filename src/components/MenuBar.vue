@@ -16,10 +16,11 @@ export default {
   computed: {
     percent() {return Math.round(this.$root.render.fraction * 100)},
 
-    // What goes with being signed in: who as, and the way out
+    // What goes with being signed in: who as, the room it has, the way out
     accountItems() {
       return [{label: this.$root.account.user?.user, disabled: true},
         {type: 'separator'},
+        {label: 'Storage…', icon: 'fa-database', action: 'open-storage'},
         {label: 'Sign Out', icon: 'fa-sign-out', action: 'sign-out'}]
     },
 
@@ -70,7 +71,7 @@ export default {
   //- Live only while there is something to write, as the menu's Save is
   button.save(v-help="'tool.save-project'",
     @click="$emit('action', 'save-project')", title="Save Project (Ctrl-S)",
-    :disabled="!$root.modified")
+    :disabled="!$root.modified && !$root.share")
     .fa.fa-floppy-o
 
   button.undo(v-help="'tool.undo'", @click="$emit('action', 'undo')",
@@ -111,7 +112,9 @@ export default {
 
   .spacer
 
-  .project(v-help="'part.project'") {{$root.project}}
+  .project(v-help="'part.project'")
+    | {{$root.project}}
+    span.by(v-if="$root.share") shared by {{$root.share.by}}
 
   img.logo(v-help="'tool.open-about'", src='/images/skwerl-logo-64x128.png',
     @click="$emit('action', 'open-about')")
@@ -272,4 +275,8 @@ export default {
     display flex
     text-align right
     align-items center
+
+    .by
+      margin-left 0.5em
+      opacity 0.6
 </style>

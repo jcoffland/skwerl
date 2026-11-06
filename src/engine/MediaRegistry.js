@@ -1,13 +1,15 @@
-import disk from './MediaLibrary.js'
-import user from './AssetStore.js'
+import disk  from './MediaLibrary.js'
+import user  from './AssetStore.js'
+import share from './ShareSource.js'
 import {baseName, dirOf, joinPath, stemName, isDir, hidden}
   from './mediaPath.js'
 import {thin} from './versions.js'
 import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
-// Sources are `disk` (shipped, read-only) and `user` (this browser); a server
-// is to be a copy of the same library, not a third -- see docs/Storage.md.
+// Sources are `disk` (shipped, read-only), `user` (this browser, and the
+// account it syncs with) and `share` (what a link shows, read-only, listing
+// nothing) -- see docs/Storage.md.
 // Everything above this module works in URIs and never talks to a store
 // directly.
 //
@@ -24,7 +26,7 @@ export {KINDS} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 
-const providers = {disk, user}
+const providers = {disk, user, share}
 
 const URI = /^(\w+):(\w+)\/(.+)$/
 
@@ -48,6 +50,10 @@ export function parse(uri) {
 
     const ship = disk.locate(m[3])
     if (ship) return {source: 'disk', kind: ship.kind, path: ship.path, id: m[3]}
+
+    const seen = share.locate(m[3])
+    if (seen) return {source: 'share', kind: seen.kind, path: seen.path,
+      id: m[3]}
 
     return {source: 'user', kind: m[2], path: m[3], id: m[3], missing: true,
       gone: mine?.gone}
@@ -172,10 +178,12 @@ class MediaRegistry {
   }
 
 
-  // ...and one that can be written to.  Shipped media is what shipped.
+  // ...and one that can be written to.  Shipped media is what shipped, and
+  // someone else's says so itself.
   writeStore(source) {
     const store = this.store(source)
-    if (!store.writable) throw new Error('Built-in media is read-only')
+    if (!store.writable)
+      throw new Error(store.readOnly ?? 'Built-in media is read-only')
     return store
   }
 

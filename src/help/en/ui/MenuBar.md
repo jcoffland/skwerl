@@ -66,8 +66,9 @@ as Google.  Only there when a server is.
 
 ## part.account
 
-The account you are signed in as.  Its menu says who that is, and signs out;
-what is in this browser's library stays in it.
+The account you are signed in as.  Its menu says who that is, shows how much
+of its room is used (**Storage…**), and signs out; what is in this browser's
+library stays in it.
 
 ## tool.open-about
 
@@ -142,3 +143,10 @@ reading is what you are after.
 
 The loaded project's name.  The Save button beside undo is lit while there are
 changes not written to the library yet.
+
+A project opened from a link says who shared it.  It plays and can be changed
+like any other, but it is not yours: nothing of it goes into your library, and
+opening anything else leaves it.  **Save** on it is **Remix**, signed in: the
+project becomes yours, with your changes, and what it uses of the sharer's is
+kept for it in your account -- counted against your space, and there for it
+even if the sharer deletes theirs.

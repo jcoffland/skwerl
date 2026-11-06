@@ -5,6 +5,7 @@ import GraphPane        from './components/GraphPane.vue'
 import StatusBar        from './components/StatusBar.vue'
 import SettingsDialog   from './components/SettingsDialog.vue'
 import AboutDialog      from './components/AboutDialog.vue'
+import StorageDialog    from './components/StorageDialog.vue'
 import panel            from './components/panelState.js'
 import help, {installHover} from './help/panel.js'
 import CompGraphHistory from './engine/CompGraphHistory.js'
@@ -26,7 +27,9 @@ import recordings       from './engine/RecordingStore.js'
 import {forgetStale}    from './engine/SampleCache.js'
 import {migrate}        from './engine/migrateMedia.js'
 import {account, signIn, signOut} from './engine/account.js'
-import {Sync, stays}    from './engine/sync.js'
+import {Sync, stays, http} from './engine/sync.js'
+import {publish, unpublish, sharesOf, linkOf, openShare, closeShare,
+  openRefs, loadRefs, forgetRefs, remix} from './engine/share.js'
 
 // Which account this browser's library has been offered to (see App.adopt)
 const ADOPTED = 'skwerl-account'
@@ -118,6 +121,9 @@ const SEEK_HOLD = 150
 
 // The autosaved session, hidden from the project listing by its leading dot
 const SESSION  = '.session'
+
+// A link to a shared project, `/p/<code>` (see engine/share.js)
+const SHARE    = /\/p\/([0-9A-Za-z]{8})$/
 const AUTOSAVE = 500   // ms: twice a second at most, and on hiding the tab
 
 
@@ -141,6 +147,7 @@ export default {
     StatusBar,
     SettingsDialog,
     AboutDialog,
+    StorageDialog,
     SaveLibDialog,
     MediaGallery,
     ConfirmDialog,
@@ -192,6 +199,7 @@ export default {
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
       libList:        [],   // [{name, builtin}] of the loaded libraries
+      share:          null, // {code, by}: the link the project is from
       graph:          {components: {}, connections: []},
       libGraph:       {components: {}, connections: []},   // library-edit scratch
       libEdit:        null, // {lib, name} while editing a library entry
@@ -543,7 +551,33 @@ export default {
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
       this.restoreSettings()
-      await this.restoreProject()
+
+      // A link opens what it shows; the session waits for it to be left
+      const code = SHARE.exec(location.pathname)?.[1]
+      if (!code || !await this.openLink(code)) await this.restoreProject()
+    },
+
+
+    // What a link shows, unsaved: played and edited, never in the library --
+    // it is not the user's -- and never autosaved over the session (see
+    // engine/share.js).  False if it would not open.
+    async openLink(code) {
+      try {
+        const {project, path, by} = await openShare(code)
+        this.project    = projectName(path)
+        this.projectURI = null
+        this.modified   = false
+        this.loadProject(project, {code, by})
+        this.message(`Opened “${this.project}”, shared by ${by}`)
+        return true
+
+      } catch (e) {
+        closeShare()
+        history.replaceState(null, '', import.meta.env.BASE_URL)
+        await this.alert({title: 'Shared project',
+          message: `Could not open the link: ${e.message}`})
+        return false
+      }
     },
 
 
@@ -692,8 +726,12 @@ export default {
       //
       // Before anything is settled below: an entry that could not have been
       // opened anyway must not cost the one that is open.
+      // ...nor one of someone else's, which a remix links to: changed here, it
+      // is a copy, made by Import (see docs/Storage.md, Sharing)
       if (!libraries.writable(ref.lib))
-        return this.message(`${ref.lib} is built-in and cannot be changed`)
+        return this.message(libraries.shared(ref.lib)
+          ? `${ref.lib} is someone else’s: Import it to change it here`
+          : `${ref.lib} is built-in and cannot be changed`)
 
       // Already on it -- back to its root, and its work is left alone
       if (this.libEdit?.lib == ref.lib && this.libEdit.name == ref.name &&
@@ -1274,10 +1312,54 @@ export default {
     //
     // NOT in saveProjectNow: Save As on an untouched project still has a copy
     // to make, and that goes through it.
-    saveProject() {return this.modified ? this.saveProjectNow() : true},
+    saveProject() {
+      return this.modified || this.share ? this.saveProjectNow() : true
+    },
+
+
+    // A link's project made the user's own: a fork in their library, its
+    // references as they were, what it uses held by their account -- room
+    // for all of it needed (see docs/Storage.md, Sharing).  Changed while it
+    // was looked at, the changes are its first save.
+    async remixShare() {
+      const fail = message => this.alert({title: 'Not remixed', message})
+      if (!this.account.user)
+        return fail('Sign in to remix: a remix is kept in your account.')
+      if (!this._sync) return fail('The library is not synced.')
+
+      const dest = await this.openBrowser(
+        {mode: 'save', place: 'project', name: this.project})
+      if (!dest) return false
+
+      try {
+        const id = await remix(this.share.code, dest.path)
+        await this._sync.run()
+
+        const uri = `asset:project/${id}`
+        if (parse(uri).missing) throw new Error('it did not sync here')
+
+        history.replaceState(null, '', import.meta.env.BASE_URL)
+        this.share      = null
+        this.projectURI = uri
+        this.project    = projectName(parse(uri).path)
+        openRefs(id)
+
+        if (this.modified) return await this.saveProjectNow()
+        this.storeProject()
+        this.message(`Remixed as “${this.project}”`)
+        return true
+
+      } catch (e) {
+        await fail(e.message)
+        return false
+      }
+    },
 
 
     async saveProjectAs() {
+      // ...which a link has none of: it is kept by remixing it
+      if (this.share) return this.remixShare()
+
       const dest = await this.openBrowser(
         {mode: 'save', place: 'project', name: this.project})
       if (!dest) return false
@@ -1341,8 +1423,7 @@ export default {
 
         try {
           const {project, parts, assets} = await unpackProject(file)
-          if (parts.size) await installParts(parts)
-          await installAssets(assets)
+          await this.installCarried(parts, assets)
 
           this.project    = projectName(file.name)
           this.projectURI = null
@@ -1372,6 +1453,14 @@ export default {
     },
 
 
+    // What a project file carried, in before it is loaded -- a library among
+    // it included, which its linked components need
+    async installCarried(parts, assets) {
+      if (parts.size) await installParts(parts)
+      if (await installAssets(assets)) this.refreshLibs()
+    },
+
+
     // A project from the library replaces what is loaded, whether it was
     // dropped on the grid, picked in the browser, or opened from the tree
     async openProjectMedia(uri) {
@@ -1384,8 +1473,7 @@ export default {
       // may carry media of its own (see projectFile.js)
       const {project, parts, assets} =
         await unpackProject(await registry.raw(uri))
-      if (parts.size) await installParts(parts)
-      await installAssets(assets)
+      await this.installCarried(parts, assets)
 
       this.project    = name
       this.projectURI = uri
@@ -1419,8 +1507,7 @@ export default {
         const {project, parts, assets} =
           await unpackProject(await registry.raw(at))
         if (!await this.askSaveProject() || !await this.leaveLibEdit()) return
-        if (parts.size) await installParts(parts)
-        await installAssets(assets)
+        await this.installCarried(parts, assets)
 
         this.project    = projectName(parse(item.uri).path)
         this.projectURI = item.uri
@@ -2318,8 +2405,9 @@ export default {
       // Not before a project has loaded (see onGraphCommand, restoreProject).
       // A reload fires onHide with nobody touching anything, and one landing
       // while the restore is still under way would store the empty graph over
-      // the session it had yet to read.
-      if (!this._loaded) return
+      // the session it had yet to read.  Nor while a link is open: what it
+      // shows is not the session.
+      if (!this._loaded || this.share) return
 
       const data = {
         name:     this.project,
@@ -2369,8 +2457,17 @@ export default {
     },
 
 
-    loadProject(project) {
+    // `share` is the link it came from, `{code, by}`.  Anything else loaded
+    // leaves the link, and its address with it.
+    loadProject(project, share = null) {
       console.log(`Loading project ${this.project}`)
+
+      // What is someone else's: a link's, or what a remix of the user's own
+      // reads through its refs (see engine/share.js)
+      if (this.share && !share)
+        history.replaceState(null, '', import.meta.env.BASE_URL)
+      if (!share) openRefs(this.projectURI && parse(this.projectURI).id)
+      this.share = share
 
       // Back to the top first.  An open compound's breadcrumb points into the
       // project being replaced, which would leave the pane on a subgraph that
@@ -2478,7 +2575,7 @@ export default {
       const label = 'Syncing the library'
       const mine  = () => !r.on || r.label == label
 
-      this._sync ??= new Sync(store, this.message)
+      this._sync ??= new Sync(store, this.message, () => loadRefs())
       await this._sync.start(uid, f => mine() &&
         Object.assign(r, {on: true, stop: null, fraction: f, label}))
       if (r.label == label) Object.assign(r, {on: false, stop: false})
@@ -2487,9 +2584,57 @@ export default {
 
     async signOut() {
       this._sync?.stop()
+      forgetRefs()
       await signOut()
       this.account = await account()
       this.message('Signed out')
+    },
+
+
+    // A project of the user's own shared by link: published, synced first,
+    // or -- one shared already -- its link copied, published again, or taken
+    // down (see engine/share.js)
+    async shareProject(uri) {
+      const name = projectName(parse(uri).path)
+      const ask  = (title, message, buttons) =>
+        this.$refs.confirmDialog.open({title, message,
+          buttons: [...buttons, {name: '', label: 'Cancel'}]})
+      const copy = {name: 'copy', label: 'Copy Link', accept: true}
+
+      try {
+        if (!this._sync) throw new Error('the library is not synced')
+        if (uri == this.projectURI && !await this.askSaveProject()) return
+
+        const had = (await sharesOf(http)).find(s => s.asset == parse(uri).id)
+        let code  = had?.code
+        const how = had && await ask('Shared',
+          `“${name}” is shared at ${linkOf(code)}`, [copy,
+            {name: 'publish', label: 'Publish Again'},
+            {name: 'drop', label: 'Unpublish'}])
+
+        if (how == 'drop') {
+          await unpublish(http, code)
+          return this.message(`“${name}” is no longer shared`)
+        }
+
+        if (!had || how == 'publish') {
+          this.message(`Publishing “${name}”…`)
+          await this._sync.run()
+          code = await publish(http, uri)
+          this.message(`Published “${name}”`)
+
+          if (await ask('Published', 'Anyone with the link can open ' +
+            `“${name}”: ${linkOf(code)}`, [copy]) != 'copy') return
+
+        } else if (how != 'copy') return
+
+        await navigator.clipboard.writeText(linkOf(code))
+        this.message('Link copied')
+
+      } catch (e) {
+        this.alert({title: 'Not published',
+          message: `Could not share “${name}”: ${e.message}`})
+      }
     },
 
 
@@ -2826,6 +2971,7 @@ export default {
       case 'open-settings': return this.openSettings()
       case 'sign-in':       return this.signIn()
       case 'sign-out':      return this.signOut()
+      case 'open-storage':  return this.$refs.storageDialog.open()
       case 'render-song':   return this.renderSong()
       case 'cancel-render': return this.cancelRender()
       case 'open-about':    return this.openAbout()
@@ -2864,6 +3010,7 @@ export default {
     Breadcrumb(:stack="compoundStack", :libEdit="libEdit", @jump="leaveTo")
   SettingsDialog(ref="settingsDialog")
   AboutDialog(ref="aboutDialog")
+  StorageDialog(ref="storageDialog")
   SaveLibDialog(ref="saveLibDialog")
   ConfirmDialog(ref="confirmDialog")
   PromptDialog(ref="promptDialog")
