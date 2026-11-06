@@ -30,19 +30,25 @@ source = disk | user
 A project references media by uri, never by content:
 
 ```
-<source>:<kind>/<path>
+<source>:<kind>/<path>          shipped, and old references to the user's own
+asset:<kind>/<id>               the user's own, wherever it is now
 
 disk:wavetable/cymatics/Bass/Growl 01.wav
-user:curve/Slow Rise
+asset:curve/3f2a9c1e-...
 ```
+
+`parse()` reads an `asset:` uri back as the item's source, kind and CURRENT
+path, through an index the store keeps in memory; `format()` turns a path of
+the user's own into its `asset:` uri.  So the hundred-odd places that take a
+uri apart or make one never see an id, and every listing hands out asset uris.
+An id the library does not have parses as `missing`.
 
 **The project stores the uri, the samples are a cache** (`MediaResolve.js`).  A
 1.4MB table in an undo entry is stored twice, with its inverse.  A bare path in
 an old project means `disk:wavetable/<path>`.
 
-The weakness this whole document is about: the path is the address, so moving
-or renaming an item breaks every project using it until Locate… on the error
-panel points it somewhere again (`canMove` in `mediaRename.js` accepts that).
+What a path still breaks: a reference saved before ids (`user:<kind>/<path>`)
+until it is converted, and anything shipped, which has no id yet.
 
 ## The store seam
 
@@ -123,23 +129,43 @@ Dev-server writes -- a shipped library or a class face written back into
 
 ## The user source
 
-One IndexedDB database, `skwerl-media`:
+One IndexedDB database, `skwerl-library` (`AssetStore.js`):
 
 ```
-items     [kind, path]      -> {kind, path, size, mtime, meta, done}
-data      [kind, path, seq] -> chunk
-previews  [kind, path]      -> {mtime, data}
+assets    id          -> {id, kind, path, hash, size, mtime, meta, done,
+                          writing, versions, held, holder}
+blobs     hash        -> {hash, data, size}
+data      [data, seq] -> chunk
+previews  hash        -> data
 ```
+
+An asset's id never changes: an overwrite keeps it, a move is its `path`
+field.  Bytes are a blob named by their chunked SHA-256 (`blobHash.js`), held
+once however many assets or versions hold them; `held` (multi-entry, the head
+and every version) is what decides a blob is garbage.  A preview is keyed by
+the bytes it is of, so it survives a move and is never stale.
 
 Written in chunks so a recording is stored as it arrives: memory stays flat and
-a take survives the tab dying.  Everything else writes one chunk.  `done: false`
-is a write in progress; recovery closes out orphans on load.
+a take survives the tab dying.  It is chunks under a data id of its own
+(`writing`) until it is finished, then hashed -- and dropped for the blob
+already there if those bytes are held.  `done: false` is a write in progress;
+recovery closes out orphans on load.
+
+**Versions** are entries in the asset's own record, `{stamp, hash, size,
+meta}`, read at the dotted path `.<name>~<stamp>` beside the file as they
+always were, so History… did not change.  Keeping one copies nothing: it is
+the blob the file already held.  A version of what is not a file -- a library
+entry, which lives in its library -- is kept on a **holder**, a record with
+versions and nothing else.
+
+`skwerl-media`, the path-keyed store before this, is moved over once on the
+first load that finds it and then deleted (`migrateMedia.js`).
 
 A folder is part of a path.  An empty one is a marker item `<folder>/.dir`,
 hidden by its dot.  A dotted basename is hidden from every listing, which is
-what keeps the autosaved session (`project/.session`), a project's own parts
-(`.part-*`, see `projectParts.js`) and saved versions (`.<name>~<stamp>`) out of
-sight.  Settings and panel sizes stay in localStorage.
+what keeps the autosaved session (`project/.session`) and folder markers out of
+sight -- and the `.part-*` takes from before takes were saved by name, until
+they are moved into `takes/` (see `projectParts.js`).  Settings and panel sizes stay in localStorage.
 
 **Recordings.**  Automatic takes go into `recent`, which is the whole of what
 the ten-take limit and the quota guard act on (`RecordingStore`,
@@ -149,14 +175,16 @@ is shared with the whole library.  Song renders go into `renders`, which
 nothing prunes.
 
 **The page cache.**  `idbPages` holds the float32 pages of a clip too long to
-decode whole -- rebuildable, so it is a cache and not media, and the one module
-that names the local store on purpose: gigabytes of pages must never follow the
-default source onto a network.  It is keyed by the source's uri, mtime and
+decode whole -- rebuildable, so it is a cache and not media, in a database of
+its own (`skwerl-cache`, `ChunkStore.js`): gigabytes of pages must never follow
+the library onto a network.  It is keyed by the source's uri, mtime and
 size; a cache whose source is removed, moved or rewritten is dropped, and the
 caches together are held to half the origin's quota.
 
 **Workspace** Import/Export is a zip of the whole store plus settings, always
-to disk: a backup of a store cannot go through one (`Workspace.js`).
+to disk: a backup of a store cannot go through one (`Workspace.js`).  It
+carries each asset's id, which an import keeps, and each version at its dotted
+path, which an import puts back into its file's record.
 
 
 # Part 2 -- the plan
@@ -183,19 +211,42 @@ Identity and content are separate things, so they get separate names:
  - **Reference** -- what a project stores:
 
 ```
-asset:<uuid>               the asset's newest version
-asset:<uuid>@<hash>        exactly that version
-blob:<hash>                bytes nothing else names
+asset:<kind>/<uuid>          the asset's newest version
+asset:<kind>/<uuid>@<hash>   exactly that version
+blob:<hash>                  bytes nothing else names
 ```
+
+The kind is in the uri (Joseph, 2026-11-05): it never changes for an asset,
+and code that dispatches on it -- a drop, a place, a Sampler taking a sample
+or a recording -- knows it even for an asset this device does not have.  It
+also fits today's `<source>:<kind>/<path>` shape.
+
+**No path hint** (Joseph, 2026-11-05).  A ref is the uri and nothing else, so
+two refs to one asset are the same string however it moved, and every cache
+keyed by uri goes on working.  The case a hint would cover -- a project opened
+where its assets are not -- is closed at the source instead: **an export
+carries what it references.**  Project and library export bundle the user's
+assets they point at, records and blobs; import adds the ones not already
+there, by id.  A workspace carries everything.  With a server, an id this
+device lacks is fetched.
+
+**Deleting leaves a tombstone** (Joseph, 2026-11-05): the record stays -- kind,
+name, folder, `deleted` -- and its data and versions go.  It is hidden from
+listings; a ref to it reports what was deleted rather than an unknown id.
 
 Moving or renaming changes the asset record and nothing that points at it.  A
 save appends a version; every reference following the asset hears it, as a
 saved wavetable reaches every player today.  A folder is a view over the
 records: the tree is built from them, not addressed by them.
 
-`blob:` is for what a project owns rather than references -- a Sampler's
-recorded take.  It needs no identity and no name, so the hidden `.part-*`
-items go: the take is a blob and the project points at it.
+`blob:` was to be for what a project owns rather than references -- a
+Sampler's recorded take -- and is not needed: a take is **saved by name or
+lost** (Joseph, 2026-11-05).  Releasing record opens the save dialog on
+`takes/`; Cancel drops the take and puts the Sampler back on what it had
+(`SampleFace.keepTake`, `MediaResolve.staleComp`).  A saved take is a sample
+like any other.  The hidden `.part-*` samples that kept takes before are moved
+into `takes/` on start (`projectParts.partsToTakes`); a project file that
+carries them under `parts/` still opens.
 
 Why not let a hash be the identity, with a history behind it?  Then the first
 version's hash IS the identity -- a UUID derived from content -- and two people
@@ -239,9 +290,9 @@ under, computed in the background before the version syncs.  The large audio is
 also the thing least often rewritten: a sample document is an edit list over a
 file that does not change.  What is re-versioned often is small JSON.
 
-The speed is to be measured in phase 1, not assumed: SHA-256 with the CPU's
-SHA extensions runs on the order of a gigabyte a second per core, which puts a
-twelve hour clip at seconds across workers.
+Measured (2026-11-05, Chromium, `blobHash.js`): 650MB/s through a Blob, read
+included, four pieces in flight.  A twelve hour float32 clip is about 13
+seconds, once, when it is finished -- and nothing waits on it.
 
 ## One library, offline first
 
@@ -278,20 +329,34 @@ address.  `registry.defaultSource` goes away with the second source.
 
 ## Shipped media
 
-Shipped files get UUIDs in a **checked-in manifest**, `media/assets.json`:
+Every file under the media root has an id (`server/assetIds.js`), in one of two
+manifests of one shape (Joseph, 2026-11-05):
 
-```json
-{"8c2f...": {"path": "wavetables/cymatics/Bass/Growl 01.wav", "hash": "..."}}
+```
+{"<id>": ["<kind>", "<path>", "<hash>"], ...}       one entry a line, sorted
 ```
 
-Renaming a shipped file in dev edits the manifest, not every project.  The dev
-server assigns an id the first time it sees a file and writes the manifest back
-(a dev-server write, outside the seam).  `BuildMedia.js` ships the manifest with
-the static tree, so a build with no backend resolves the same ids.
+ - `media/assets.json`, in git: what `shipped.json` ships, so every checkout
+   and every build agrees on it.
+ - `.cache/media/assets.json`, this machine's: everything else -- third-party
+   packs kept locally -- whose ids mean something here only, as their paths
+   did.
 
-The recorded hash is what lets a share pin a shipped asset.  Each release
-uploads its shipped blobs to the server, so a song pinned to last year's table
-still finds it.
+The dev server assigns an id the first time it sees a file and writes the
+manifest back (a dev-server write, outside the seam).  A file with no entry is
+new or renamed: it takes the id of a vanished entry with the same content
+hash -- a 16-hex prefix of its blob hash -- or, failing that, the one vanished
+entry of its kind with its name, since a file edited after its id was given
+(a generated table) no longer matches its hash.  A vanished entry stays.  A file
+that starts or stops shipping moves between the manifests and keeps its id.
+
+`/media/ids` serves them; `BuildMedia.js` emits the shipped one with the static
+tree, so a build with no backend resolves the same ids.  `MediaLibrary.open`
+reads it before anything is parsed (`registry.ready()`).
+
+Pinning a shipped asset for a share needs its full hash, taken when each
+release uploads its shipped blobs to the server, so a song pinned to last
+year's table still finds it.
 
 ## Resolving a reference
 
@@ -312,9 +377,22 @@ which never pass through JmpAPI (Joseph, 2026-11-05).
 JmpAPI builds the API from YAML: endpoints map to MariaDB stored procedures,
 sessions are MariaDB-backed, and OAuth2 login (Google, GitHub, Facebook) is a
 handler.  `allow:`/`deny:` on groups gates endpoints, and `=uid` on an arg pins
-it to the session's own user.  It has no object-storage handler; presigning is
-an `exec` or `bind` step (see Open).  MinIO on our own disks keeps the whole
+it to the session's own user.  It has no object-storage handler, so S3 URLs are
+signed by a small Node script run as an `exec` step -- JSON in, URLs out, no
+JmpAPI rebuild (Joseph, 2026-11-05).  MinIO on our own disks keeps the whole
 thing self-hosted; S3 or R2 are the same API.
+
+**Where it lives:** `api/` in this repo -- the endpoint YAML, `schema.sql`,
+`procedures.sql` and the signer -- deployed onto a stock JmpAPI, so one change
+moves both sides (Joseph, 2026-11-05).
+
+**One origin.**  JmpAPI serves the built app (`http-root`) beside `/api`, so
+the session cookie is the page's own; in dev, Vite proxies `/api` to a local
+JmpAPI for the same reason.
+
+**Native, no containers** (Joseph, 2026-11-05): MariaDB from the distribution,
+JmpAPI from its `.deb` (built against cbang), MinIO as its single binary under
+systemd.
 
 ### Schema
 
@@ -383,6 +461,25 @@ saved latest becomes the head; the other is an ordinary version in the
 history, which History… already shows and opens.  A rename or move is a field
 on the record and resolves the same way, field by field.
 
+**On the device** (`engine/sync.js`, beside `AssetStore`):
+
+ - A record carries the server `rev` it was last seen at and whether it has
+   changed here since (`dirty`); a blob, whether its bytes are `here`.  A
+   write marks the record dirty; a sync clears it.
+ - Push is what is dirty, oldest first: each version not on the server, then
+   the record's fields (path, deletion).  A tombstone syncs as `deleted`.
+ - Pull is everything past the last `rev`: a new record arrives without its
+   bytes, which `load()` fetches the first time something reads it (presigned
+   GET, then kept).  Listings, ids and versions are there at once; audio comes
+   when it is played.
+ - It runs at sign-in, after every write (debounced), and on an interval.
+   Offline, writes queue as dirty records and go when the server answers.
+
+**First sign-in** on a browser that already has a library offers, once, to
+move it into the account -- uploaded under the ids it has, so every project
+still resolves -- or to keep it local and start the account empty (Joseph,
+2026-11-05).
+
 ## Sharing
 
 **Private by default; shared by link** (Joseph, 2026-11-05).  Groups come
@@ -435,35 +532,94 @@ report and takedown by share code.
 
 ## Migration
 
-One pass on first load of the new store, with progress, before anything else
-runs:
+Joseph is the only user, so conversion is kept explicit and short-lived: it
+goes when his own files have been through it.
 
-1. Every `user` item becomes an asset with a fresh UUID; its path becomes its
-   folder and name.  Its bytes become a blob, hashed in the background; its
-   `.<name>~<stamp>` records become its older versions.  The old database is
-   kept until the pass finishes.
+1. One pass on first load of the new store, with progress: every `user` item
+   becomes an asset with a fresh UUID, its path its folder and name, its bytes
+   a blob, its `.<name>~<stamp>` records its older versions.  The old database
+   is kept until the pass finishes.
 2. `.part-*` items become blobs, and the projects pointing at them `blob:`
    references.
-3. `engine/upgrade.js` -- the one place a loaded file is upgraded -- maps
-   `user:<kind>/<path>` through the table the pass built, and `disk:` paths and
-   bare wavetable paths through the shipped manifest.  A reference neither
-   knows stays as it is, and Locate… finds it as it does today.
+3. References are found by **named fields** (`refsOf`): `data.src`, banks,
+   Lanes clips, sample documents, wavetable sets, linked library entries --
+   each listed, not found by walking strings (Joseph, 2026-11-05).  A
+   `user:<kind>/<path>` ref becomes an asset uri **on load** (`upgrade.js`) and
+   is written as one **on save**.  `disk:` paths and bare wavetable paths go
+   through the shipped manifest.  A ref neither knows stays as it is, for
+   Locate….
 4. Library entries are referenced by library and entry NAME today
    (`Libraries.get`), which a rename breaks.  The library becomes an asset and
    each entry gets an id of its own inside it.
 
-Workspace files keep working: an old `.skwerlspace` imports through the same
-pass.
+An old `.skwerlspace` imports through the same pass.
 
 ## Phases
 
-1. **Hashing**, measured: chunked SHA-256 in workers over the existing store,
-   recordings hashed as they land.  No model change.
-2. **Identity, locally.**  The new device store, the migration, `asset:`/`blob:`
-   references, `refsOf`, the shipped manifest.  No server.  Moves stop breaking
-   references here.
-3. **Accounts and sync.**  JmpAPI with OAuth, the schema, MinIO, verified
-   uploads, pull and push.
+1. ~~**Hashing**, measured~~ -- done as part of 2.1 (`blobHash.js`).
+2. **Identity, locally.**  No server.  Moves stop breaking references here.
+   In steps, each tested before the next:
+   1. ~~**The store**~~ (2026-11-05): `skwerl-library` behind the `(kind,
+      path)` interface, chunked SHA-256, one copy per hash, a move a field
+      write.  The page cache in a database of its own.  `test/assets.js` on
+      `fake-indexeddb`.
+   2. ~~**Migration**~~ (2026-11-05) from `skwerl-media`, then deleted;
+      workspaces carry ids.  `test/migrate.js`.
+   3. ~~**Identity in uris**~~ (2026-11-05): the in-memory index,
+      `parse()`/`format()` translating, listings handing out asset uris;
+      versions folded into their file's record, holders for library entries,
+      the `held` index.  `test/versions.js` on the real store.
+   4. ~~**References**~~ (2026-11-05): the named fields in `mediaRefs.js`
+      (`fixRefs` in `upgradeConfig` on load, App's `serializeJSON` turns any
+      `src` by path into its id on save, the two document readers convert
+      theirs); a project export carries the assets it and its documents
+      refer to (`mediaCarry.js`, `assets/` + `assets.json` in the
+      container), installed by id on open, beside anything at the same path;
+      tombstones on delete, read back as "kick.wav was deleted".
+      `test/refs.js`.  **Not yet:** a stored project's linked compounds,
+      whose internals are not in the file, carry nothing on a gallery
+      Export (the main menu's Export, from the loaded project, does).
+   5. ~~**The shipped manifest**~~ (2026-11-05): `server/assetIds.js`
+      gives every file under the media root an id -- what ships in
+      `media/assets.json` (git), the rest in `.cache/media/assets.json`
+      (this machine) -- found again after a rename by a short content hash,
+      or by its name where it was edited since.  Served at `/media/ids`,
+      emitted into a build (shipped only); `MediaLibrary.open` reads it, and
+      `parse()`/`format()`/`idRef` cover `disk:` and old bare wavetable
+      paths.  The first run hashes the whole tree once.
+      `test/assetids.js`.
+   6. ~~**The rest**~~ (2026-11-05):
+      - **Library entry ids**: an entry's `id` in the library file, kept by
+        a publish over its slot; refs are `{lib, name, id}`, found by id,
+        their names brought up to date in `expandRefs`.  A shipped library is
+        written back in dev with its ids (and the upgrades load applies).
+        `test/libids.js`.
+      - **Library export carries assets**: a `.skwerl-lib` referring to the
+        user's own media exports as the container (`library.json` +
+        `assets/`), read by the one `unpackLibrary`.
+      - **Page cache by hash**: `blob-<hash>` for the user's own.
+      - **Takes saved or lost**, not parts (above).  `test/refs.js`.
+3. **Accounts and sync.**  In steps, each tested before the next:
+   1. **The server, native** (2026-11-06, waiting on the database and the
+      OAuth apps): `api/` -- `skwerl.yaml` (JmpAPI on 127.0.0.1:7000),
+      `auth.yaml` (session, `/api/login/<provider>`, `/api/logout`),
+      `db.sh` (JmpAPI's account tables into the `skwerl` database,
+      rewritten off the `jmpapi` name), `minio.sh`, `run.sh`, the secrets
+      in gitignored `local.yaml` and `minio.env`; JmpAPI unpacked from its
+      `.deb` into `~/.local/opt/jmpapi`, MinIO from `go install`.  Vite
+      passes `/api` through.  `engine/account.js` and Sign In… / Sign Out
+      on the main menu, shown only when a provider is configured.  Nothing
+      syncs yet.
+   2. **Uploads**: the signer (`api/sign.js`), versions and blobs
+      endpoints, multipart parts checked by SHA-256, `done` verifying the list
+      hash, staging and hidden global dedup, `holds` and quota.  Tested
+      against MinIO from Node, no browser.
+   3. **Push**: store v3 (`rev`, `dirty`, `here`), `sync.js` pushing what is
+      dirty; first sign-in moving a library into the account.
+   4. **Pull**: changes since a rev, records without their bytes, fetch on
+      first read; last write wins, the loser a version.
+   5. **Moves, renames, deletes** across devices, and bytes evicted from the
+      device once they are on the server (a cache, least recently used).
 4. **Sharing.**  Publish, pinned refs, short links, read-only viewing, remix.
 5. **Social, moderation**, groups.
 
@@ -472,9 +628,6 @@ the server an addition rather than a rewrite.
 
 ## Open
 
- - **Presigning in JmpAPI**: an `exec` step calling a small signer, or a `bind`
-   C++ handler.  `bind` is faster and keeps the S3 key out of a process
-   boundary; `exec` needs no rebuild.
  - **R2's support for per-part SHA-256 checksums** needs checking.  S3 and
    MinIO have it.
  - **One object per blob or per chunk.**  Per blob (multipart, range GETs for

@@ -1,0 +1,36 @@
+---
+# Sign in with an OAuth2 provider, the session it opens, sign out.  JmpAPI's
+# own auth API cut down to what Skwerl uses and moved under /api; its schema
+# and procedures are loaded into the `skwerl` database (see api/db.sh).
+title: Accounts
+
+endpoints:
+  /api/.*:
+    get|put|post|delete:
+      handler: session
+      sql: CALL AuthSession({session.id})
+
+  /api/((login)|(logout)).*:
+    get|put|post|delete:
+      handler: pass
+      headers: {Cache-Control: max-age=0}
+
+  # `providers` lists the ones configured, '' answers the session (401
+  # without one), and a provider's name starts its sign-in, coming back to
+  # `redirect_uri`
+  /api/login/{provider}:
+    args:
+      provider: {enum: [google, github, providers, '']}
+      redirect_uri: {type: uri, optional: true}
+
+    get:
+      handler: login
+      sql: >
+        CALL AuthLogin({session.id}, {session.provider},
+          {session.provider_id}, {session.user}, {session.name},
+          {session.avatar})
+
+  /api/logout:
+    put:
+      handler: logout
+      sql: CALL AuthLogout({session.id})

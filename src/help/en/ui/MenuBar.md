@@ -59,6 +59,16 @@ Renders the song faster than real time and puts the result in the library.  Use
 
 Audio device, buffer size, MIDI, and the rest of what is not a project setting.
 
+## tool.sign-in
+
+Signs in to the Skwerl server with an account you already have elsewhere, such
+as Google.  Only there when a server is.
+
+## part.account
+
+The account you are signed in as.  Its menu says who that is, and signs out;
+what is in this browser's library stays in it.
+
 ## tool.open-about
 
 Version and credits.

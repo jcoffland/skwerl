@@ -1,4 +1,4 @@
-import registry, {parse, format, isSampleDoc, stemName, joinPath}
+import registry, {parse, format, isSampleDoc, stemName, joinPath, idRef}
   from './MediaRegistry.js'
 import {parseSamp, sampFile, isSamp} from './sampleDoc.js'
 import {bytesToBase64, base64ToBytes} from '../algo/util.js'
@@ -28,17 +28,22 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 const DEPTH = 4
 
 
-// A file's items as written.  Throws on what is not a sample document.
+// A file's items as written, a reference by path to the user's own read as
+// its id (see MediaRegistry.idRef).  Throws on what is not a sample document.
 export function sampsOf(text) {
   const file = typeof text == 'string' ? JSON.parse(text) : text
   if (!Array.isArray(file?.items)) return [docOf(file)]
 
   return file.items.map(it => isSamp(it) ? docOf(it)
-    : {name: it?.name ?? null, ...(it?.audio ? {audio: it.audio} : {src: it?.src})})
+    : {name: it?.name ?? null,
+      ...(it?.audio ? {audio: it.audio} : {src: idRef(it?.src)})})
 }
 
 
-const docOf = d => ({...parseSamp(d), ...(d.audio ? {audio: d.audio} : {})})
+const docOf = d => {
+  const doc = parseSamp(d)
+  return {...doc, src: idRef(doc.src), ...(d.audio ? {audio: d.audio} : {})}
+}
 
 
 // Every item of a file, each a document over a file or a reference to audio:

@@ -89,8 +89,9 @@ the project.  Part 2 is what makes that cheap.
 
 **Not covered:** files exported to disk.  They are left out unless asked for.
 
-**Planned:** versions become the asset's own list and these dotted records go
-(see Storage.md, Part 2).
+**Since 2026-11-05** a version is an entry in its file's own record, not a
+hidden record of its own, and keeping one copies nothing (see Storage.md, The
+user source).  It is still read at the dotted path, so what is above holds.
 
 
 ## Part 2 -- no undo in the saved file

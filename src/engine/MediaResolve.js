@@ -135,6 +135,18 @@ export function forgetComp(cid) {
 }
 
 
+// ...or held as needing to be sent again whatever its config wants -- nothing
+// included, which forgetting it would read as already sent: a take recorded
+// into a Sampler and not kept, put back to what the Sampler had
+const STALE = Symbol('stale')
+
+export function staleComp(cid) {
+  for (const key of loaded.keys())
+    if (key.startsWith(`${cid}.`)) loaded.set(key, STALE)
+  loaded.set(cid, STALE)
+}
+
+
 // A component that went away, or the whole graph replaced.  A new project has
 // no use for the last one's renders either (see engine/freeze.js).
 export function dropMedia(id) {

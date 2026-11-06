@@ -4,6 +4,7 @@ import {createHash} from 'crypto'
 import WaveTable from '../algo/WaveTable.js'
 import {wavetableOf} from '../engine/wavetableFile.js'
 import {KINDS, resolve, mimeOf, list as scan} from './media.js'
+import {assetIds} from './assetIds.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
 // and the kinds live in media.js; this only serves them.
@@ -14,6 +15,7 @@ import {KINDS, resolve, mimeOf, list as scan} from './media.js'
 // so the browser side -- src/engine/MediaLibrary.js -- cannot tell them apart.
 //
 //   PUT /media/file/library/default.skwerl-lib    writes the file
+//   GET /media/ids                                every file's id (assetIds.js)
 //
 // A shipped LIBRARY is source, exactly as a class face is, so editing one in
 // dev writes the file it shipped in rather than a copy in the browser (see
@@ -28,6 +30,7 @@ const ROWS     = 64      // preview frames
 const COLS     = 128     // preview samples per frame
 
 const lists = {}         // kind -> {time, data}
+let ids     = null       // {time, data}
 
 
 // Reduced rows x cols grid for 3D display.  Only wavetables have a preview so
@@ -147,6 +150,14 @@ async function handle(req, res) {
   const bits = url.split('/').filter(Boolean).map(decodeURIComponent)
   const [action, kind] = bits
   const rel  = bits.slice(2).join('/')
+
+  // Assigned as files are found, so this walks the whole root: cached as the
+  // listings are
+  if (action == 'ids') {
+    if (!ids || LIST_TTL < Date.now() - ids.time)
+      ids = {time: Date.now(), data: Buffer.from(JSON.stringify(assetIds()))}
+    return send(req, res, ids.data, 'application/json')
+  }
 
   if (!['list', 'preview', 'file'].includes(action))
     return fail(res, 404, `Unknown media action: ${action}`)

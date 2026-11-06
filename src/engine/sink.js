@@ -49,7 +49,7 @@ export function fileSink(handle) {
 // registry.put -- there is no Blob to hand over (see docs/Storage.md).
 //
 // It cannot seek, but it can patch a header: putting a chunk again replaces it
-// (see UserMedia.append).  So the chunks at the head of the file are kept,
+// (see AssetStore.append).  So the chunks at the head of the file are kept,
 // which is where every container keeps the length it only learns at the end --
 // an mdat's, a RIFF's.
 //

@@ -32,7 +32,7 @@ export async function recordFormat(rate) {
 
 // The muxer's bytes, stored a chunk at a time.  The first chunk is kept: a
 // container's header is in it, and an MP4 or a WAV only knows its length at the
-// end -- writing chunk 0 again replaces it (see UserMedia.append).
+// end -- writing chunk 0 again replaces it (see AssetStore.append).
 class ChunkSink {
   constructor(put) {
     this.put   = put

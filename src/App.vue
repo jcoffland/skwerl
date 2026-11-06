@@ -24,15 +24,19 @@ import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import {forgetStale}    from './engine/SampleCache.js'
+import {migrate}        from './engine/migrateMedia.js'
+import {account, signIn, signOut} from './engine/account.js'
 import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
-import registry, {parse, format, baseName, KINDS, versionURI}
+import registry, {parse, format, baseName, KINDS, versionURI, idRef}
   from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
 import {SAVABLE, saveMediaTo, saveProject, download}
   from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
-import {collectParts, installParts}      from './engine/projectParts.js'
+import {collectParts, installParts, partsToTakes}
+  from './engine/projectParts.js'
+import {assetsOf, installAssets}         from './engine/mediaCarry.js'
 import {readTableDoc}                    from './engine/wavetableFile.js'
 import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld,
   forgetUri}
@@ -65,9 +69,12 @@ const deepRaw = o => {
 }
 
 
+// What every save writes.  A `src` is a media uri, and one by path to the
+// user's own goes out as its id (see mediaRefs, MediaRegistry.idRef).
 const serializeJSON = (data, indent) => {
   return JSON.stringify(data, (key, value) => {
     if (key.startsWith('_')) return undefined
+    if (key == 'src') return idRef(value)
     // A linked compound stores its reference, not the library's contents; a
     // local one stores its internals, not the face they publish (see faceStrip)
     if (value?.type == 'compound')
@@ -143,7 +150,7 @@ export default {
   data() {
     return {
       engine:    null,
-      project:   'unnamed',
+      project:   'unname',
       // The library slot Save writes to, or null for a project that has never
       // been saved -- which is the only time Save asks anything (see
       // saveProjectNow, docs/Media_Library.md)
@@ -175,6 +182,8 @@ export default {
       // An offline render, which reports into the toolbar rather than over the
       // project: what it is doing, how far along, and the cancel it polls
       render:    {on: false, label: '', fraction: 0, stop: false},
+      // Who is signed in to the server, and with what one can sign in
+      account:   {user: null, providers: []},
 
       statusMessage:  'Ready',
       libComps:       [],   // palette entries from the loaded libraries
@@ -509,6 +518,18 @@ export default {
       this._autoRec = new AutoRecorder(this.engine)
       this._autoRec.onMessage = this.message
       this._autoRec.watchMIDI(this.engine.midiHandler)
+
+      // The library as it was, moved into the store it is now, before
+      // anything reads it (see migrateMedia) -- and open, so the uris naming
+      // its items by id read back (see MediaRegistry.parse)
+      await this.migrateMedia()
+      await registry.ready()
+
+      account().then(a => this.account = a)
+
+      // ...and a take kept the old way, hidden, brought out into `takes/`
+      const takes = await partsToTakes().catch(e => console.log('Takes', e))
+      if (takes) this.message(`Moved ${takes} recorded takes into takes/`)
       recordings.recover().catch(e => console.log('Recording recovery', e))
       forgetStale().catch(e => console.log('Sample cache', e))
 
@@ -516,6 +537,21 @@ export default {
       await this.loadLibraries()
       this.restoreSettings()
       await this.restoreProject()
+    },
+
+
+    // Shown where a render reports, with nothing to cancel: half a library
+    // moved is not something to stop at
+    async migrateMedia() {
+      const r = this.render
+
+      try {
+        const n = await migrate(f => Object.assign(r, {on: true, stop: null,
+          fraction: f, label: 'Moving the library'}))
+        if (n) this.message(`Library moved to the new store: ${n} items`)
+
+      } catch (e) {this.message(`Moving the library failed: ${e.message}`)}
+      finally {Object.assign(r, {on: false, stop: false})}
     },
 
 
@@ -1297,8 +1333,9 @@ export default {
         if (!await this.leaveLibEdit()) return
 
         try {
-          const {project, parts} = await unpackProject(file)
+          const {project, parts, assets} = await unpackProject(file)
           if (parts.size) await installParts(parts)
+          await installAssets(assets)
 
           this.project    = projectName(file.name)
           this.projectURI = null
@@ -1314,12 +1351,15 @@ export default {
     },
 
 
-    // To the disk, packed exactly as Save packs it into the library
+    // To the disk, packed as Save packs it into the library and carrying the
+    // media of the user's own it refers to: the ids it holds name nothing in
+    // another library (see mediaCarry)
     async exportProject() {
       try {
         const data = this.getProject()
         download(this.project + KINDS.project.exts[0], await packProject(
-          serializeJSON(data, 2), await collectParts(data)))
+          serializeJSON(data, 2), await collectParts(data),
+          await assetsOf(data)))
 
       } catch (e) {this.message(`Could not export: ${e.message}`)}
     },
@@ -1333,9 +1373,12 @@ export default {
 
       const name = projectName(parse(uri).path)
       // Whatever the library holds it as: a project with media in it was
-      // stored as the container, not as text (see projectFile.js)
-      const {project, parts} = await unpackProject(await registry.raw(uri))
+      // stored as the container, not as text -- and one imported from a file
+      // may carry media of its own (see projectFile.js)
+      const {project, parts, assets} =
+        await unpackProject(await registry.raw(uri))
       if (parts.size) await installParts(parts)
+      await installAssets(assets)
 
       this.project    = name
       this.projectURI = uri
@@ -1366,9 +1409,11 @@ export default {
           return panel.openMedia({...item,
             version: {stamp: version.stamp, doc: await readTableDoc(item.uri, at)}})
 
-        const {project, parts} = await unpackProject(await registry.raw(at))
+        const {project, parts, assets} =
+          await unpackProject(await registry.raw(at))
         if (!await this.askSaveProject() || !await this.leaveLibEdit()) return
         if (parts.size) await installParts(parts)
+        await installAssets(assets)
 
         this.project    = projectName(parse(item.uri).path)
         this.projectURI = item.uri
@@ -2377,6 +2422,27 @@ export default {
     },
 
 
+    // One provider is the one to use; several, the user says which
+    async signIn() {
+      const list = this.account.providers
+      const name = list.length == 1 ? list[0]
+        : await this.$refs.confirmDialog.open({title: 'Sign In',
+          message: 'Sign in with',
+          buttons: [...list.map(p => ({name: p,
+            label: p[0].toUpperCase() + p.slice(1)})),
+            {name: '', label: 'Cancel'}]})
+
+      if (name) signIn(name).catch(e => this.message(e.message))
+    },
+
+
+    async signOut() {
+      await signOut()
+      this.account = await account()
+      this.message('Signed out')
+    },
+
+
     async openSettings() {
       const config   = {
         audio: this.engine.audioHandler.devices,
@@ -2708,6 +2774,8 @@ export default {
       case 'import-project': return this.importProject()
       case 'export-project': return this.exportProject()
       case 'open-settings': return this.openSettings()
+      case 'sign-in':       return this.signIn()
+      case 'sign-out':      return this.signOut()
       case 'render-song':   return this.renderSong()
       case 'cancel-render': return this.cancelRender()
       case 'open-about':    return this.openAbout()
@@ -2756,7 +2824,8 @@ export default {
   //- The one file dialog, for the things that belong to no editor (see
   //- openBrowser).  `pick` and `save` are the two answers it can give.
   MediaGallery(v-if="browse", :mode="browse.mode", :place="browse.place",
-    :name="browse.name", @pick="onBrowsed", @save="onBrowsed",
+    :name="browse.name", :formats="browse.formats", @pick="onBrowsed",
+    @save="onBrowsed",
     @close="onBrowsed()")
 </template>
 

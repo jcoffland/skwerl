@@ -1,22 +1,18 @@
 import {hidden, isDir, isVersion, DIR} from './mediaPath.js'
 
-// Everything the user owns lives in one IndexedDB database: wavetables,
-// samples, curves, MIDI, projects, component libraries and recordings.  Nothing
-// media-shaped goes to localStorage -- a 30MB clip and a 5MB quota do not mix.
+// Items kept in chunks by (kind, path), in one IndexedDB database of their own.
 //
-// Items are stored as bytes or text, never as live objects, so a user item and
-// a disk file are the same thing to everything above the registry, and an
-// item's size is always known.
+// It was the user's library until that became assets over blobs (see
+// AssetStore).  What is left is what a path-keyed chunk store is good for: the
+// page cache, which is never media and must never follow the library anywhere
+// (`skwerl-cache`, see idbPages), and reading the library as it was, to move
+// it (`skwerl-media`, see migrateMedia).
 //
-// Data is written in chunks so a recording can be stored as it arrives: memory
-// stays flat however long the engine runs, and a clip survives the tab dying
-// mid-take.  Everything else writes one chunk and is `done` at once; anything
-// left `done: false` by a crash is an orphan for the owner to close out.
-//
-// One store of several: what the app asks of any of them is in
-// docs/Storage.md, and nothing above MediaRegistry names this one.
+// Data is written in chunks so an item can be stored as it arrives: memory
+// stays flat however long it runs, and it survives the tab dying mid-write.
+// Anything left `done: false` by a crash is an orphan for the owner to close
+// out.
 
-const DB   = 'skwerl-media'
 const VER  = 1
 const ITEM = 'items'      // [kind, path] -> {kind, path, size, mtime, meta, done}
 const DATA = 'data'       // [kind, path, seq] -> chunk
@@ -42,8 +38,9 @@ const chunkRange = (kind, path) =>
 
 const sizeOf = data => data?.size ?? data?.byteLength ?? data?.length ?? 0
 
-class UserMedia {
-  constructor() {
+export default class ChunkStore {
+  constructor(name) {
+    this.name      = name
     this.lists     = {}          // kind -> Promise<{kind, files}>
     this.listeners = new Set()
     this.writable  = true
@@ -73,7 +70,7 @@ class UserMedia {
   async open() {
     if (this.db) return this.db
 
-    const open = indexedDB.open(DB, VER)
+    const open = indexedDB.open(this.name, VER)
 
     open.onupgradeneeded = () => {
       const db = open.result
@@ -128,6 +125,10 @@ class UserMedia {
   async all(kind) {
     return req((await this.store(ITEM)).getAll(kindRange(kind)))
   }
+
+
+  // ...and of every kind
+  async items() {return req((await this.store(ITEM)).getAll())}
 
 
   async scan(kind) {
@@ -352,5 +353,3 @@ class UserMedia {
   }
 }
 
-
-export default new UserMedia

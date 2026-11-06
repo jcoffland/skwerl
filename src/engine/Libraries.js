@@ -8,6 +8,13 @@
 // turns that back into the full config the engine needs, writing the face
 // values down to the inner ports.  Values only ever flow that way; the reverse
 // happens once, when a component is published to a library.
+//
+// An instance refers to its entry as `{lib, name, id}`.  The id is the entry's
+// own, kept in the library file and by every publish into its slot, so an
+// instance finds it whatever the library or the entry is called now -- a
+// library renamed on import (see ownName) no longer strands what used it.
+// Found, the reference is brought up to date with the names (see expandRefs),
+// so everything that reads `ref.lib` and `ref.name` reads what is there now.
 
 import registry, {parse, format} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
@@ -16,6 +23,8 @@ import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
 import {upgradeConfig, fixBanks} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
 import {layoutOf}      from './layout.js'
+import {unpackLibrary} from './projectFile.js'
+import {installAssets} from './mediaCarry.js'
 
 
 const clean = o => JSON.parse(JSON.stringify(o,
@@ -77,8 +86,17 @@ const stripNested = graph => {
 }
 
 
+// Two references to one entry: the same id, or, where either was written
+// before there were ids, the same names
+export const sameRef = (a, b) => a?.id && b?.id ? a.id == b.id
+  : a?.lib == b?.lib && a?.name == b?.name
+
+
 class Libraries {
-  constructor() {this.libs = {}}
+  constructor() {
+    this.libs = {}
+    this.ids  = new Map     // entry id -> {lib, name}
+  }
 
 
   // Every library file under the media root is one of the app's own, the same
@@ -105,10 +123,50 @@ class Libraries {
     this.libs[lib.library] = {
       name: lib.library, builtin, file, components: lib.components || {},
     }
+
+    // An entry from before there were ids is given one, and the file written
+    // with it -- where it can be: a library that cannot be written would mint
+    // a new id every session, which is no id at all
+    let minted = false
+    for (const [name, entry] of Object.entries(lib.components || {})) {
+      if (!entry.id && this.writable(lib.library)) {
+        entry.id = crypto.randomUUID()
+        minted   = true
+      }
+      this.note(lib.library, name)
+    }
+
+    if (minted) this.store(lib.library)
   }
 
 
-  get(ref) {return ref && this.libs[ref.lib]?.components[ref.name]}
+  note(lib, name) {
+    const id = this.libs[lib]?.components[name]?.id
+    if (id) this.ids.set(id, {lib, name})
+  }
+
+
+  // By id where the reference has one and it is still here, else by name
+  get(ref) {
+    const at = ref?.id && this.ids.get(ref.id)
+    const by = at && this.libs[at.lib]?.components[at.name]?.id == ref.id
+      ? at : ref
+
+    return by && this.libs[by.lib]?.components[by.name]
+  }
+
+
+  // What a reference reads as now: its entry's library, name and id
+  refOf(ref) {
+    const at = ref?.id && this.ids.get(ref.id)
+    if (at && this.libs[at.lib]?.components[at.name]?.id == ref.id)
+      return {...at, id: ref.id}
+
+    const id = ref && this.libs[ref.lib]?.components[ref.name]?.id
+    return id ? {lib: ref.lib, name: ref.name, id} : ref
+  }
+
+
   has(name) {return !!this.libs[name]}
 
 
@@ -129,7 +187,8 @@ class Libraries {
       for (const [name, config] of Object.entries(lib.components)) {
         const entry = clean(config)
         normalizeCompound(entry)
-        out.push({...hoistConfig(entry), ref: {lib: lib.name, name}})
+        out.push({...hoistConfig(entry),
+          ref: {lib: lib.name, name, id: config.id}})
       }
 
     return out
@@ -179,7 +238,10 @@ class Libraries {
     if (!lib || lib.builtin) return
 
     const uri = this.uri(name)
-    for (const entry of Object.keys(lib.components)) this.dropEntry(name, entry)
+    for (const [entry, config] of Object.entries(lib.components)) {
+      this.ids.delete(config.id)
+      this.dropEntry(name, entry)
+    }
     delete this.libs[name]
     registry.remove(uri).catch(e =>
       console.log(`Could not remove library ${name}: ${e.message}`))
@@ -225,6 +287,10 @@ class Libraries {
     // the moment the entry's own internals are edited.
     for (const key of ['ref', 'from', 'disabled', 'writes']) delete entry[key]
 
+    // The slot's id, which every instance of it refers to; a new one for a
+    // new slot
+    entry.id = this.libs[lib]?.components[name]?.id ?? crypto.randomUUID()
+
     // An entry keeps the SIZE it was designed at and none of the placement:
     // where the instance it was published from happened to sit says nothing
     // about the next one (see engine/layout.js)
@@ -245,6 +311,7 @@ class Libraries {
   async putEntry(lib, name, entry, undo = null) {
     const was = this.libs[lib].components[name]
     this.libs[lib].components[name] = entry
+    this.note(lib, name)
 
     const wrote = await this.store(lib)
     if (!wrote) return wrote
@@ -299,7 +366,7 @@ class Libraries {
   async versionOf(lib, name, version) {
     const entry = clean(JSON.parse(await registry.store().load(KIND, version.path)))
     normalizeCompound(entry)
-    return {...hoistConfig(entry), ref: {lib, name}}
+    return {...hoistConfig(entry), ref: this.refOf({lib, name})}
   }
 
 
@@ -323,6 +390,7 @@ class Libraries {
 
   delComponent(lib, name) {
     if (!this.writable(lib)) return false
+    this.ids.delete(this.libs[lib].components[name]?.id)
     delete this.libs[lib].components[name]
     this.dropEntry(lib, name)
     return this.store(lib)
@@ -372,11 +440,16 @@ class Libraries {
   // after an app library -- keeps what was saved into it and comes back under a
   // name of its own (see ownName), so it can be looked at and removed like any
   // other library instead of standing in for the file it was copied from.
+  //
+  // One imported as it was exported may be the container carrying media (see
+  // mediaCarry), whose media goes in first.
   async restore() {
     const store = registry.store()
 
     for (const item of (await store.list(KIND)).files) {
-      const lib  = JSON.parse(await store.load(KIND, item.path))
+      const {lib, assets} =
+        await unpackLibrary(await store.load(KIND, item.path))
+      await installAssets(assets)
       const name = this.ownName(lib.library)
 
       if (name != lib.library) {
@@ -498,6 +571,8 @@ export function expandRefs(config) {
   let ok = true
 
   if (config.ref && !config.data) {
+    // Under the names it has now, which a rename may have changed
+    config.ref = libraries.refOf(config.ref)
     const entry = libraries.get(config.ref)
 
     // Nothing to expand into: the library it names is not loaded.  Said on the
@@ -642,7 +717,7 @@ export function relinkCommands(graph, ref, except) {
   const cmds = []
 
   for (const [id, comp] of Object.entries(graph.components))
-    if (id != except && comp.ref?.lib == ref.lib && comp.ref?.name == ref.name)
+    if (id != except && sameRef(comp.ref, ref))
       cmds.push(...replaceCommands(graph, id, refConfig(comp),
         `update ${ref.name}`))
 
@@ -655,6 +730,7 @@ export function relinkCommands(graph, ref, except) {
 // Link a just-published compound to its library slot.  The library now holds
 // this exact component, so the instance needs no values of its own.
 export function linkCommands(graph, id, ref) {
+  ref = libraries.refOf(ref)
   const old    = graph.components[id]
   const config = {type: 'compound', ref, name: ref.name}
 

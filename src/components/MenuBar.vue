@@ -4,15 +4,24 @@ import RecordTimer from './RecordTimer.vue'
 import LevelMeter  from './LevelMeter.vue'
 import Input       from './Input.vue'
 import ProgressBar from './ProgressBar.vue'
+import DropMenu    from './DropMenu.vue'
 
 
 export default {
   name: 'MenuBar',
-  components: {MainMenu, RecordTimer, LevelMeter, Input, ProgressBar},
+  components: {MainMenu, RecordTimer, LevelMeter, Input, ProgressBar,
+    DropMenu},
 
 
   computed: {
     percent() {return Math.round(this.$root.render.fraction * 100)},
+
+    // What goes with being signed in: who as, and the way out
+    accountItems() {
+      return [{label: this.$root.account.user?.user, disabled: true},
+        {type: 'separator'},
+        {label: 'Sign Out', icon: 'fa-sign-out', action: 'sign-out'}]
+    },
 
     // A stop rewinds, so with nothing to stop the button is just that rewind
     stopTitle() {
@@ -91,8 +100,8 @@ export default {
 
       ProgressBar(:fraction="$root.render.fraction")
 
-    button.render-stop(@click="$emit('action', 'cancel-render')",
-      title="Cancel the render")
+    button.render-stop(v-if="$root.render.stop != null",
+      @click="$emit('action', 'cancel-render')", title="Cancel the render")
       .fa.fa-times
 
   button.render(v-else, v-help="'tool.render-song'",
@@ -106,6 +115,22 @@ export default {
 
   img.logo(v-help="'tool.open-about'", src='/images/skwerl-logo-64x128.png',
     @click="$emit('action', 'open-about')")
+
+  //- Who is signed in, where there is a server to sign in to (see
+  //- engine/account.js): their picture, and a menu of what goes with it.
+  //- `crossorigin` is what lets a provider's picture through the page's COEP.
+  DropMenu.account(v-if="$root.account.user", v-help="'part.account'",
+    :items="accountItems", :title="$root.account.user.name",
+    @select="$emit('action', $event.action)")
+    template(#button)
+      img.avatar(v-if="$root.account.user.avatar",
+        :src="$root.account.user.avatar", crossorigin="anonymous")
+      .fa.fa-user-circle(v-else)
+
+  button.sign-in(v-else-if="$root.account.providers.length",
+    v-help="'tool.sign-in'", @click="$emit('action', 'sign-in')",
+    title="Sign In")
+    .fa.fa-sign-in
 </template>
 
 
@@ -182,6 +207,21 @@ export default {
 
   .profile.on:not(:disabled)
     color #ffcc33
+
+  .account
+    display flex
+    align-items center
+
+    .dm-button
+      padding 0
+
+    .avatar
+      width 28px
+      height 28px
+      border-radius 50%
+
+    .fa-user-circle
+      font-size 26px
 
 
   .render-prog

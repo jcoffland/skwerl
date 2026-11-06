@@ -15,6 +15,7 @@ import {NES_EXT, nesFile} from '../algo/nesInst.js'
 import {ftOfPreset, writeFTI} from '../algo/famitracker.js'
 import {base64ToBytes} from '../algo/util.js'
 import {nesBanks}      from './nesFile.js'
+import {carried}       from './mediaCarry.js'
 
 // The other direction from mediaDrop.js: a component's data put into the user's
 // library, so a shape or a pattern worked out in one project can be reached
@@ -278,7 +279,12 @@ const MANY = {nes: nesAs, wavetable: wavetableAs}
 export async function exportMedia(uri, fmt = null, opts = {}) {
   const {kind, path} = parse(uri)
 
-  if (!fmt) return download(baseName(path), await registry.raw(uri))
+  // A project or a library leaves carrying the media of the user's own it
+  // refers to, as the main menu's Export does (see mediaCarry)
+  if (!fmt) {
+    const raw = await registry.raw(uri)
+    return download(baseName(path), await carried(kind, raw) ?? raw)
+  }
 
   const name = stemName(path) + fmt.ext
   if (MANY[kind]) {

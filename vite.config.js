@@ -20,6 +20,9 @@ export default defineConfig({
     // match, and reads them back over HTTP at startup (see src/server/FaceServer.js).
     // Nothing here is a source change the page has to be reloaded for.
     watch: {ignored: ['**/src/faces/*.json']},
+    // The server's API (see api/README.md), passed through so its session
+    // cookie is the page's own
+    proxy: {'/api': 'http://127.0.0.1:7000'},
   },
   plugins: [vue({}), mediaServer(), mediaBuild(), faceServer()]
 })

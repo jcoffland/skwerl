@@ -18,6 +18,8 @@ import {startMediaDrag, dragKinds, mediaURIs} from './mediaDrag.js'
 import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {importFiles}         from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
+import {unpackLibrary}       from '../engine/projectFile.js'
+import {installAssets}       from '../engine/mediaCarry.js'
 import {canMove, renameMedia} from './mediaRename.js'
 import {lengthTitle, hoverLength} from './mediaLength.js'
 import {compHelp}            from './uiElement.js'
@@ -983,10 +985,12 @@ export default {
     },
 
 
-    // A library file, loaded in place of one of the same name
+    // A library file, loaded in place of one of the same name -- with the
+    // media it carried, where it was exported carrying any (see mediaCarry)
     async openLib(uri) {
       try {
-        const lib = await registry.json(uri)
+        const {lib, assets} = await unpackLibrary(await registry.raw(uri))
+        await installAssets(assets)
 
         if (libraries.has(lib?.library) &&
           !await this.$root.confirm({title: 'Replace?', label: 'Replace',

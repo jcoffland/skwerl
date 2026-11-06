@@ -1,0 +1,23 @@
+---
+# Skwerl's server: accounts and the library store, under /api (see
+# docs/Storage.md, The server).  A stock JmpAPI runs it, with the secrets
+# merged in last:
+#
+#   jmpapi api/skwerl.yaml api/local.yaml
+#
+# In dev the page is Vite's and Vite passes /api through to here, so the
+# session cookie is the page's own (see vite.config.js).
+jmpapi: 1.2.0
+
+info:
+  title: Skwerl
+  version: 0.1.0
+  description: Accounts and the library store for Skwerl.
+
+options:
+  http-addresses: [127.0.0.1:7000]
+  db-name: skwerl
+  db-user: skwerl
+
+apis:
+  auth: !include auth.yaml

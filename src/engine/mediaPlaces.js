@@ -30,6 +30,8 @@ export const PLACES = {
   // which is why the kind is in the uri at all (see docs/Media_Library.md)
   sample:     {kinds: ['sample', 'recording']},
   impulse:    {kinds: ['sample', 'recording'], dir: 'reverbs/im'},
+  // Where a Sampler's take is saved to, which is the only way one is kept
+  take:       {kinds: ['sample'], dir: 'takes'},
   // A LANE takes every kind of clip there is, so opening one offers all of
   // them: what lands is a clip of whatever the file was (see
   // ui/lanes/LanesEditor.mediaData, engine/kinds/).  A whole stack

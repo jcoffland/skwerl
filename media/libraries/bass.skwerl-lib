@@ -1083,7 +1083,7 @@
               "layout": {
                 "x": 99,
                 "y": 67,
-                "width": 3,
+                "width": 4,
                 "height": 2
               },
               "resize": {
@@ -2425,7 +2425,8 @@
       "layout": {
         "width": 6,
         "height": 3
-      }
+      },
+      "id": "c2f9f2af-abfb-409d-86ff-09cb28f62608"
     }
   }
 }

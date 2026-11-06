@@ -20,6 +20,9 @@ import {keepWheel} from '../ui/pointer.js'
 // thing has one of its own (a bar transform is `±y`, and no icon says that).
 // What a pick MEANS is the caller's: the item comes back as it went in, so an
 // entry carries whatever the handler needs to act on it.
+//
+// The `button` slot replaces what the button shows, where a picture says it
+// better than an icon -- the account's avatar.
 // The list's own minimum, which is what deciding a side has to measure against
 const MIN_W = 180
 
@@ -106,9 +109,10 @@ export default {
 <template lang="pug">
 .drop-menu(:class="{open: show, on}")
   button.dm-button(:title="title || label", @click="toggle")
-    i.fa(v-if="icon", :class="icon")
-    span.dm-label(v-if="label") {{label}}
-    span.dm-caret ▾
+    slot(name="button")
+      i.fa(v-if="icon", :class="icon")
+      span.dm-label(v-if="label") {{label}}
+      span.dm-caret ▾
 
   .dm-list(ref="list", v-if="show", :class="{flip}", @click.stop,
     @wheel="keepWheel($event, $refs.list)")

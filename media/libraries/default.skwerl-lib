@@ -653,7 +653,8 @@
       "layout": {
         "width": 3,
         "height": 2
-      }
+      },
+      "id": "eb6b368c-c183-438b-b1ab-5a0fbb18b9b6"
     },
     "LFO": {
       "type": "compound",
@@ -1322,7 +1323,8 @@
       "layout": {
         "width": 2,
         "height": 2
-      }
+      },
+      "id": "153d4dae-2652-4fce-9c59-80fdcf6e40cd"
     },
     "Random LFO": {
       "type": "compound",
@@ -1945,7 +1947,8 @@
       "layout": {
         "width": 2,
         "height": 2
-      }
+      },
+      "id": "f5faba97-0100-47ea-b9ec-e1487f685277"
     },
     "Wavetable Osc": {
       "type": "compound",
@@ -2772,7 +2775,8 @@
       "layout": {
         "width": 4,
         "height": 2
-      }
+      },
+      "id": "a6170a18-f451-4f6f-b992-52451fd2995a"
     },
     "Wavetable LFO": {
       "type": "compound",
@@ -3512,7 +3516,8 @@
       "layout": {
         "width": 4,
         "height": 3
-      }
+      },
+      "id": "6c7ea391-191b-4a8e-8304-830e8f3b1817"
     },
     "Vel Ctrl": {
       "type": "compound",
@@ -3904,7 +3909,8 @@
       "layout": {
         "width": 1,
         "height": 1
-      }
+      },
+      "id": "57238b6a-2ce9-4b82-92b0-e488b5b4a6a0"
     },
     "Glide": {
       "type": "compound",
@@ -4302,7 +4308,8 @@
       "layout": {
         "width": 1,
         "height": 1
-      }
+      },
+      "id": "593e0871-6bbe-4996-9156-3b7db19b2828"
     },
     "0 to 1": {
       "type": "compound",
@@ -4419,7 +4426,8 @@
       "layout": {
         "width": 1,
         "height": 1
-      }
+      },
+      "id": "7d356ed5-8be0-4819-99fd-85625156aa4b"
     },
     "FM Unit": {
       "type": "compound",
@@ -5419,7 +5427,8 @@
       "layout": {
         "width": 2,
         "height": 1
-      }
+      },
+      "id": "373b8afc-52cf-4855-a842-dc01eadd03f0"
     }
   }
 }

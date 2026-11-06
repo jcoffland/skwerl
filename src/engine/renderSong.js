@@ -10,7 +10,7 @@
 // long it will be is not known ahead of it -- a song's end is a number of bars,
 // and what the tempo does through them is the graph's business -- so the header
 // goes out with an estimate and is rewritten with the truth at the end.  Chunk
-// 0 is keyed like any other, so writing it again replaces it (UserMedia).  A
+// 0 is keyed like any other, so writing it again replaces it (AssetStore).  A
 // compressed format cannot be muxed before its last packet, so that one arrives
 // whole and is written once.
 
@@ -18,7 +18,7 @@ import RenderWorkerURL from './RenderWorker.js?worker&url'
 import recordings, {RENDERS} from './RecordingStore.js'
 import resolveMedia    from './MediaResolve.js'
 import {expandRefs}    from './Libraries.js'
-import {stamp}         from './AutoRecorder.js'
+import {stamp}         from './mediaPath.js'
 import {findFormat}    from './encode.js'
 import {wavHeader}     from './wav.js'
 

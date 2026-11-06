@@ -9,7 +9,7 @@
 //
 //   node test/project.js
 import {packProject, unpackProject} from '../src/engine/projectFile.js'
-import {partsOf, isPart, partName}  from '../src/engine/projectParts.js'
+import {partsOf, isPart}  from '../src/engine/projectParts.js'
 import {check, done} from './lib/check.js'
 
 const PROJECT = {
@@ -79,9 +79,6 @@ check('...including one too small to compress',
 check('a part is told from an ordinary sample',
   isPart('user:sample/.part-samp-1-0.wav') &&
   !isPart('user:sample/kick.wav') && !isPart('disk:sample/kick.wav'))
-
-const made = partName('a/b')
-check('...and a generated name is one', isPart(`user:sample/${made}`), made)
 
 const graph = {components: {
   a: {type: 'Sampler', data: {src: 'user:sample/.part-a.wav'}},

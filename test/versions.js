@@ -3,24 +3,24 @@
 // to be opened and saved over the file, which keeps what it replaces (see
 // docs/Undo_and_Versions.md).
 //
-// IndexedDB is not in Node, so the store's own reads and writes are stubbed;
-// what runs is every line of policy over them.
+// On the real store (engine/AssetStore.js), over fake-indexeddb.
 //
 //   node test/versions.js
-import user     from '../src/engine/UserMedia.js'
-import registry, {versionURI} from '../src/engine/MediaRegistry.js'
+import 'fake-indexeddb/auto'
+import user     from '../src/engine/AssetStore.js'
+import registry, {versionURI, format, parse}
+  from '../src/engine/MediaRegistry.js'
 import {versionPath, stampOf, isVersion, hidden}
   from '../src/engine/mediaPath.js'
 import {thin}   from '../src/engine/versions.js'
 import {check, same, done} from './lib/check.js'
-import {memStore} from './lib/memStore.js'
 
 const HOUR = 3600e3, DAY = 24 * HOUR
 
-// The item store, in memory, with a clock that can be moved (see
-// lib/memStore.js).  From the real one: what the registry thins by is
-// Date.now().
+// The store's clock, which is what a version is stamped with, moved by hand.
+// What the registry thins by is Date.now() too.
 let now = Date.now() - 60e3
+Date.now = () => now
 
 
 
@@ -77,11 +77,13 @@ console.log('thinning')
 console.log('keep and open')
 
 {
-  const items = memStore(user, () => now)
   const uri   = 'user:project/songs/Song.skwerl'
+  const datas = async uri => Promise.all((await registry.versions(uri))
+    .map(v => registry.raw(versionURI(uri, v))))
+  const paths = async () => (await user.all('project')).map(i => i.path)
 
   await registry.keep('project', 'songs/Song.skwerl')
-  same('nothing there, nothing kept', items.size, 0)
+  same('nothing there, nothing kept', (await paths()).length, 0)
 
   await user.put('project', 'songs/Song.skwerl', 'one')
   now += 10e3
@@ -90,33 +92,35 @@ console.log('keep and open')
   now += 10e3
 
   let vs = await registry.versions(uri)
-  same('the save it replaced is a version', vs.map(v => v.data), ['one'])
+  same('the save it replaced is a version', await datas(uri), ['one'])
   same('...listed nowhere', (await registry.list(
     {source: 'user', kind: 'project'})).map(i => i.path), ['songs/Song.skwerl'])
 
   // History's Open reads the version, and nothing is written until a Save
   same('a version reads back', await registry.raw(versionURI(uri, vs[0])), 'one')
-  same('...and leaves the file be', items.get('songs/Song.skwerl').data, 'two')
+  same('...and leaves the file be', await registry.raw(uri), 'two')
 
   now += 10e3
   await registry.write('project', 'songs/Song.skwerl', 'one')
   vs = await registry.versions(uri)
-  same('saved over the file, it keeps what it replaced', vs.map(v => v.data),
+  same('saved over the file, it keeps what it replaced', await datas(uri),
     ['two', 'one'])
 
   await registry.removeVersion(uri, vs[0])
-  same('a version deleted is gone', (await registry.versions(uri))
-    .map(v => v.data), ['one'])
-  same('...and the file with it is not', items.get('songs/Song.skwerl').data, 'one')
+  same('a version deleted is gone', await datas(uri), ['one'])
+  same('...and the file with it is not', await registry.raw(uri), 'one')
 
   await user.put('project', 'songs/.session', 'session')
+  const id    = format('user', 'project', 'songs/Song.skwerl')
   const moved = await registry.move(uri, 'Tune.skwerl')
-  same('a rename takes the versions', (await registry.versions(moved))
-    .map(v => v.data), ['one'])
+  same('a rename takes the versions', await datas(moved), ['one'])
   same('...and leaves none behind', (await registry.versions(uri)).length, 0)
+  same('...and what it is called by is the same', moved, id)
+  same('...read back as where it is now', parse(id).path, 'Tune.skwerl')
 
   await registry.remove(moved)
-  same('a delete takes them too', [...items.keys()], ['songs/.session'])
+  same('a delete takes them too', await paths(), ['songs/.session'])
+  check('...and its uri reads back missing', parse(moved).missing)
 
   // Every write keeps, for a kind with versions -- an import, a Save Library
   // -- and none keeps the autosaved session, or a sample
@@ -127,9 +131,10 @@ console.log('keep and open')
   await user.put('sample', 'hit.wav', 'x')
   await registry.write('sample', 'hit.wav', 'y')
   same('a write keeps what it replaced',
-    (await registry.versions('user:project/Song.skwerl')).map(v => v.data), ['a'])
+    await datas('user:project/Song.skwerl'), ['a'])
   check('...but not the session\'s or a sample\'s',
-    ![...items.keys()].some(k => k.includes('.session~') || k.includes('.hit')))
+    !(await registry.versions('user:project/songs/.session')).length &&
+    !(await registry.versions('user:sample/hit.wav')).length)
 }
 
 done('versions')

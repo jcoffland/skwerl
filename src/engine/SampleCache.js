@@ -38,7 +38,9 @@ export async function cacheOf(uri) {
 
 
 // Whether the cache at `key` is no longer of what `uri` names.  A source that
-// cannot be reached is not gone: its cache stays.
+// cannot be reached is not gone: its cache stays.  Two copies of the same
+// bytes share one cache (see cacheKey), which goes with the one it was built
+// from; the other builds it again.
 async function stale(uri, key) {
   try {return cacheKey(uri, await registry.item(uri)) != key}
   catch (e) {return false}
@@ -52,7 +54,6 @@ export const forgetStale = () => forget(stale)
 
 // ...and as it happens: removed, moved or written again
 registry.onChange((source, kind, path) => {
-  if (kind == 'wavecache') return
   const changed = kind && format(source, kind, path)
 
   forget((uri, key) => (!changed || uri == changed) && stale(uri, key))

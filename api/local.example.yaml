@@ -1,0 +1,17 @@
+---
+# Copy to api/local.yaml (gitignored) and fill in.  Merged over skwerl.yaml.
+#
+# `*-redirect-base` is the address the BROWSER uses for the app -- the page's
+# origin, which in dev is Vite's.  The provider sends the browser back to the
+# PAGE, which finishes the sign-in (see engine/account.js), so the redirect to
+# register with it is that origin and the app's path: http://localhost:5183/
+options:
+  db-pass: ""
+
+  google-client-id: ""
+  google-client-secret: ""
+  google-redirect-base: http://<dev host>:5183
+
+  github-client-id: ""
+  github-client-secret: ""
+  github-redirect-base: http://<dev host>:5183

@@ -51,6 +51,32 @@ class MediaLibrary {
   }
 
 
+  // Every file's id, read once, so a shipped file is referred to as one of the
+  // user's own is (see server/assetIds.js, MediaRegistry.parse).  Without a
+  // server to ask there are none, and what ships is reached by path.
+  open() {return this.opening ??= this.readIds()}
+
+
+  async readIds() {
+    this.ids   = new Map     // id -> {kind, path}
+    this.paths = new Map     // kind/path -> id
+
+    try {
+      const rsp = await fetch(BASE + 'ids')
+      if (!rsp.ok) return
+
+      for (const [id, [kind, path]] of Object.entries(await rsp.json())) {
+        this.ids.set(id, {kind, path})
+        this.paths.set(`${kind}/${path}`, id)
+      }
+    } catch (e) {console.log(`No shipped media ids: ${e.message}`)}
+  }
+
+
+  idOf(kind, path) {return this.paths?.get(`${kind}/${path}`)}
+  locate(id)       {return this.ids?.get(id)}
+
+
   // [{path, size, mtime}], sorted, paths relative to the kind's root
   list(kind) {
     return this.lists[kind] ??= this.fetch('list', kind)

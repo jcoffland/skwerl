@@ -1,53 +1,23 @@
 import registry, {parse, baseName, format} from './MediaRegistry.js'
-import {saveStream} from './mediaSave.js'
+import {stamp} from './mediaPath.js'
 
-// Media a project owns rather than references.
-//
-// A Sampler that has recorded something holds audio no library item points at,
-// and the project cannot reference its way there -- so it has to be carried.
-// It is kept as an ordinary user sample under a dotted name, which is what
-// keeps it out of the library listing (see mediaPath.hidden), and referenced by
-// `data.src` like any other sample.  Nothing in MediaResolve or the worker has
-// to know the difference.
-//
-// That covers this browser.  Getting it onto another one is what the .skwerl
-// container is for: saving collects these into the file and opening puts them
-// back (see projectFile.js).
+// Media a project owned rather than referenced -- what there was before a
+// Sampler's take had to be saved by name (Joseph, 2026-11-05).  A take kept
+// then became an ordinary user sample under a dotted name, out of every
+// listing, carried in the .skwerl file under `parts/` and put back on open
+// (see projectFile.js).  Nothing makes one now: a take is saved into `takes/`
+// or dropped (see SampleFace.keepTake), and a project refers to it like any
+// sample.  What is here reads the old ones, and brings them out into the open.
 
 // A dotted BASENAME is what is hidden, not a dotted folder
 const PREFIX = '.part-'
 const KIND   = 'sample'
-
-let seq = 0
+const PART   = /^\.part-(.+)-(\d+)-\d+\.wav$/
 
 
 export const isPart = uri => {
   const at = parse(uri)
   return at?.source == 'user' && baseName(at.path).startsWith(PREFIX)
-}
-
-
-// A name no other component's part can collide with, including across a copy of
-// the component that brought its own
-export const partName = id =>
-  `${PREFIX}${String(id).replace(/[^\w-]/g, '_')}-${Date.now()}-${seq++}.wav`
-
-
-// Store one and hand back the uri to reference it by.  Straight to `user`, not
-// through registry.put: this is the app's own bookkeeping and there is nothing
-// for the overwrite hook to ask about.
-export async function putPart(name, blob, meta = {}) {
-  await registry.write(KIND, name, blob, {mime: 'audio/wav', ...meta})
-
-  return format('user', KIND, name)
-}
-
-
-// ...and one written as it is read, for a take too long to hold: its pages are
-// on disk already and the wav is built from them in chunks (see mediaSave.
-// saveStream, sampleStream.streamStore)
-export function putPartStream(name, blocks, info) {
-  return saveStream(KIND, name, blocks, info)
 }
 
 
@@ -99,4 +69,25 @@ export async function installParts(parts) {
     await registry.write(KIND, name, blob, {mime: 'audio/wav'})
 
   return parts.size
+}
+
+
+// Every part there is, moved into `takes/` where it can be seen and deleted,
+// named for the component and the time it was recorded.  Its id keeps every
+// reference to it.  Run on every start: an old project file opened since has
+// put its parts back in hidden.
+export async function partsToTakes() {
+  let n = 0
+
+  for (const item of await registry.store().all(KIND)) {
+    const m = PART.exec(baseName(item.path))
+    if (!item.done || !m) continue
+
+    const dest = await registry.free(KIND,
+      `takes/${m[1]} ${stamp(new Date(+m[2]))}.wav`)
+    await registry.move(format('user', KIND, item.path), dest)
+    n++
+  }
+
+  return n
 }

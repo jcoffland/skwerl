@@ -38,6 +38,7 @@ import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf} from './layout.js'
 import {barBeats, beatsFor} from './MusicalTime.js'
+import {fixRefs}  from './mediaRefs.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -1052,6 +1053,9 @@ function fixEditorPrefs(config) {
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
 export function upgradeConfig(config, song) {
+  // A reference by path to the user's own, which a move breaks, as its id
+  // (see docs/Storage.md).  Short-lived: Joseph's files are the only ones.
+  fixRefs(config)
   fixLayout(config)
   reportSeqFaces(config)
   upgradeGraph(config?.data?.graph, song)

@@ -2,6 +2,7 @@ import fs   from 'fs'
 import path from 'path'
 import {resolve, shipped} from './media.js'
 import {PREVIEW, preview} from './MediaServer.js'
+import {shippedIds} from './assetIds.js'
 
 // A build has no backend, so the three routes MediaServer.js answers are
 // emitted as static files under dist/media.  The client (MediaLibrary.js)
@@ -21,6 +22,9 @@ function write(file, bytes) {
 
 function emit(out) {
   const dir = path.join(out, 'media')
+
+  // The ids of what ships, as the dev server's `ids` route answers them
+  write(path.join(dir, 'ids'), JSON.stringify(shippedIds()))
 
   for (const [kind, files] of Object.entries(shipped())) {
     write(path.join(dir, 'list', kind), JSON.stringify({kind, files}))

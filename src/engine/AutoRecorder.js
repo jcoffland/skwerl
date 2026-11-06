@@ -1,5 +1,6 @@
 import RecordingStore, {MIN_SECONDS}     from './RecordingStore.js'
 import AudioRecorder, {recordFormat}    from './AudioRecorder.js'
+import {stamp}                         from './mediaPath.js'
 
 // Records the whole time the engine runs, so nothing played is ever lost.  The
 // capture itself is AudioRecorder's job; what lives here is the policy:
@@ -25,17 +26,6 @@ const AHEAD   = 300      // s of the take that must still fit
 const FLOOR   = 64 << 20 // bytes that must still fit, however slow the take
 const GUARD   = 6        // check the quota every N chunks
 const EVENTS  = ['pointerdown', 'keydown', 'wheel']
-
-
-// Names end up as filenames, so no colons.  The dialog shows the stored epoch
-// rather than parsing this back.  An offline render names its clip the same way.
-export const stamp = () => {
-  const d = new Date
-  const p = n => String(n).padStart(2, '0')
-
-  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
-    `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`
-}
 
 
 export default class AutoRecorder {

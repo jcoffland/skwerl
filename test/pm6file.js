@@ -9,7 +9,7 @@ import {join} from 'path'
 import {WORK} from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
 
-const {default: user}     = await import(join(WORK, 'engine/UserMedia.js'))
+const {default: user}     = await import(join(WORK, 'engine/AssetStore.js'))
 const {default: resolveMedia, forgetHeld} =
   await import(join(WORK, 'engine/MediaResolve.js'))
 const {DROP_COMP, mediaData} = await import(join(WORK, 'engine/mediaDrop.js'))

@@ -22,7 +22,7 @@ register('./lib/vueScript.mjs', import.meta.url,
 const load = async p => (await import(join(WORK, p))).default
 const lib  = p => import(join(WORK, p))
 
-const user     = await load('engine/UserMedia.js')
+const user     = await load('engine/AssetStore.js')
 const registry = await load('engine/MediaRegistry.js')
 const {savableFor}    = await lib('engine/mediaSave.js')
 const {nesFile, blankPreset, blankLayer} = await lib('algo/nesInst.js')

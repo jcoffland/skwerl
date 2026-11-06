@@ -1,6 +1,7 @@
 import disk from './MediaLibrary.js'
-import user from './UserMedia.js'
-import {baseName, isDir, hidden, versionPath, stampOf} from './mediaPath.js'
+import user from './AssetStore.js'
+import {baseName, dirOf, joinPath, stemName, isDir, hidden}
+  from './mediaPath.js'
 import {thin} from './versions.js'
 import {KINDS} from './mediaKinds.js'
 
@@ -30,10 +31,28 @@ const URI = /^(\w+):(\w+)\/(.+)$/
 
 // `disk:wavetable/cymatics/Bass/Growl 01.wav`.  A bare path is a disk wavetable:
 // it is how every project written so far stores one.
+//
+// The user's own and what ships are `asset:<kind>/<id>`, and read back as where
+// that asset is NOW -- so a reference survives the item being moved or renamed
+// (see docs/Storage.md).  An id neither has reads back with the id for a path,
+// which no store has, and `missing` -- and `gone`, the path it had, where it
+// was deleted here.
 export function parse(uri) {
   if (!uri) return null
 
   const m = URI.exec(uri)
+  if (m?.[1] == 'asset' && KINDS[m[2]]) {
+    const mine = user.locate(m[3])
+    if (mine?.path != undefined)
+      return {source: 'user', kind: mine.kind, path: mine.path, id: m[3]}
+
+    const ship = disk.locate(m[3])
+    if (ship) return {source: 'disk', kind: ship.kind, path: ship.path, id: m[3]}
+
+    return {source: 'user', kind: m[2], path: m[3], id: m[3], missing: true,
+      gone: mine?.gone}
+  }
+
   if (m && providers[m[1]] && KINDS[m[2]])
     return {source: m[1], kind: m[2], path: m[3]}
 
@@ -41,7 +60,30 @@ export function parse(uri) {
 }
 
 
-export const format = (source, kind, path) => `${source}:${kind}/${path}`
+// ...and back.  An item with an id is named by it, wherever it is.
+export function format(source, kind, path) {
+  const id = providers[source]?.idOf?.(kind, path)
+  return id ? `asset:${kind}/${id}` : `${source}:${kind}/${path}`
+}
+
+
+// A reference by path, as its id: what a file saved before there were ids
+// holds (see upgrade.fixRefs) -- `user:` and `disk:` uris, and the bare path an
+// old project meant a shipped wavetable by.  One with no id, as it was.
+export function idRef(uri) {
+  if (typeof uri != 'string' || uri.startsWith('asset:')) return uri
+
+  const at = parse(uri)
+  const to = format(at.source, at.kind, at.path)
+  return to.startsWith('asset:') ? to : uri
+}
+
+
+// Why a reference reads nothing, in words
+function missing(at) {
+  return new Error(at.gone ? `${baseName(at.gone)} was deleted`
+    : `Not in this library: a ${at.kind}`)
+}
 
 // One of a file's earlier versions, where it is read (see MediaRegistry.versions)
 export function versionURI(uri, version) {
@@ -80,7 +122,7 @@ export function parseQuery(query) {
 
 // Group a flat listing into {name, path, dirs, files} for a folder view.  A
 // folder marker makes the folder it names and nothing else, which is how an
-// empty one is reached at all (see UserMedia.mkdir).
+// empty one is reached at all (see AssetStore.mkdir).
 export function tree(files) {
   const root = {name: '', path: '', dirs: [], files: []}
 
@@ -116,6 +158,11 @@ class MediaRegistry {
     // it goes away when there is one library (see docs/Storage.md).
     this.defaultSource = 'user'
   }
+
+
+  // The user's library open and what ships named, which is what the uris are
+  // read through
+  ready() {return Promise.all([user.open(), disk.open()])}
 
 
   store(source = this.defaultSource) {
@@ -187,8 +234,10 @@ class MediaRegistry {
 
   // --- One item ------------------------------------------------------------
   raw(uri) {
-    const {source, kind, path} = parse(uri)
-    return this.store(source).load(kind, path)
+    const at = parse(uri)
+    if (at.missing) return Promise.reject(missing(at))
+
+    return this.store(at.source).load(at.kind, at.path)
   }
 
 
@@ -269,74 +318,61 @@ class MediaRegistry {
   }
 
 
-  // A file's versions go with it (see keep)
+  // A file's versions go with it: they are its own (see AssetStore)
   async remove(uri) {
     const {source, kind, path} = parse(uri)
-    const store = this.writeStore(source)
-
-    for (const v of await this.versions(uri)) await store.remove(kind, v.path)
-    return store.remove(kind, path)
+    return this.writeStore(source).remove(kind, path)
   }
 
 
   // --- Versions ------------------------------------------------------------
-  // What a file was each time it was saved, newest first.  Hidden records of
-  // the same kind beside it (see mediaPath.versionPath), so one file is all a
-  // listing shows, and a folder moved or a workspace exported takes them along
-  // without being told.
+  // What a file was each time it was saved, newest first, each read at a
+  // dotted path beside it (see mediaPath.versionPath).  A source that ships
+  // things has none.
   async versions(uri) {
     const {source, kind, path} = parse(uri)
-    const all = await this.store(source).all?.(kind) ?? []
-
-    return all.map(i => ({...i, stamp: stampOf(path, i.path)}))
-      .filter(i => i.done && i.stamp != undefined)
-      .sort((a, b) => b.stamp - a.stamp)
+    return await this.store(source).versions?.(kind, path) ?? []
   }
 
 
   // ...and one of them gone for good
   removeVersion(uri, version) {
-    const {source, kind} = parse(uri)
-    return this.writeStore(source).remove(kind, version.path)
+    const {source, kind, path} = parse(uri)
+    return this.writeStore(source).dropVersion(kind, path, version.stamp)
   }
 
 
   // Before a save overwrites: what stands there becomes a version, stamped
   // with when it was saved, and the versions are thinned (see versions.thin).
+  // The store keeps the blob it already has; nothing is read.
   async keep(kind, path, source) {
-    const store = this.writeStore(source)
-    const item  = await store.get(kind, path)
-    if (!item?.done) return
-
-    await this.addVersion(kind, path, item.mtime,
-      () => store.load(kind, path), item.meta, source)
+    const item = await this.writeStore(source).get(kind, path)
+    if (item?.done) await this.addVersion(kind, path, item.mtime, null, null,
+      source)
   }
 
 
   // A version of `path` as it was at `stamp`, and the versions thinned.  `read`
-  // gives the data, and is only asked when there is no version at that stamp
-  // yet.  Also for a document that is not a stored file of its own: a library
-  // entry lives in its library's (see Libraries.keepEntry).
+  // gives the data, where it is not what the file holds now: a document that
+  // is not a stored file of its own -- a library entry lives in its library's
+  // (see Libraries.keepEntry).
   async addVersion(kind, path, stamp, read, meta, source) {
     const store = this.writeStore(source)
+    await store.addVersion(kind, path, stamp, read, meta ?? {})
 
-    // One save, one version: a stamp already kept is this very save
-    const at = versionPath(path, stamp)
-    if (!await store.get(kind, at))
-      await store.put(kind, at, await read(), meta)
-
-    const all  = await this.versions(format(source ?? this.defaultSource,
-      kind, path))
+    const all  = await store.versions(kind, path)
     const kept = new Set(thin(all.map(v => v.stamp)))
 
     for (const v of all)
-      if (!kept.has(v.stamp)) await store.remove(kind, v.path)
+      if (!kept.has(v.stamp)) await store.dropVersion(kind, path, v.stamp)
   }
 
 
   // Somewhere else in the same kind.  What an item IS does not change with the
-  // folder it sits in, and a project references it by uri -- so a move breaks
-  // that reference exactly as a rename would.
+  // folder it sits in, and one of the user's own is referred to by its id, so
+  // nothing that refers to it notices -- unless it is referred to by path (an old
+  // project's `user:` uri), which a move breaks as it always did.
+  //
   // A move can land on something, so it asks the same question a save does and
   // in the same place (see put).  Null means it was declined, so a caller can
   // tell that from a move that happened.
@@ -349,18 +385,15 @@ class MediaRegistry {
     if (dest == path) return uri
 
     const store = this.writeStore(source)
-    const to    = format(source, kind, dest)
 
     if (await this.exists(kind, dest, source)) {
       if (this.confirm && !await this.confirm(kind, dest)) return null
-      await this.remove(to)
+      await this.remove(format(source, kind, dest))
     }
 
-    for (const v of await this.versions(uri))
-      await store.move(kind, v.path, versionPath(dest, v.stamp))
     await store.move(kind, path, dest)
 
-    return to
+    return format(source, kind, dest)
   }
 
 
@@ -399,6 +432,20 @@ class MediaRegistry {
     for (const job of jobs) await store.move(kind, job.from, job.to)
 
     return jobs.length
+  }
+
+
+  // A name nothing has, beside the one asked for: `kick.wav`, else `kick 2.wav`
+  async free(kind, path, source) {
+    if (!await this.exists(kind, path, source)) return path
+
+    const name = baseName(path), stem = stemName(path)
+    const ext  = name.slice(stem.length)
+
+    for (let i = 2; ; i++) {
+      const next = joinPath(dirOf(path), `${stem} ${i}${ext}`)
+      if (!await this.exists(kind, next, source)) return next
+    }
   }
 
 

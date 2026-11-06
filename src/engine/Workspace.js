@@ -63,16 +63,21 @@ function readPrefs() {
 }
 
 
-// Every stored item, as the manifest records it.  Sizes come from the item
-// records, so this costs nothing: no data is read.
+// Every stored item, as the manifest records it, and each of its versions at
+// the dotted path it is read and written at (see AssetStore).  Sizes come from
+// the records, so this costs nothing: no data is read.
 async function contents() {
   const out = []
+  const add = (kind, item) => out.push({file: `${kind}/${item.path}`, kind,
+    path: item.path, id: item.id, size: item.size, mtime: item.mtime,
+    meta: item.meta})
 
   for (const kind of Object.keys(KINDS))
-    for (const item of await store().all(kind))
-      if (item.done)
-        out.push({file: `${kind}/${item.path}`, kind, path: item.path,
-          size: item.size, mtime: item.mtime, meta: item.meta})
+    for (const item of await store().all(kind)) {
+      if (item.done && !item.holder) add(kind, item)
+      if (item.versions?.length)
+        for (const v of await store().versions(kind, item.path)) add(kind, v)
+    }
 
   return out
 }
@@ -177,9 +182,11 @@ export async function importSpace(space, opts = {}, prog = null) {
     if (prog?.stopped()) throw new Error('Import cancelled')
     prog?.set(i / list.length, `Reading ${item.path}`)
 
+    // Under the id it had, so what referred to it there finds it here
     const data = await space.zip.blobOf(item.file)
     await store().put(item.kind, item.path,
-      KINDS[item.kind].text ? await data.text() : data, item.meta || {})
+      KINDS[item.kind].text ? await data.text() : data, item.meta || {},
+      {id: item.id, mtime: item.mtime})
   }
 
   if (opts.settings)

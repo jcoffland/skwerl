@@ -19,3 +19,7 @@ test/.work-*
 
 # Test audio, made by test/media.sh
 test/.media
+
+# The server's secrets: database, OAuth, object storage (see api/README.md)
+/api/local.yaml
+/api/minio.env

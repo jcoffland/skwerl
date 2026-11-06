@@ -1,6 +1,6 @@
 // The user's library store, in memory: IndexedDB is not in Node, so a test of
 // what is written and read back stubs the store's own reads and writes on
-// `user` (engine/UserMedia.js), and every line of policy over them runs.
+// `user` (engine/AssetStore.js), and every line of policy over them runs.
 // `clock` is what an item's mtime is, for a test that moves time.
 //
 //   const items = memStore(user)

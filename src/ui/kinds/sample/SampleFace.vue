@@ -11,10 +11,13 @@ import BankTools    from '../../BankTools.vue'
 import sampleBanks  from './sampleBanks.js'
 import elBox        from '../../elBox.js'
 import WaveFile     from '../../../algo/WaveFile.js'
-import registry, {parse, stemName} from '../../../engine/MediaRegistry.js'
+import registry, {parse, format, stemName}
+  from '../../../engine/MediaRegistry.js'
 import sampleBag    from './sampleBag.js'
-import resolveMedia, {audition}    from '../../../engine/MediaResolve.js'
-import {partName, putPart, putPartStream} from '../../../engine/projectParts.js'
+import resolveMedia, {audition, staleComp}
+  from '../../../engine/MediaResolve.js'
+import {WAV}          from '../../../engine/mediaFormats.js'
+import {stamp}        from '../../../engine/mediaPath.js'
 import {takeStore, HOLD_SECONDS} from '../../../engine/samplePages.js'
 import {saveStream}  from '../../../engine/mediaSave.js'
 import {streamStore} from '../../../engine/sampleStream.js'
@@ -115,9 +118,9 @@ export default {
     },
 
 
-    // A take is kept when the record button lets go.  Until then it lives only
-    // in the worker, which is the one thing in a project nothing else holds a
-    // copy of -- so this is where it becomes something a save can carry.
+    // A take is kept or dropped when the record button lets go.  Until then it
+    // lives only in the worker, which is the one thing in a project nothing
+    // else holds a copy of.
     recording(now, was) {
       if (was && !now) this.keepTake()
     },
@@ -451,10 +454,10 @@ export default {
 
     // --- Saving -----------------------------------------------------------
     // --- Recording ----------------------------------------------------------
-    // What was just recorded, written where the project can reach it.  It goes
-    // in as an ordinary hidden sample and is pointed at by `src`, so from here
-    // on it resolves exactly as a library sample does and the worker needs no
-    // route of its own (see projectParts.js).
+    // What was just recorded is kept by saving it, and only so: the save dialog
+    // opens on `takes/`, and a take not saved is gone -- the component goes
+    // back to what it had (Joseph, 2026-11-05).  Saved, it is a sample like any
+    // other, which a project refers to by id and an export carries.
     //
     // The edits and the values go with it: they described what to do to the
     // sample that was loaded before, and a take is not that sample.
@@ -462,16 +465,23 @@ export default {
     // from the store rather than handed over: twelve hours of it never exists
     // in one piece (see engine/samplePages.js, sampleStream.streamStore).
     async keepTake() {
+      const dest = await this.$root.openBrowser({mode: 'save', place: 'take',
+        name: `${this.$root.project} take ${stamp()}`, formats: [WAV]})
+
+      if (!dest) {
+        staleComp(this.compID)
+        return resolveMedia(this.$root.graph, this.$root.engine)
+      }
+
       this.busy    = true
       this.keeping = true
 
       try {
-        const name  = partName(this.compID)
         const store = await takeStore(this.compID)
         let uri = null
 
         if (store)
-          uri = await putPartStream(name, streamStore(store),
+          uri = await saveStream(dest.kind, dest.path, streamStore(store),
             {rate: store.rate, channels: store.channels,
               frames: store.length})
 
@@ -481,14 +491,16 @@ export default {
           const dump = await this.$root.engine.dump(this.compID)
           if (!dump?.channels?.[0]?.length) return
 
-          uri = await putPart(name,
+          await registry.write(dest.kind, dest.path,
             new Blob([WaveFile.write(dump.channels, dump.rate)]),
-            {rate: dump.rate, channels: dump.channels.length,
-              sec: dump.channels[0].length / dump.rate})
+            {mime: 'audio/wav', rate: dump.rate,
+              channels: dump.channels.length,
+              sec: dump.channels[0].length / dump.rate}, dest.source)
+          uri = format(dest.source, dest.kind, dest.path)
         }
 
-        this.commit({src: uri, name: 'recording', edits: [], params: {}},
-          'keep recording')
+        this.commit({src: uri, name: stemName(dest.path), edits: [],
+          params: {}}, 'keep recording')
 
       } catch (e) {
         this.$root.message(`Could not keep the recording: ${e.message}`)

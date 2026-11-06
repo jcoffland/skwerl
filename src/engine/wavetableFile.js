@@ -1,6 +1,6 @@
 import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
-import registry, {parse, isWaveDoc, stemName} from './MediaRegistry.js'
+import registry, {parse, isWaveDoc, stemName, idRef} from './MediaRegistry.js'
 import {docOf, docFile, RAW_SIZE} from './frameDoc.js'
 import {docFromSamples, docSamples} from './wtWave.js'
 import {bytesToBase64, base64ToBytes} from '../algo/util.js'
@@ -28,7 +28,8 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 const DEPTH = 4
 
 
-// A file's items as it writes them, references unfollowed and a .wav's bytes
+// A file's items as it writes them, references unfollowed -- one by path to
+// the user's own read as its id (see MediaRegistry.idRef) -- and a .wav's bytes
 // as they are.  `path` says which format.
 export function itemsOf(path, bytes) {
   const name = stemName(path)
@@ -37,7 +38,11 @@ export function itemsOf(path, bytes) {
   const file = JSON.parse(new TextDecoder().decode(bytes))
   if (!Array.isArray(file?.items)) return [{name, frames: file?.frames}]
 
-  return file.items.map((it, i) => ({...it, name: it?.name || `${name} ${i + 1}`}))
+  return file.items.map((it, i) => {
+    const out = {...it, name: it?.name || `${name} ${i + 1}`}
+    if (it?.src) out.src = idRef(it.src)
+    return out
+  })
 }
 
 

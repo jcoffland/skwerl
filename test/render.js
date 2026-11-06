@@ -10,6 +10,9 @@
 // project's own graph, so every connection into or out of a linked compound was
 // dropped on load -- "Failed to add connection ... reading 'outputs'" -- and the
 // clip came out missing whatever the library provided.
+// A library added is written back once its entries have ids (see
+// Libraries.add), and that write wants somewhere to go
+import 'fake-indexeddb/auto'
 import {join} from 'path'
 import {installGlobals, Engine, summarize, WORK} from './lib/harness.js'
 import {compound} from './lib/graphs.js'

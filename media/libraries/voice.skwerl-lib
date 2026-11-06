@@ -1,2781 +1,2784 @@
 {
- "library": "voice",
- "version": "1.0",
- "components": {
-  "Delay Lama": {
-   "type": "compound",
-   "name": "Delay Lama",
-   "cat": "instrument",
-   "width": 6,
-   "height": 3,
-   "resize": {
-    "minX": 4,
-    "minY": 2,
-    "maxX": 20,
-    "maxY": 12
-   },
-   "inputs": {
-    "breath": {
-     "type": "scalar",
-     "value": 0.13599990844726564
-    },
-    "bw": {
-     "type": "scalar",
-     "value": 1
-    },
-    "shift": {
-     "type": "scalar",
-     "value": 0
-    },
-    "grain": {
-     "type": "scalar",
-     "value": 0.02
-    },
-    "vibrato": {
-     "type": "scalar",
-     "value": 0.016666666666666666
-    },
-    "vibRate": {
-     "type": "signal",
-     "value": 1.4
-    },
-    "drift": {
-     "type": "scalar",
-     "value": 0
-    },
-    "glide": {
-     "type": "scalar",
-     "value": 0.1
-    },
-    "fall": {
-     "type": "scalar",
-     "value": 0.1
-    },
-    "rise": {
-     "type": "scalar",
-     "value": 0.0018
-    },
-    "attack": {
-     "type": "signal",
-     "value": 0.002
-    },
-    "decay": {
-     "type": "signal",
-     "value": 0
-    },
-    "sustain": {
-     "type": "signal",
-     "value": 1
-    },
-    "release": {
-     "type": "signal",
-     "value": 0
-    },
-    "delayL": {
-     "type": "signal",
-     "value": 0
-    },
-    "delayR": {
-     "type": "signal",
-     "value": 0
-    },
-    "feedback": {
-     "type": "signal",
-     "value": 0
-    },
-    "steps": {
-     "type": "scalar",
-     "value": 1
-    },
-    "mix": {
-     "type": "signal",
-     "value": 0.24399993896484373
-    },
-    "damp": {
-     "type": "scalar",
-     "value": 15000
-    },
-    "vowel": {
-     "type": "scalar",
-     "value": -0.07334813531839623
-    },
-    "register": {
-     "type": "scalar",
-     "value": 0.4934547581013236
-    },
-    "mode": {
-     "type": "enum"
-    },
-    "mode2": {
-     "type": "enum"
-    },
-    "table": {
-     "type": "enum",
-     "value": "lama"
-    },
-    "pitch": {
-     "type": "scalar",
-     "value": 0.2852935791015625
-    },
-    "padGate": {
-     "type": "scalar",
-     "value": 0
-    },
-    "gate2": {
-     "type": "scalar",
-     "value": 0
-    },
-    "note": {
-     "type": "note"
-    }
-   },
-   "outputs": {
-    "audio": {
-     "type": "audio"
-    }
-   },
-   "ui": [
-    {
-     "ui": "panel",
-     "color": "rgba(200, 150, 255, 0.10)",
-     "border": "rgba(200, 150, 255, 0.30)",
-     "units": "px",
-     "l": 152,
-     "t": -1,
-     "w": 162,
-     "h": 145,
-     "r": null,
-     "b": null
-    },
-    {
-     "ui": "panel",
-     "color": "rgba(255, 130, 130, 0.10)",
-     "border": "rgba(255, 130, 130, 0.30)",
-     "units": "px",
-     "l": 319,
-     "t": 78,
-     "w": 165,
-     "h": 65,
-     "r": null,
-     "b": null
-    },
-    {
-     "ui": "panel",
-     "color": "rgba(150, 225, 160, 0.10)",
-     "border": "rgba(150, 225, 160, 0.30)",
-     "units": "px",
-     "l": 264,
-     "t": null,
-     "w": 218,
-     "h": 65,
-     "r": null,
-     "b": 8
-    },
-    {
-     "ui": "panel",
-     "color": "rgba(120, 190, 255, 0.10)",
-     "border": "rgba(120, 190, 255, 0.30)",
-     "units": "px",
-     "l": 151,
-     "t": null,
-     "w": 108,
-     "h": 65,
-     "r": null,
-     "b": 8
-    },
-    {
-     "ui": "panel",
-     "color": "rgba(120, 190, 255, 0.10)",
-     "border": "rgba(120, 190, 255, 0.30)",
-     "units": "px",
-     "l": 319,
-     "t": -1,
-     "w": 165,
-     "h": 65,
-     "r": null,
-     "b": null
-    },
-    {
-     "ui": "xypad",
-     "l": 2,
-     "t": 2,
-     "w": 140,
-     "h": 110,
-     "units": "px",
-     "r": null,
-     "b": null,
-     "input": "pitch",
-     "more": [
-      {
-       "input": "vowel",
-       "ref": {
-        "id": "pad",
-        "port": "y"
-       }
-      },
-      {
-       "input": "gate2",
-       "ref": {
-        "id": "pad",
-        "port": "gate"
-       }
-      }
-     ],
-     "ref": {
-      "id": "pad",
-      "port": "x"
-     },
-     "bipolar": "padPolar",
-     "gate": "padGate"
-    },
-    {
-     "ui": "knob",
-     "input": "breath",
-     "label": "Breath",
-     "ref": {
-      "id": "fof",
-      "port": "breath"
-     },
-     "l": null,
-     "t": 0,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 276,
-     "b": null,
-     "default": 0.1
-    },
-    {
-     "ui": "knob",
-     "input": "bw",
-     "label": "Width",
-     "ref": {
-      "id": "fof",
-      "port": "bw"
-     },
-     "l": null,
-     "t": 0,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 221,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "shift",
-     "label": "Formant",
-     "ref": {
-      "id": "fof",
-      "port": "shift"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 220,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "grain",
-     "label": "Grain",
-     "ref": {
-      "id": "fof",
-      "port": "grain"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 165,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "vibrato",
-     "label": "Vibrato",
-     "ref": {
-      "id": "vdp",
-      "port": "value"
-     },
-     "min": 0.016666666666666666,
-     "max": 0.25,
-     "l": null,
-     "t": 0,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 110,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "vibRate",
-     "label": "Vib Rate",
-     "ref": {
-      "id": "vhz",
-      "port": "freq"
-     },
-     "min": 0.1,
-     "max": 20,
-     "l": null,
-     "t": 0,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 55,
-     "b": null,
-     "default": 1.4
-    },
-    {
-     "ui": "knob",
-     "input": "drift",
-     "label": "Wander",
-     "ref": {
-      "id": "vib",
-      "port": "drift"
-     },
-     "l": null,
-     "t": 0,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 0,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "glide",
-     "label": "Glide",
-     "ref": [
-      {
-       "id": "gl",
-       "port": "up"
-      },
-      {
-       "id": "vs",
-       "port": "up"
-      }
-     ],
-     "max": 4,
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 276,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "fall",
-     "label": "Fall",
-     "ref": [
-      {
-       "id": "gl",
-       "port": "down"
-      },
-      {
-       "id": "vs",
-       "port": "down"
-      }
-     ],
-     "max": 4,
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 221,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "rise",
-     "label": "Rise",
-     "ref": {
-      "id": "fof",
-      "port": "attack"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 275,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "attack",
-     "label": "Attack",
-     "ref": {
-      "id": "env",
-      "port": "attack"
-     },
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 165,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "decay",
-     "label": "Decay",
-     "ref": {
-      "id": "env",
-      "port": "decay"
-     },
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 110,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "sustain",
-     "label": "Sustain",
-     "ref": {
-      "id": "env",
-      "port": "sustain"
-     },
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 55,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "release",
-     "label": "Release",
-     "ref": {
-      "id": "env",
-      "port": "release"
-     },
-     "l": null,
-     "t": 162,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 0,
-     "b": null
-    },
-    {
-     "ui": "knob",
-     "input": "delayL",
-     "label": "Delay L",
-     "ref": {
-      "id": "dly",
-      "port": "delayL"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 110,
-     "b": null,
-     "default": 0.2
-    },
-    {
-     "ui": "knob",
-     "input": "delayR",
-     "label": "Delay R",
-     "ref": {
-      "id": "dly",
-      "port": "delayR"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 55,
-     "b": null,
-     "default": 0.2
-    },
-    {
-     "ui": "knob",
-     "input": "feedback",
-     "label": null,
-     "ref": {
-      "id": "dly",
-      "port": "feedback"
-     },
-     "l": null,
-     "t": 80,
-     "w": 55,
-     "h": 60,
-     "units": "px",
-     "r": 0,
-     "b": null,
-     "default": 0.1
-    },
-    {
-     "ui": "sigplot",
-     "state": "wave",
-     "ref": {
-      "id": "fof",
-      "port": "wave"
-     },
-     "l": 2,
-     "t": null,
-     "w": 140,
-     "h": 80,
-     "units": "px",
-     "r": null,
-     "b": 6
-    },
-    {
-     "ui": "button",
-     "input": "steps",
-     "label": "steps",
-     "ref": {
-      "id": "fof",
-      "port": "steps"
-     },
-     "l": null,
-     "t": 3,
-     "w": 55,
-     "h": 30,
-     "units": "px",
-     "r": 172,
-     "b": null
-    },
-    {
-     "ui": "port",
-     "output": "audio",
-     "ref": {
-      "id": "dly",
-      "port": "audio"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "r": -10,
-     "t": 6
-    },
-    {
-     "ui": "port",
-     "input": "note",
-     "ref": {
-      "id": "note-split",
-      "port": "note"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 6
-    },
-    {
-     "ui": "port",
-     "input": "mix",
-     "ref": {
-      "id": "dly",
-      "port": "mix"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 42
-    },
-    {
-     "ui": "port",
-     "input": "damp",
-     "ref": {
-      "id": "dly",
-      "port": "damp"
-     },
-     "units": "px",
-     "w": 8,
-     "h": 8,
-     "l": -10,
-     "t": 60
-    },
-    {
-     "ui": "select",
-     "ref": {
-      "id": "fof",
-      "port": "table"
-     },
-     "units": "px",
-     "l": 256,
-     "t": 33,
-     "w": 55,
-     "h": 30,
-     "input": "table",
-     "r": null,
-     "b": null,
-     "choices": null,
-     "default": "lama"
-    },
-    {
-     "ui": "fader",
-     "input": "register",
-     "label": "Head",
-     "units": "px",
-     "ref": {
-      "id": "fof",
-      "port": "register"
-     },
-     "l": 2,
-     "t": 118,
-     "w": 140,
-     "h": 30,
-     "r": null,
-     "b": null,
-     "default": 0.5
-    },
-    {
-     "ui": "port",
-     "input": "padGate",
-     "units": "px",
-     "ref": {
-      "id": "pad",
-      "port": "gate"
-     },
-     "l": -10,
-     "t": 78,
-     "w": 8,
-     "h": 8
-    }
-   ],
-   "data": {
-    "graph": {
-     "components": {
-      "gl": {
-       "inputs": {
-        "signal": {
-         "type": "signal",
-         "bypass": "signal"
-        },
-        "up": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0,
-         "max": 20,
-         "default": 0.1,
-         "format": "duration",
-         "value": 0.1
-        },
-        "down": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0,
-         "max": 20,
-         "default": 0.1,
-         "format": "duration",
-         "value": 0.1
-        },
-        "log": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 1
-        },
-        "mode": {
-         "type": "enum",
-         "choices": [
-          "rate",
-          "smooth"
-         ],
-         "default": "rate",
-         "min": 0,
-         "max": 1,
-         "value": "rate"
-        }
-       },
-       "outputs": {
-        "signal": {
-         "type": "signal"
-        }
-       },
-       "type": "Slew",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "input": "up",
-         "ui": "knob",
-         "l": 0,
-         "t": 0.05,
-         "w": 0.62,
-         "h": 0.9
-        },
-        {
-         "input": "down",
-         "ui": "knob",
-         "l": 0.64,
-         "t": 0.05,
-         "w": 0.62,
-         "h": 0.9
-        },
-        {
-         "input": "log",
-         "ui": "button",
-         "label": "oct",
-         "l": 1.3,
-         "t": 0.05,
-         "w": 0.68,
-         "h": 0.42
-        },
-        {
-         "input": "mode",
-         "ui": "select",
-         "l": 1.3,
-         "t": 0.53,
-         "w": 0.68,
-         "h": 0.42
-        },
-        {
-         "input": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "output": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 99,
-        "y": 64,
-        "width": 2,
-        "height": 1
-       }
-      },
-      "vhz": {
-       "inputs": {
-        "freq": {
-         "scale": "log",
-         "type": "signal",
-         "min": 0.1,
-         "max": 20000,
-         "default": 4,
-         "format": "freq",
-         "value": 1.4
-        }
-       },
-       "outputs": {
-        "freq": {
-         "type": "signal"
-        }
-       },
-       "type": "FreqKnob",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "input": "freq",
-         "ui": "knob"
-        },
-        {
-         "output": "freq",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 96,
-        "y": 66,
-        "width": 1,
-        "height": 1
-       }
-      },
-      "vph": {
-       "inputs": {
-        "fm": {
-         "type": "signal"
-        },
-        "sync": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 0
-        },
-        "stereo": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": -1,
-         "max": 1,
-         "default": 0,
-         "format": "percent",
-         "value": 0
-        },
-        "fmMode": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 0
-        }
-       },
-       "outputs": {
-        "phase": {
-         "type": "audio"
-        },
-        "reset": {
-         "type": "signal"
-        }
-       },
-       "type": "PhaseGen",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "oscillator",
-       "ui": [
-        {
-         "input": "sync",
-         "ui": "knob",
-         "l": 4,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "stereo",
-         "ui": "knob",
-         "l": 94,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "fmMode",
-         "ui": "knob",
-         "label": "lin/exp",
-         "l": 49,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "freq",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "fm",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 38,
-         "l": -10,
-         "w": 8,
-         "h": 8
-        },
-        {
-         "input": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 22,
-         "l": -10,
-         "w": 8,
-         "h": 8
-        },
-        {
-         "output": "phase",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        },
-        {
-         "output": "reset",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 97,
-        "y": 66,
-        "width": 2,
-        "height": 1
-       }
-      },
-      "vib": {
-       "inputs": {
-        "phase": {
-         "type": "audio"
-        },
-        "pm": {
-         "type": "signal"
-        },
-        "gate": {
-         "type": "signal"
-        },
-        "pw": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0.01,
-         "max": 0.99,
-         "default": 0.5,
-         "value": 0.5
-        },
-        "unison": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 31,
-         "step": 1,
-         "default": 0,
-         "format": "unison",
-         "value": 0
-        },
-        "detune": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 100,
-         "default": 10,
-         "format": "int",
-         "value": 10
-        },
-        "spread": {
-         "type": "enum",
-         "choices": [
-          "even",
-          "center",
-          "random",
-          "octave",
-          "fifth"
-         ],
-         "default": "even",
-         "min": 0,
-         "max": 1,
-         "value": "even"
-        },
-        "width": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 0.5,
-         "format": "percent",
-         "value": 0.5
-        },
-        "phspread": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 1,
-         "format": "percent",
-         "value": 1
-        },
-        "drift": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 50,
-         "default": 0,
-         "format": "int",
-         "value": 0
-        },
-        "bipolar": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 1,
-         "value": 1
-        },
-        "smooth": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 1,
-         "value": 1
-        },
-        "mode": {
-         "type": "enum",
-         "choices": [
-          "sine",
-          "triangle",
-          "saw",
-          "square"
-         ],
-         "value": "sine",
-         "default": "sine"
-        }
-       },
-       "outputs": {
-        "signal": {
-         "type": "audio"
-        }
-       },
-       "state": {
-        "wave": {}
-       },
-       "type": "Waveshaper",
-       "disabled": false,
-       "shared": false,
-       "resize": {
-        "minX": 3,
-        "maxX": 6,
+  "library": "voice",
+  "version": "1.0",
+  "components": {
+    "Delay Lama": {
+      "type": "compound",
+      "name": "Delay Lama",
+      "cat": "instrument",
+      "resize": {
+        "minX": 4,
         "minY": 2,
-        "maxY": 4
-       },
-       "cat": "oscillator",
-       "ui": [
-        {
-         "state": "wave",
-         "ui": "sigplot",
-         "l": 0,
-         "t": 0,
-         "w": 130,
-         "h": 115,
-         "units": "px",
-         "r": 97,
-         "b": 32
-        },
-        {
-         "input": "pw",
-         "ui": "knob",
-         "label": "width",
-         "t": -11,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 50
-        },
-        {
-         "input": "unison",
-         "ui": "knob",
-         "t": -11,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 1
-        },
-        {
-         "input": "detune",
-         "ui": "knob",
-         "t": 79,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 1
-        },
-        {
-         "input": "drift",
-         "ui": "knob",
-         "t": 34,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 50
-        },
-        {
-         "input": "width",
-         "ui": "knob",
-         "label": "spread",
-         "t": 34,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 1
-        },
-        {
-         "input": "phspread",
-         "ui": "knob",
-         "label": "phase",
-         "t": 79,
-         "w": 45,
-         "h": 45,
-         "units": "px",
-         "r": 50
-        },
-        {
-         "input": "mode",
-         "ui": "select",
-         "l": 0,
-         "w": 65,
-         "h": 22,
-         "units": "px",
-         "b": 4
-        },
-        {
-         "input": "spread",
-         "ui": "select",
-         "l": 65,
-         "w": 65,
-         "h": 22,
-         "units": "px",
-         "b": 4
-        },
-        {
-         "input": "bipolar",
-         "ui": "button",
-         "icon": "Bipolar",
-         "w": 25,
-         "h": 22,
-         "units": "px",
-         "b": 0,
-         "r": 60
-        },
-        {
-         "input": "smooth",
-         "ui": "button",
-         "icon": "Smooth",
-         "w": 25,
-         "h": 22,
-         "units": "px",
-         "b": 0,
-         "r": 11
-        },
-        {
-         "input": "phase",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "pm",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "l": -10
-        },
-        {
-         "input": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 37,
-         "l": -10
-        },
-        {
-         "output": "signal",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 99,
-        "y": 66,
-        "width": 4,
-        "height": 2
-       }
+        "maxX": 20,
+        "maxY": 12
       },
-      "vdp": {
-       "inputs": {
-        "value": {
-         "default": 0,
-         "min": -1,
-         "max": 1,
-         "type": "scalar",
-         "value": 0.016666666666666666
-        }
-       },
-       "outputs": {
-        "value": {
-         "type": "scalar"
-        }
-       },
-       "type": "ValueKnob",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "ui": "knob",
-         "input": "value"
-        },
-        {
-         "output": "value",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 99,
-        "y": 65,
-        "width": 1,
-        "height": 1
-       }
-      },
-      "vmu": {
-       "inputs": {
-        "x": {
-         "type": "auto",
-         "bypass": "signal"
-        },
-        "y": {
-         "type": "auto"
-        },
-        "op": {
-         "type": "enum",
-         "choices": [
-          "+",
-          "-",
-          "x",
-          "÷",
-          "neg",
-          "abs",
-          "sign",
-          "min",
-          "max",
-          "pow",
-          "sqrt",
-          "cbrt",
-          "log",
-          "ln",
-          "log2",
-          "log10",
-          "exp",
-          "expm1",
-          "tan",
-          "sin",
-          "cos",
-          "tanh",
-          "sinh",
-          "cosh",
-          "atan",
-          "atan2",
-          "acos",
-          "asin",
-          "atanh",
-          "acosh",
-          "asinh"
-         ],
-         "default": "+",
-         "min": 0,
-         "max": 1,
-         "value": "x"
-        }
-       },
-       "outputs": {
-        "signal": {
-         "type": "auto",
-         "from": [
-          "x",
-          "y"
-         ]
-        }
-       },
-       "type": "Math",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "input": "op",
-         "ui": "select"
-        },
-        {
-         "input": "x",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "y",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "l": -10
-        },
-        {
-         "output": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 100,
-        "y": 65,
-        "width": 1,
-        "height": 1
-       }
-      },
-      "pg": {
-       "inputs": {
-        "fm": {
-         "type": "signal"
-        },
-        "sync": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 0
-        },
-        "stereo": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": -1,
-         "max": 1,
-         "default": 0,
-         "format": "percent",
-         "value": 0
-        },
-        "fmMode": {
-         "type": "scalar",
-         "scale": "linear",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 1
-        }
-       },
-       "outputs": {
-        "phase": {
-         "type": "audio"
-        },
-        "reset": {
-         "type": "signal"
-        }
-       },
-       "type": "PhaseGen",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "oscillator",
-       "ui": [
-        {
-         "input": "sync",
-         "ui": "knob",
-         "l": 4,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "stereo",
-         "ui": "knob",
-         "l": 94,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "fmMode",
-         "ui": "knob",
-         "label": "lin/exp",
-         "l": 49,
-         "t": 3,
-         "w": 45,
-         "h": 50,
-         "units": "px"
-        },
-        {
-         "input": "freq",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "fm",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 38,
-         "l": -10,
-         "w": 8,
-         "h": 8
-        },
-        {
-         "input": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 22,
-         "l": -10,
-         "w": 8,
-         "h": 8
-        },
-        {
-         "output": "phase",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        },
-        {
-         "output": "reset",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 101,
-        "y": 64,
-        "width": 2,
-        "height": 1
-       }
-      },
-      "fof": {
-       "inputs": {
-        "phase": {
-         "type": "audio"
-        },
-        "vowel": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "format": "vowel",
-         "value": 0
-        },
-        "register": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "format": "register",
-         "value": 0.4934547581013236
-        },
-        "shift": {
-         "type": "scalar",
-         "min": -24,
-         "max": 24,
-         "default": 0,
-         "format": "semitones",
-         "value": 0
+      "inputs": {
+        "breath": {
+          "type": "scalar",
+          "value": 0.13599990844726564
         },
         "bw": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0.25,
-         "max": 4,
-         "default": 1,
-         "value": 1
+          "type": "scalar",
+          "value": 1
         },
-        "breath": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0.5,
-         "format": "percent",
-         "value": 0.13599990844726564
+        "shift": {
+          "type": "scalar",
+          "value": 0
         },
         "grain": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0.002,
-         "max": 0.04,
-         "default": 0.02,
-         "format": "millis",
-         "value": 0.02
+          "type": "scalar",
+          "value": 0.02
+        },
+        "vibrato": {
+          "type": "scalar",
+          "value": 0.016666666666666666
+        },
+        "vibRate": {
+          "type": "signal",
+          "value": 1.4
+        },
+        "drift": {
+          "type": "scalar",
+          "value": 0
+        },
+        "glide": {
+          "type": "scalar",
+          "value": 0.1
+        },
+        "fall": {
+          "type": "scalar",
+          "value": 0.1
+        },
+        "rise": {
+          "type": "scalar",
+          "value": 0.0018
         },
         "attack": {
-         "type": "scalar",
-         "min": 0,
-         "max": 0.01,
-         "default": 0.0018,
-         "format": "millis",
-         "value": 0.0018
-        },
-        "steps": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 1
-        },
-        "table": {
-         "type": "enum",
-         "choices": [
-          "sung",
-          "lama"
-         ],
-         "default": "sung",
-         "min": 0,
-         "max": 1,
-         "value": "lama"
-        }
-       },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "state": {
-        "wave": {}
-       },
-       "type": "FOF",
-       "data": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "oscillator",
-       "ui": [
-        {
-         "state": "wave",
-         "ui": "sigplot",
-         "l": 2,
-         "t": 0,
-         "w": 105,
-         "h": 90,
-         "units": "px"
-        },
-        {
-         "input": "breath",
-         "ui": "knob",
-         "t": -10,
-         "w": 56,
-         "h": 50,
-         "units": "px",
-         "r": 4,
-         "default": 0.05
-        },
-        {
-         "input": "shift",
-         "ui": "knob",
-         "l": 57,
-         "w": 56,
-         "h": 50,
-         "units": "px",
-         "b": 2
-        },
-        {
-         "input": "bw",
-         "ui": "knob",
-         "label": "width",
-         "w": 56,
-         "h": 50,
-         "units": "px",
-         "r": 60,
-         "b": 2
-        },
-        {
-         "input": "grain",
-         "ui": "knob",
-         "w": 56,
-         "h": 50,
-         "units": "px",
-         "r": 4,
-         "b": 2
-        },
-        {
-         "input": "attack",
-         "ui": "knob",
-         "label": "rise",
-         "t": 40,
-         "w": 56,
-         "h": 50,
-         "units": "px",
-         "r": 4
-        },
-        {
-         "input": "steps",
-         "ui": "button",
-         "label": "steps",
-         "l": 0,
-         "w": 56,
-         "h": 25,
-         "units": "px",
-         "b": 28
-        },
-        {
-         "input": "phase",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        },
-        {
-         "input": "vowel",
-         "ui": "knob",
-         "units": "px",
-         "t": -10,
-         "w": 56,
-         "h": 50,
-         "r": 60
-        },
-        {
-         "input": "register",
-         "ui": "knob",
-         "units": "px",
-         "t": 40,
-         "w": 56,
-         "h": 50,
-         "r": 60
-        },
-        {
-         "input": "table",
-         "ui": "select",
-         "units": "px",
-         "l": 0,
-         "w": 56,
-         "h": 25,
-         "b": 3
-        }
-       ],
-       "layout": {
-        "x": 103,
-        "y": 64,
-        "width": 3,
-        "height": 2
-       }
-      },
-      "env": {
-       "inputs": {
-        "audio": {
-         "type": "audio",
-         "bypass": "audio"
-        },
-        "gate": {
-         "type": "signal"
-        },
-        "mute": {
-         "type": "signal"
-        },
-        "attack": {
-         "type": "signal",
-         "scale": "log",
-         "label": "Attack",
-         "min": 0,
-         "max": 8,
-         "default": 0.2,
-         "format": "duration",
-         "value": 0.002
+          "type": "signal",
+          "value": 0.002
         },
         "decay": {
-         "type": "signal",
-         "scale": "log",
-         "label": "Decay",
-         "min": 0,
-         "max": 8,
-         "default": 0.7,
-         "format": "duration",
-         "value": 0
+          "type": "signal",
+          "value": 0
         },
         "sustain": {
-         "type": "signal",
-         "label": "Sustain",
-         "min": 0,
-         "max": 1,
-         "default": 0.7,
-         "format": "percent",
-         "value": 1
+          "type": "signal",
+          "value": 1
         },
         "release": {
-         "type": "signal",
-         "scale": "log",
-         "label": "Release",
-         "min": 0,
-         "max": 8,
-         "default": 0.3,
-         "format": "duration",
-         "value": 0
-        }
-       },
-       "state": {
-        "env": {}
-       },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        },
-        "env": {
-         "type": "signal"
-        }
-       },
-       "type": "ADSREnvelope",
-       "disabled": false,
-       "shared": false,
-       "cat": "envelope",
-       "ui": [
-        {
-         "ui": "envelope",
-         "state": "env",
-         "hue": "green",
-         "l": 0,
-         "t": 0,
-         "w": 3,
-         "h": 1.25
-        },
-        {
-         "ui": "knob",
-         "input": "attack",
-         "l": 0,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "decay",
-         "l": 0.75,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "sustain",
-         "l": 1.5,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "ui": "knob",
-         "input": "release",
-         "l": 2.25,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "input": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "l": -10
-        },
-        {
-         "input": "mute",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 37,
-         "l": -10
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        },
-        {
-         "output": "env",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 106,
-        "y": 64,
-        "width": 3,
-        "height": 2
-       }
-      },
-      "dly": {
-       "inputs": {
-        "audio": {
-         "type": "audio",
-         "bypass": "audio"
+          "type": "signal",
+          "value": 0
         },
         "delayL": {
-         "type": "signal",
-         "scale": "log",
-         "min": 0,
-         "max": 8,
-         "default": 0,
-         "format": "duration",
-         "value": 0
+          "type": "signal",
+          "value": 0
         },
         "delayR": {
-         "type": "signal",
-         "scale": "log",
-         "min": 0,
-         "max": 8,
-         "default": 0,
-         "format": "duration",
-         "value": 0
+          "type": "signal",
+          "value": 0
         },
         "feedback": {
-         "type": "signal",
-         "min": 0,
-         "max": 1.5,
-         "default": 0,
-         "value": 0
+          "type": "signal",
+          "value": 0
         },
-        "pong": {
-         "type": "signal",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 1
-        },
-        "smooth": {
-         "min": 0,
-         "max": 1,
-         "default": 0.5,
-         "type": "scalar",
-         "value": 0.5
-        },
-        "damp": {
-         "scale": "log",
-         "min": 200,
-         "max": 20000,
-         "default": 15000,
-         "format": "freq",
-         "type": "scalar",
-         "value": 15000
-        },
-        "mode": {
-         "type": "enum",
-         "choices": [
-          "cubic",
-          "lagrange",
-          "allpass",
-          "linear"
-         ],
-         "default": "cubic",
-         "min": 0,
-         "max": 1,
-         "value": "cubic"
+        "steps": {
+          "type": "scalar",
+          "value": 1
         },
         "mix": {
-         "type": "signal",
-         "min": 0,
-         "max": 1,
-         "default": 0.5,
-         "format": "percent",
-         "value": 0.24399993896484373
-        }
-       },
-       "outputs": {
-        "audio": {
-         "type": "audio"
-        }
-       },
-       "type": "Delay",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "delay",
-       "ui": [
-        {
-         "input": "delayL",
-         "ui": "knob",
-         "label": "Left Delay",
-         "l": 0,
-         "t": 0.1
+          "type": "signal",
+          "value": 0.24399993896484373
         },
-        {
-         "input": "delayR",
-         "ui": "knob",
-         "label": "Right Delay",
-         "l": 1.05,
-         "t": 0.1
+        "damp": {
+          "type": "scalar",
+          "value": 15000
         },
-        {
-         "input": "mode",
-         "ui": "select",
-         "r": 0,
-         "t": 0,
-         "h": 0.25
+        "vowel": {
+          "type": "scalar",
+          "value": -0.07334813531839623
         },
-        {
-         "input": "pong",
-         "ui": "knob",
-         "l": 0,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "input": "smooth",
-         "ui": "knob",
-         "l": 0.75,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "input": "damp",
-         "ui": "knob",
-         "l": 1.5,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "input": "mix",
-         "ui": "knob",
-         "l": 2.25,
-         "t": 1.25,
-         "w": 0.75,
-         "h": 0.75
-        },
-        {
-         "input": "feedback",
-         "ui": "knob",
-         "marker": 1,
-         "l": 2.1,
-         "t": 0.4,
-         "h": 0.75
-        },
-        {
-         "input": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#4ade80",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 110,
-        "y": 64,
-        "width": 3,
-        "height": 2
-       }
-      },
-      "VoiceSum-0": {
-       "collapse": true,
-       "inputs": {
-        "audio": {
-         "type": "auto",
-         "bypass": "audio"
-        },
-        "gain": {
-         "type": "scalar",
-         "default": 1,
-         "min": 0,
-         "max": 2,
-         "value": 1
+        "register": {
+          "type": "scalar",
+          "value": 0.4934547581013236
         },
         "mode": {
-         "type": "enum",
-         "port": false,
-         "structural": true,
-         "choices": [
-          "all",
-          "stack"
-         ],
-         "default": "all",
-         "min": 0,
-         "max": 1,
-         "value": "all"
-        }
-       },
-       "outputs": {
-        "audio": {
-         "type": "auto",
-         "from": "audio"
-        }
-       },
-       "type": "VoiceSum",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "voice",
-       "ui": [
-        {
-         "ui": "knob",
-         "input": "gain",
-         "l": 0,
-         "t": 0,
-         "w": 1,
-         "h": 0.6
+          "type": "enum"
         },
-        {
-         "ui": "select",
-         "input": "mode",
-         "l": 0,
-         "b": 0.1,
-         "w": 1,
-         "h": 0.25,
-         "labels": {
-          "all": "All",
-          "stack": "Stack"
-         }
+        "mode2": {
+          "type": "enum"
         },
-        {
-         "input": "audio",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
+        "table": {
+          "type": "enum",
+          "value": "lama"
         },
-        {
-         "output": "audio",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
+        "pitch": {
+          "type": "scalar",
+          "value": 0.2852935791015625
+        },
+        "padGate": {
+          "type": "scalar",
+          "value": 0
+        },
+        "gate2": {
+          "type": "scalar",
+          "value": 0
+        },
+        "note": {
+          "type": "note"
         }
-       ],
-       "layout": {
-        "x": 109,
-        "y": 64,
-        "width": 1,
-        "height": 1
-       }
       },
-      "pad": {
-       "inputs": {
-        "x": {
-         "type": "scalar",
-         "min": -1,
-         "max": 1,
-         "default": 0,
-         "value": 0.4014704087201287
-        },
-        "y": {
-         "type": "scalar",
-         "min": -1,
-         "max": 1,
-         "default": 0,
-         "value": 0.6337285535088901
-        },
-        "gate": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 0
+      "outputs": {
+        "audio": {
+          "type": "audio"
         }
-       },
-       "outputs": {
-        "x": {
-         "type": "signal"
-        },
-        "y": {
-         "type": "signal"
-        },
-        "gate": {
-         "type": "signal"
-        }
-       },
-       "type": "XYPad",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
+      },
+      "ui": [
         {
-         "ui": "xypad",
-         "input": "x",
-         "more": [
-          {
-           "input": "y"
+          "ui": "panel",
+          "color": "rgba(200, 150, 255, 0.10)",
+          "border": "rgba(200, 150, 255, 0.30)",
+          "units": "px",
+          "l": 152,
+          "t": -1,
+          "w": 162,
+          "h": 145,
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "panel",
+          "color": "rgba(255, 130, 130, 0.10)",
+          "border": "rgba(255, 130, 130, 0.30)",
+          "units": "px",
+          "l": 319,
+          "t": 78,
+          "w": 165,
+          "h": 65,
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "panel",
+          "color": "rgba(150, 225, 160, 0.10)",
+          "border": "rgba(150, 225, 160, 0.30)",
+          "units": "px",
+          "l": 264,
+          "t": null,
+          "w": 218,
+          "h": 65,
+          "r": null,
+          "b": 8
+        },
+        {
+          "ui": "panel",
+          "color": "rgba(120, 190, 255, 0.10)",
+          "border": "rgba(120, 190, 255, 0.30)",
+          "units": "px",
+          "l": 151,
+          "t": null,
+          "w": 108,
+          "h": 65,
+          "r": null,
+          "b": 8
+        },
+        {
+          "ui": "panel",
+          "color": "rgba(120, 190, 255, 0.10)",
+          "border": "rgba(120, 190, 255, 0.30)",
+          "units": "px",
+          "l": 319,
+          "t": -1,
+          "w": 165,
+          "h": 65,
+          "r": null,
+          "b": null
+        },
+        {
+          "ui": "xypad",
+          "l": 2,
+          "t": 2,
+          "w": 140,
+          "h": 110,
+          "units": "px",
+          "r": null,
+          "b": null,
+          "input": "pitch",
+          "more": [
+            {
+              "input": "vowel",
+              "ref": {
+                "id": "pad",
+                "port": "y"
+              }
+            },
+            {
+              "input": "gate2",
+              "ref": {
+                "id": "pad",
+                "port": "gate"
+              }
+            }
+          ],
+          "ref": {
+            "id": "pad",
+            "port": "x"
           },
-          {
-           "input": "gate"
-          }
-         ],
-         "l": 0.03,
-         "t": 0.03,
-         "w": 1.94,
-         "h": 1.53
+          "bipolar": "padPolar",
+          "gate": "padGate"
         },
         {
-         "input": "y",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
+          "ui": "knob",
+          "input": "breath",
+          "label": "Breath",
+          "ref": {
+            "id": "fof",
+            "port": "breath"
+          },
+          "l": null,
+          "t": 0,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 276,
+          "b": null,
+          "default": 0.1
         },
         {
-         "input": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "l": -10
+          "ui": "knob",
+          "input": "bw",
+          "label": "Width",
+          "ref": {
+            "id": "fof",
+            "port": "bw"
+          },
+          "l": null,
+          "t": 0,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 221,
+          "b": null
         },
         {
-         "output": "x",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
+          "ui": "knob",
+          "input": "shift",
+          "label": "Formant",
+          "ref": {
+            "id": "fof",
+            "port": "shift"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 220,
+          "b": null
         },
         {
-         "output": "y",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "r": -10
+          "ui": "knob",
+          "input": "grain",
+          "label": "Grain",
+          "ref": {
+            "id": "fof",
+            "port": "grain"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 165,
+          "b": null
         },
         {
-         "output": "gate",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 37,
-         "r": -10
+          "ui": "knob",
+          "input": "vibrato",
+          "label": "Vibrato",
+          "ref": {
+            "id": "vdp",
+            "port": "value"
+          },
+          "min": 0.016666666666666666,
+          "max": 0.25,
+          "l": null,
+          "t": 0,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 110,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "vibRate",
+          "label": "Vib Rate",
+          "ref": {
+            "id": "vhz",
+            "port": "freq"
+          },
+          "min": 0.1,
+          "max": 20,
+          "l": null,
+          "t": 0,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 55,
+          "b": null,
+          "default": 1.4
+        },
+        {
+          "ui": "knob",
+          "input": "drift",
+          "label": "Wander",
+          "ref": {
+            "id": "vib",
+            "port": "drift"
+          },
+          "l": null,
+          "t": 0,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 0,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "glide",
+          "label": "Glide",
+          "ref": [
+            {
+              "id": "gl",
+              "port": "up"
+            },
+            {
+              "id": "vs",
+              "port": "up"
+            }
+          ],
+          "max": 4,
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 276,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "fall",
+          "label": "Fall",
+          "ref": [
+            {
+              "id": "gl",
+              "port": "down"
+            },
+            {
+              "id": "vs",
+              "port": "down"
+            }
+          ],
+          "max": 4,
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 221,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "rise",
+          "label": "Rise",
+          "ref": {
+            "id": "fof",
+            "port": "attack"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 275,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "attack",
+          "label": "Attack",
+          "ref": {
+            "id": "env",
+            "port": "attack"
+          },
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 165,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "decay",
+          "label": "Decay",
+          "ref": {
+            "id": "env",
+            "port": "decay"
+          },
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 110,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "sustain",
+          "label": "Sustain",
+          "ref": {
+            "id": "env",
+            "port": "sustain"
+          },
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 55,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "release",
+          "label": "Release",
+          "ref": {
+            "id": "env",
+            "port": "release"
+          },
+          "l": null,
+          "t": 162,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 0,
+          "b": null
+        },
+        {
+          "ui": "knob",
+          "input": "delayL",
+          "label": "Delay L",
+          "ref": {
+            "id": "dly",
+            "port": "delayL"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 110,
+          "b": null,
+          "default": 0.2
+        },
+        {
+          "ui": "knob",
+          "input": "delayR",
+          "label": "Delay R",
+          "ref": {
+            "id": "dly",
+            "port": "delayR"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 55,
+          "b": null,
+          "default": 0.2
+        },
+        {
+          "ui": "knob",
+          "input": "feedback",
+          "label": null,
+          "ref": {
+            "id": "dly",
+            "port": "feedback"
+          },
+          "l": null,
+          "t": 80,
+          "w": 55,
+          "h": 60,
+          "units": "px",
+          "r": 0,
+          "b": null,
+          "default": 0.1
+        },
+        {
+          "ui": "sigplot",
+          "state": "wave",
+          "ref": {
+            "id": "fof",
+            "port": "wave"
+          },
+          "l": 2,
+          "t": null,
+          "w": 140,
+          "h": 80,
+          "units": "px",
+          "r": null,
+          "b": 6
+        },
+        {
+          "ui": "button",
+          "input": "steps",
+          "label": "steps",
+          "ref": {
+            "id": "fof",
+            "port": "steps"
+          },
+          "l": null,
+          "t": 3,
+          "w": 55,
+          "h": 30,
+          "units": "px",
+          "r": 172,
+          "b": null
+        },
+        {
+          "ui": "port",
+          "output": "audio",
+          "ref": {
+            "id": "dly",
+            "port": "audio"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "r": -10,
+          "t": 6
+        },
+        {
+          "ui": "port",
+          "input": "note",
+          "ref": {
+            "id": "note-split",
+            "port": "note"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 6
+        },
+        {
+          "ui": "port",
+          "input": "mix",
+          "ref": {
+            "id": "dly",
+            "port": "mix"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 42
+        },
+        {
+          "ui": "port",
+          "input": "damp",
+          "ref": {
+            "id": "dly",
+            "port": "damp"
+          },
+          "units": "px",
+          "w": 8,
+          "h": 8,
+          "l": -10,
+          "t": 60
+        },
+        {
+          "ui": "select",
+          "ref": {
+            "id": "fof",
+            "port": "table"
+          },
+          "units": "px",
+          "l": 256,
+          "t": 33,
+          "w": 55,
+          "h": 30,
+          "input": "table",
+          "r": null,
+          "b": null,
+          "choices": null,
+          "default": "lama"
+        },
+        {
+          "ui": "fader",
+          "input": "register",
+          "label": "Head",
+          "units": "px",
+          "ref": {
+            "id": "fof",
+            "port": "register"
+          },
+          "l": 2,
+          "t": 118,
+          "w": 140,
+          "h": 30,
+          "r": null,
+          "b": null,
+          "default": 0.5
+        },
+        {
+          "ui": "port",
+          "input": "padGate",
+          "units": "px",
+          "ref": {
+            "id": "pad",
+            "port": "gate"
+          },
+          "l": -10,
+          "t": 78,
+          "w": 8,
+          "h": 8
         }
-       ],
-       "layout": {
-        "x": 95,
-        "y": 63,
-        "width": 2,
-        "height": 2
-       }
-      },
-      "pn": {
-       "inputs": {
-        "note": {
-         "type": "scalar",
-         "min": 0,
-         "max": 127,
-         "step": 1,
-         "default": 60,
-         "format": "note",
-         "value": 36,
-         "mod": 0.16
+      ],
+      "data": {
+        "graph": {
+          "components": {
+            "gl": {
+              "inputs": {
+                "signal": {
+                  "type": "signal",
+                  "bypass": "signal"
+                },
+                "up": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 20,
+                  "default": 0.1,
+                  "format": "duration",
+                  "value": 0.1
+                },
+                "down": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 20,
+                  "default": 0.1,
+                  "format": "duration",
+                  "value": 0.1
+                },
+                "log": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 1
+                },
+                "mode": {
+                  "type": "enum",
+                  "choices": [
+                    "rate",
+                    "smooth"
+                  ],
+                  "default": "rate",
+                  "min": 0,
+                  "max": 1,
+                  "value": "rate"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "signal"
+                }
+              },
+              "type": "Slew",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "input": "up",
+                  "ui": "knob",
+                  "l": 0,
+                  "t": 0.05,
+                  "w": 0.62,
+                  "h": 0.9
+                },
+                {
+                  "input": "down",
+                  "ui": "knob",
+                  "l": 0.64,
+                  "t": 0.05,
+                  "w": 0.62,
+                  "h": 0.9
+                },
+                {
+                  "input": "log",
+                  "ui": "button",
+                  "label": "oct",
+                  "l": 1.3,
+                  "t": 0.05,
+                  "w": 0.68,
+                  "h": 0.42
+                },
+                {
+                  "input": "mode",
+                  "ui": "select",
+                  "l": 1.3,
+                  "t": 0.53,
+                  "w": 0.68,
+                  "h": 0.42
+                },
+                {
+                  "input": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 99,
+                "y": 64,
+                "width": 2,
+                "height": 1
+              }
+            },
+            "vhz": {
+              "inputs": {
+                "freq": {
+                  "scale": "log",
+                  "type": "signal",
+                  "min": 0.1,
+                  "max": 20000,
+                  "default": 4,
+                  "format": "freq",
+                  "value": 1.4
+                }
+              },
+              "outputs": {
+                "freq": {
+                  "type": "signal"
+                }
+              },
+              "type": "FreqKnob",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "input": "freq",
+                  "ui": "knob"
+                },
+                {
+                  "output": "freq",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 96,
+                "y": 66,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "vph": {
+              "inputs": {
+                "fm": {
+                  "type": "signal"
+                },
+                "sync": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0
+                },
+                "stereo": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": -1,
+                  "max": 1,
+                  "default": 0,
+                  "format": "percent",
+                  "value": 0
+                },
+                "fmMode": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0
+                }
+              },
+              "outputs": {
+                "phase": {
+                  "type": "audio"
+                },
+                "reset": {
+                  "type": "signal"
+                }
+              },
+              "type": "PhaseGen",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
+              "ui": [
+                {
+                  "input": "sync",
+                  "ui": "knob",
+                  "l": 4,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "stereo",
+                  "ui": "knob",
+                  "l": 94,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "fmMode",
+                  "ui": "knob",
+                  "label": "lin/exp",
+                  "l": 49,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "freq",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "fm",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 38,
+                  "l": -10,
+                  "w": 8,
+                  "h": 8
+                },
+                {
+                  "input": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 22,
+                  "l": -10,
+                  "w": 8,
+                  "h": 8
+                },
+                {
+                  "output": "phase",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "output": "reset",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 97,
+                "y": 66,
+                "width": 2,
+                "height": 1
+              }
+            },
+            "vib": {
+              "inputs": {
+                "phase": {
+                  "type": "audio"
+                },
+                "pm": {
+                  "type": "signal"
+                },
+                "gate": {
+                  "type": "signal"
+                },
+                "pw": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0.01,
+                  "max": 0.99,
+                  "default": 0.5,
+                  "value": 0.5
+                },
+                "unison": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 31,
+                  "step": 1,
+                  "default": 0,
+                  "format": "unison",
+                  "value": 0
+                },
+                "detune": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 100,
+                  "default": 10,
+                  "format": "int",
+                  "value": 10
+                },
+                "spread": {
+                  "type": "enum",
+                  "choices": [
+                    "even",
+                    "center",
+                    "random",
+                    "octave",
+                    "fifth"
+                  ],
+                  "default": "even",
+                  "min": 0,
+                  "max": 1,
+                  "value": "even"
+                },
+                "width": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0.5,
+                  "format": "percent",
+                  "value": 0.5
+                },
+                "phspread": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "format": "percent",
+                  "value": 1
+                },
+                "drift": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 50,
+                  "default": 0,
+                  "format": "int",
+                  "value": 0
+                },
+                "bipolar": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "value": 1
+                },
+                "smooth": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 1,
+                  "value": 1
+                },
+                "mode": {
+                  "type": "enum",
+                  "choices": [
+                    "sine",
+                    "triangle",
+                    "saw",
+                    "square"
+                  ],
+                  "value": "sine",
+                  "default": "sine"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "audio"
+                }
+              },
+              "state": {
+                "wave": {}
+              },
+              "type": "Waveshaper",
+              "disabled": false,
+              "shared": false,
+              "resize": {
+                "minX": 3,
+                "maxX": 6,
+                "minY": 2,
+                "maxY": 4
+              },
+              "cat": "oscillator",
+              "ui": [
+                {
+                  "state": "wave",
+                  "ui": "sigplot",
+                  "l": 0,
+                  "t": 0,
+                  "w": 130,
+                  "h": 115,
+                  "units": "px",
+                  "r": 97,
+                  "b": 32
+                },
+                {
+                  "input": "pw",
+                  "ui": "knob",
+                  "label": "width",
+                  "t": -11,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 50
+                },
+                {
+                  "input": "unison",
+                  "ui": "knob",
+                  "t": -11,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 1
+                },
+                {
+                  "input": "detune",
+                  "ui": "knob",
+                  "t": 79,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 1
+                },
+                {
+                  "input": "drift",
+                  "ui": "knob",
+                  "t": 34,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 50
+                },
+                {
+                  "input": "width",
+                  "ui": "knob",
+                  "label": "spread",
+                  "t": 34,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 1
+                },
+                {
+                  "input": "phspread",
+                  "ui": "knob",
+                  "label": "phase",
+                  "t": 79,
+                  "w": 45,
+                  "h": 45,
+                  "units": "px",
+                  "r": 50
+                },
+                {
+                  "input": "mode",
+                  "ui": "select",
+                  "l": 0,
+                  "w": 65,
+                  "h": 22,
+                  "units": "px",
+                  "b": 4
+                },
+                {
+                  "input": "spread",
+                  "ui": "select",
+                  "l": 65,
+                  "w": 65,
+                  "h": 22,
+                  "units": "px",
+                  "b": 4
+                },
+                {
+                  "input": "bipolar",
+                  "ui": "button",
+                  "icon": "Bipolar",
+                  "w": 25,
+                  "h": 22,
+                  "units": "px",
+                  "b": 0,
+                  "r": 60
+                },
+                {
+                  "input": "smooth",
+                  "ui": "button",
+                  "icon": "Smooth",
+                  "w": 25,
+                  "h": 22,
+                  "units": "px",
+                  "b": 0,
+                  "r": 11
+                },
+                {
+                  "input": "phase",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "pm",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "input": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 37,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 99,
+                "y": 66,
+                "width": 4,
+                "height": 2
+              }
+            },
+            "vdp": {
+              "inputs": {
+                "value": {
+                  "default": 0,
+                  "min": -1,
+                  "max": 1,
+                  "type": "scalar",
+                  "value": 0.016666666666666666
+                }
+              },
+              "outputs": {
+                "value": {
+                  "type": "scalar"
+                }
+              },
+              "type": "ValueKnob",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "ui": "knob",
+                  "input": "value"
+                },
+                {
+                  "output": "value",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 99,
+                "y": 65,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "vmu": {
+              "inputs": {
+                "x": {
+                  "type": "auto",
+                  "bypass": "signal"
+                },
+                "y": {
+                  "type": "auto"
+                },
+                "op": {
+                  "type": "enum",
+                  "choices": [
+                    "+",
+                    "-",
+                    "x",
+                    "÷",
+                    "neg",
+                    "abs",
+                    "sign",
+                    "min",
+                    "max",
+                    "pow",
+                    "sqrt",
+                    "cbrt",
+                    "log",
+                    "ln",
+                    "log2",
+                    "log10",
+                    "exp",
+                    "expm1",
+                    "tan",
+                    "sin",
+                    "cos",
+                    "tanh",
+                    "sinh",
+                    "cosh",
+                    "atan",
+                    "atan2",
+                    "acos",
+                    "asin",
+                    "atanh",
+                    "acosh",
+                    "asinh"
+                  ],
+                  "default": "+",
+                  "min": 0,
+                  "max": 1,
+                  "value": "x"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "auto",
+                  "from": [
+                    "x",
+                    "y"
+                  ]
+                }
+              },
+              "type": "Math",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "input": "op",
+                  "ui": "select"
+                },
+                {
+                  "input": "x",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "y",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 100,
+                "y": 65,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "pg": {
+              "inputs": {
+                "fm": {
+                  "type": "signal"
+                },
+                "sync": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0
+                },
+                "stereo": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": -1,
+                  "max": 1,
+                  "default": 0,
+                  "format": "percent",
+                  "value": 0
+                },
+                "fmMode": {
+                  "type": "scalar",
+                  "scale": "linear",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 1
+                }
+              },
+              "outputs": {
+                "phase": {
+                  "type": "audio"
+                },
+                "reset": {
+                  "type": "signal"
+                }
+              },
+              "type": "PhaseGen",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
+              "ui": [
+                {
+                  "input": "sync",
+                  "ui": "knob",
+                  "l": 4,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "stereo",
+                  "ui": "knob",
+                  "l": 94,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "fmMode",
+                  "ui": "knob",
+                  "label": "lin/exp",
+                  "l": 49,
+                  "t": 3,
+                  "w": 45,
+                  "h": 50,
+                  "units": "px"
+                },
+                {
+                  "input": "freq",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "fm",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 38,
+                  "l": -10,
+                  "w": 8,
+                  "h": 8
+                },
+                {
+                  "input": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 22,
+                  "l": -10,
+                  "w": 8,
+                  "h": 8
+                },
+                {
+                  "output": "phase",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "output": "reset",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 101,
+                "y": 64,
+                "width": 2,
+                "height": 1
+              }
+            },
+            "fof": {
+              "inputs": {
+                "phase": {
+                  "type": "audio"
+                },
+                "vowel": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "format": "vowel",
+                  "value": 0
+                },
+                "register": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "format": "register",
+                  "value": 0.4934547581013236
+                },
+                "shift": {
+                  "type": "scalar",
+                  "min": -24,
+                  "max": 24,
+                  "default": 0,
+                  "format": "semitones",
+                  "value": 0
+                },
+                "bw": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0.25,
+                  "max": 4,
+                  "default": 1,
+                  "value": 1
+                },
+                "breath": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0.5,
+                  "format": "percent",
+                  "value": 0.13599990844726564
+                },
+                "grain": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0.002,
+                  "max": 0.04,
+                  "default": 0.02,
+                  "format": "millis",
+                  "value": 0.02
+                },
+                "attack": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 0.01,
+                  "default": 0.0018,
+                  "format": "millis",
+                  "value": 0.0018
+                },
+                "steps": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 1
+                },
+                "table": {
+                  "type": "enum",
+                  "choices": [
+                    "sung",
+                    "lama"
+                  ],
+                  "default": "sung",
+                  "min": 0,
+                  "max": 1,
+                  "value": "lama"
+                }
+              },
+              "outputs": {
+                "audio": {
+                  "type": "audio"
+                }
+              },
+              "state": {
+                "wave": {}
+              },
+              "type": "FOF",
+              "data": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "oscillator",
+              "ui": [
+                {
+                  "state": "wave",
+                  "ui": "sigplot",
+                  "l": 2,
+                  "t": 0,
+                  "w": 105,
+                  "h": 90,
+                  "units": "px"
+                },
+                {
+                  "input": "breath",
+                  "ui": "knob",
+                  "t": -10,
+                  "w": 56,
+                  "h": 50,
+                  "units": "px",
+                  "r": 4,
+                  "default": 0.05
+                },
+                {
+                  "input": "shift",
+                  "ui": "knob",
+                  "l": 57,
+                  "w": 56,
+                  "h": 50,
+                  "units": "px",
+                  "b": 2
+                },
+                {
+                  "input": "bw",
+                  "ui": "knob",
+                  "label": "width",
+                  "w": 56,
+                  "h": 50,
+                  "units": "px",
+                  "r": 60,
+                  "b": 2
+                },
+                {
+                  "input": "grain",
+                  "ui": "knob",
+                  "w": 56,
+                  "h": 50,
+                  "units": "px",
+                  "r": 4,
+                  "b": 2
+                },
+                {
+                  "input": "attack",
+                  "ui": "knob",
+                  "label": "rise",
+                  "t": 40,
+                  "w": 56,
+                  "h": 50,
+                  "units": "px",
+                  "r": 4
+                },
+                {
+                  "input": "steps",
+                  "ui": "button",
+                  "label": "steps",
+                  "l": 0,
+                  "w": 56,
+                  "h": 25,
+                  "units": "px",
+                  "b": 28
+                },
+                {
+                  "input": "phase",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "input": "vowel",
+                  "ui": "knob",
+                  "units": "px",
+                  "t": -10,
+                  "w": 56,
+                  "h": 50,
+                  "r": 60
+                },
+                {
+                  "input": "register",
+                  "ui": "knob",
+                  "units": "px",
+                  "t": 40,
+                  "w": 56,
+                  "h": 50,
+                  "r": 60
+                },
+                {
+                  "input": "table",
+                  "ui": "select",
+                  "units": "px",
+                  "l": 0,
+                  "w": 56,
+                  "h": 25,
+                  "b": 3
+                }
+              ],
+              "layout": {
+                "x": 103,
+                "y": 64,
+                "width": 3,
+                "height": 2
+              }
+            },
+            "env": {
+              "inputs": {
+                "audio": {
+                  "type": "audio",
+                  "bypass": "audio"
+                },
+                "gate": {
+                  "type": "signal"
+                },
+                "mute": {
+                  "type": "signal"
+                },
+                "attack": {
+                  "type": "signal",
+                  "scale": "log",
+                  "label": "Attack",
+                  "min": 0,
+                  "max": 8,
+                  "default": 0.2,
+                  "format": "duration",
+                  "value": 0.002
+                },
+                "decay": {
+                  "type": "signal",
+                  "scale": "log",
+                  "label": "Decay",
+                  "min": 0,
+                  "max": 8,
+                  "default": 0.7,
+                  "format": "duration",
+                  "value": 0
+                },
+                "sustain": {
+                  "type": "signal",
+                  "label": "Sustain",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0.7,
+                  "format": "percent",
+                  "value": 1
+                },
+                "release": {
+                  "type": "signal",
+                  "scale": "log",
+                  "label": "Release",
+                  "min": 0,
+                  "max": 8,
+                  "default": 0.3,
+                  "format": "duration",
+                  "value": 0
+                }
+              },
+              "state": {
+                "env": {}
+              },
+              "outputs": {
+                "audio": {
+                  "type": "audio"
+                },
+                "env": {
+                  "type": "signal"
+                }
+              },
+              "type": "ADSREnvelope",
+              "disabled": false,
+              "shared": false,
+              "cat": "envelope",
+              "ui": [
+                {
+                  "ui": "envelope",
+                  "state": "env",
+                  "hue": "green",
+                  "l": 0,
+                  "t": 0,
+                  "w": 3,
+                  "h": 1.25
+                },
+                {
+                  "ui": "knob",
+                  "input": "attack",
+                  "l": 0,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "ui": "knob",
+                  "input": "decay",
+                  "l": 0.75,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "ui": "knob",
+                  "input": "sustain",
+                  "l": 1.5,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "ui": "knob",
+                  "input": "release",
+                  "l": 2.25,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "input": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "input": "mute",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 37,
+                  "l": -10
+                },
+                {
+                  "output": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "output": "env",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 106,
+                "y": 64,
+                "width": 3,
+                "height": 2
+              }
+            },
+            "dly": {
+              "inputs": {
+                "audio": {
+                  "type": "audio",
+                  "bypass": "audio"
+                },
+                "delayL": {
+                  "type": "signal",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 8,
+                  "default": 0,
+                  "format": "duration",
+                  "value": 0
+                },
+                "delayR": {
+                  "type": "signal",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 8,
+                  "default": 0,
+                  "format": "duration",
+                  "value": 0
+                },
+                "feedback": {
+                  "type": "signal",
+                  "min": 0,
+                  "max": 1.5,
+                  "default": 0,
+                  "value": 0
+                },
+                "pong": {
+                  "type": "signal",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 1
+                },
+                "smooth": {
+                  "min": 0,
+                  "max": 1,
+                  "default": 0.5,
+                  "type": "scalar",
+                  "value": 0.5
+                },
+                "damp": {
+                  "scale": "log",
+                  "min": 200,
+                  "max": 20000,
+                  "default": 15000,
+                  "format": "freq",
+                  "type": "scalar",
+                  "value": 15000
+                },
+                "mode": {
+                  "type": "enum",
+                  "choices": [
+                    "cubic",
+                    "lagrange",
+                    "allpass",
+                    "linear"
+                  ],
+                  "default": "cubic",
+                  "min": 0,
+                  "max": 1,
+                  "value": "cubic"
+                },
+                "mix": {
+                  "type": "signal",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0.5,
+                  "format": "percent",
+                  "value": 0.24399993896484373
+                }
+              },
+              "outputs": {
+                "audio": {
+                  "type": "audio"
+                }
+              },
+              "type": "Delay",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "delay",
+              "ui": [
+                {
+                  "input": "delayL",
+                  "ui": "knob",
+                  "label": "Left Delay",
+                  "l": 0,
+                  "t": 0.1
+                },
+                {
+                  "input": "delayR",
+                  "ui": "knob",
+                  "label": "Right Delay",
+                  "l": 1.05,
+                  "t": 0.1
+                },
+                {
+                  "input": "mode",
+                  "ui": "select",
+                  "r": 0,
+                  "t": 0,
+                  "h": 0.25
+                },
+                {
+                  "input": "pong",
+                  "ui": "knob",
+                  "l": 0,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "input": "smooth",
+                  "ui": "knob",
+                  "l": 0.75,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "input": "damp",
+                  "ui": "knob",
+                  "l": 1.5,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "input": "mix",
+                  "ui": "knob",
+                  "l": 2.25,
+                  "t": 1.25,
+                  "w": 0.75,
+                  "h": 0.75
+                },
+                {
+                  "input": "feedback",
+                  "ui": "knob",
+                  "marker": 1,
+                  "l": 2.1,
+                  "t": 0.4,
+                  "h": 0.75
+                },
+                {
+                  "input": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "audio",
+                  "ui": "port",
+                  "color": "#4ade80",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 110,
+                "y": 64,
+                "width": 3,
+                "height": 2
+              }
+            },
+            "VoiceSum-0": {
+              "collapse": true,
+              "inputs": {
+                "audio": {
+                  "type": "auto",
+                  "bypass": "audio"
+                },
+                "gain": {
+                  "type": "scalar",
+                  "default": 1,
+                  "min": 0,
+                  "max": 2,
+                  "value": 1
+                },
+                "mode": {
+                  "type": "enum",
+                  "port": false,
+                  "structural": true,
+                  "choices": [
+                    "all",
+                    "stack"
+                  ],
+                  "default": "all",
+                  "min": 0,
+                  "max": 1,
+                  "value": "all"
+                }
+              },
+              "outputs": {
+                "audio": {
+                  "type": "auto",
+                  "from": "audio"
+                }
+              },
+              "type": "VoiceSum",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "voice",
+              "ui": [
+                {
+                  "ui": "knob",
+                  "input": "gain",
+                  "l": 0,
+                  "t": 0,
+                  "w": 1,
+                  "h": 0.6
+                },
+                {
+                  "ui": "select",
+                  "input": "mode",
+                  "l": 0,
+                  "b": 0.1,
+                  "w": 1,
+                  "h": 0.25,
+                  "labels": {
+                    "all": "All",
+                    "stack": "Stack"
+                  }
+                },
+                {
+                  "input": "audio",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "audio",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 109,
+                "y": 64,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "pad": {
+              "inputs": {
+                "x": {
+                  "type": "scalar",
+                  "min": -1,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0.4014704087201287
+                },
+                "y": {
+                  "type": "scalar",
+                  "min": -1,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0.6337285535088901
+                },
+                "gate": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 0
+                }
+              },
+              "outputs": {
+                "x": {
+                  "type": "signal"
+                },
+                "y": {
+                  "type": "signal"
+                },
+                "gate": {
+                  "type": "signal"
+                }
+              },
+              "type": "XYPad",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "ui": "xypad",
+                  "input": "x",
+                  "more": [
+                    {
+                      "input": "y"
+                    },
+                    {
+                      "input": "gate"
+                    }
+                  ],
+                  "l": 0.03,
+                  "t": 0.03,
+                  "w": 1.94,
+                  "h": 1.53
+                },
+                {
+                  "input": "y",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "output": "x",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "output": "y",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "r": -10
+                },
+                {
+                  "output": "gate",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 37,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 95,
+                "y": 63,
+                "width": 2,
+                "height": 2
+              }
+            },
+            "pn": {
+              "inputs": {
+                "note": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 127,
+                  "step": 1,
+                  "default": 60,
+                  "format": "note",
+                  "value": 36,
+                  "mod": 0.16
+                }
+              },
+              "outputs": {
+                "freq": {
+                  "type": "signal"
+                },
+                "note": {
+                  "type": "scalar"
+                }
+              },
+              "type": "NoteConst",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "note",
+              "ui": [
+                {
+                  "ui": "number",
+                  "input": "note",
+                  "align": "center"
+                },
+                {
+                  "output": "freq",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                },
+                {
+                  "output": "note",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 97,
+                "y": 64,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "vs": {
+              "inputs": {
+                "signal": {
+                  "type": "signal",
+                  "bypass": "signal"
+                },
+                "up": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 20,
+                  "default": 0.1,
+                  "format": "duration",
+                  "value": 0.1
+                },
+                "down": {
+                  "type": "scalar",
+                  "scale": "log",
+                  "min": 0,
+                  "max": 20,
+                  "default": 0.1,
+                  "format": "duration",
+                  "value": 0.1
+                },
+                "log": {
+                  "type": "scalar",
+                  "min": 0,
+                  "max": 1,
+                  "default": 0,
+                  "value": 1
+                },
+                "mode": {
+                  "type": "enum",
+                  "choices": [
+                    "rate",
+                    "smooth"
+                  ],
+                  "default": "rate",
+                  "min": 0,
+                  "max": 1,
+                  "value": "rate"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "signal"
+                }
+              },
+              "type": "Slew",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "input": "up",
+                  "ui": "knob",
+                  "l": 0,
+                  "t": 0.05,
+                  "w": 0.62,
+                  "h": 0.9
+                },
+                {
+                  "input": "down",
+                  "ui": "knob",
+                  "l": 0.64,
+                  "t": 0.05,
+                  "w": 0.62,
+                  "h": 0.9
+                },
+                {
+                  "input": "log",
+                  "ui": "button",
+                  "label": "oct",
+                  "l": 1.3,
+                  "t": 0.05,
+                  "w": 0.68,
+                  "h": 0.42
+                },
+                {
+                  "input": "mode",
+                  "ui": "select",
+                  "l": 1.3,
+                  "t": 0.53,
+                  "w": 0.68,
+                  "h": 0.42
+                },
+                {
+                  "input": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 101,
+                "y": 63,
+                "width": 2,
+                "height": 1
+              }
+            },
+            "gx": {
+              "inputs": {
+                "x": {
+                  "type": "auto",
+                  "bypass": "signal"
+                },
+                "y": {
+                  "type": "auto"
+                },
+                "op": {
+                  "type": "enum",
+                  "choices": [
+                    "+",
+                    "-",
+                    "x",
+                    "÷",
+                    "neg",
+                    "abs",
+                    "sign",
+                    "min",
+                    "max",
+                    "pow",
+                    "sqrt",
+                    "cbrt",
+                    "log",
+                    "ln",
+                    "log2",
+                    "log10",
+                    "exp",
+                    "expm1",
+                    "tan",
+                    "sin",
+                    "cos",
+                    "tanh",
+                    "sinh",
+                    "cosh",
+                    "atan",
+                    "atan2",
+                    "acos",
+                    "asin",
+                    "atanh",
+                    "acosh",
+                    "asinh"
+                  ],
+                  "default": "+",
+                  "min": 0,
+                  "max": 1,
+                  "value": "max"
+                }
+              },
+              "outputs": {
+                "signal": {
+                  "type": "auto",
+                  "from": [
+                    "x",
+                    "y"
+                  ]
+                }
+              },
+              "type": "Math",
+              "state": {},
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "input": "op",
+                  "ui": "select"
+                },
+                {
+                  "input": "x",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "l": -10
+                },
+                {
+                  "input": "y",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 21,
+                  "l": -10
+                },
+                {
+                  "output": "signal",
+                  "ui": "port",
+                  "color": "#888",
+                  "units": "px",
+                  "t": 5,
+                  "r": -10
+                }
+              ],
+              "layout": {
+                "x": 100,
+                "y": 62,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "sw": {
+              "grow": {
+                "count": "ins",
+                "max": 32,
+                "port": "in",
+                "y": 0.2,
+                "base": 0.6000000000000001,
+                "noun": "input"
+              },
+              "inputs": {
+                "gate": {
+                  "type": "signal"
+                },
+                "phase": {
+                  "type": "signal"
+                },
+                "in0": {
+                  "type": "auto",
+                  "bypass": "out",
+                  "base": "in"
+                },
+                "in1": {
+                  "type": "auto",
+                  "base": "in"
+                },
+                "in2": {
+                  "type": "auto",
+                  "base": "in"
+                }
+              },
+              "outputs": {
+                "out": {
+                  "type": "auto",
+                  "from": "in*"
+                }
+              },
+              "state": {
+                "sel": {}
+              },
+              "data": {
+                "ins": 2
+              },
+              "type": "InputSelect",
+              "disabled": false,
+              "shared": false,
+              "cat": "utility",
+              "ui": [
+                {
+                  "ui": "port",
+                  "input": "gate",
+                  "units": "cells",
+                  "l": -0.13,
+                  "t": 0.04000000000000001,
+                  "color": "#888"
+                },
+                {
+                  "ui": "port",
+                  "input": "phase",
+                  "units": "cells",
+                  "l": -0.13,
+                  "t": 0.24000000000000005,
+                  "color": "#888"
+                },
+                {
+                  "ui": "port",
+                  "output": "out",
+                  "units": "cells",
+                  "r": -0.13,
+                  "t": 0.04000000000000001,
+                  "color": "#888"
+                },
+                {
+                  "ui": "port",
+                  "input": "in0",
+                  "units": "cells",
+                  "l": -0.13,
+                  "t": 0.44,
+                  "spare": true,
+                  "grow": 0,
+                  "color": "#888"
+                },
+                {
+                  "ui": "led",
+                  "state": "sel",
+                  "index": 0,
+                  "units": "cells",
+                  "l": 0.1,
+                  "t": 0.45,
+                  "w": 0.1,
+                  "h": 0.1,
+                  "grow": 0
+                },
+                {
+                  "ui": "port",
+                  "input": "in1",
+                  "units": "cells",
+                  "l": -0.13,
+                  "t": 0.6400000000000001,
+                  "spare": true,
+                  "grow": 1,
+                  "color": "#888"
+                },
+                {
+                  "ui": "led",
+                  "state": "sel",
+                  "index": 1,
+                  "units": "cells",
+                  "l": 0.1,
+                  "t": 0.65,
+                  "w": 0.1,
+                  "h": 0.1,
+                  "grow": 1
+                },
+                {
+                  "ui": "port",
+                  "input": "in2",
+                  "units": "cells",
+                  "l": -0.13,
+                  "t": 0.8400000000000001,
+                  "spare": true,
+                  "grow": 2,
+                  "color": "#888"
+                },
+                {
+                  "ui": "led",
+                  "state": "sel",
+                  "index": 2,
+                  "units": "cells",
+                  "l": 0.1,
+                  "t": 0.85,
+                  "w": 0.1,
+                  "h": 0.1,
+                  "grow": 2
+                }
+              ],
+              "layout": {
+                "x": 98,
+                "y": 64,
+                "width": 1,
+                "height": 1
+              }
+            },
+            "pg-note": {
+              "type": "NoteJoin",
+              "inputs": {},
+              "outputs": {},
+              "state": {},
+              "layout": {
+                "x": 97,
+                "y": 60
+              }
+            },
+            "note-split": {
+              "type": "NoteSplit",
+              "inputs": {},
+              "outputs": {},
+              "state": {},
+              "layout": {
+                "x": 98,
+                "y": 62
+              }
+            }
+          },
+          "connections": [
+            {
+              "srcID": "pg-note",
+              "srcPort": "note",
+              "dstID": "pg",
+              "dstPort": "note"
+            },
+            {
+              "srcID": "gl",
+              "srcPort": "signal",
+              "dstID": "pg-note",
+              "dstPort": "freq"
+            },
+            {
+              "srcID": "vhz",
+              "srcPort": "freq",
+              "dstID": "vph",
+              "dstPort": "note"
+            },
+            {
+              "srcID": "vph",
+              "srcPort": "phase",
+              "dstID": "vib",
+              "dstPort": "phase"
+            },
+            {
+              "srcID": "vib",
+              "srcPort": "signal",
+              "dstID": "vmu",
+              "dstPort": "x"
+            },
+            {
+              "srcID": "vdp",
+              "srcPort": "value",
+              "dstID": "vmu",
+              "dstPort": "y"
+            },
+            {
+              "srcID": "vmu",
+              "srcPort": "signal",
+              "dstID": "pg",
+              "dstPort": "fm"
+            },
+            {
+              "srcID": "pg",
+              "srcPort": "phase",
+              "dstID": "fof",
+              "dstPort": "phase"
+            },
+            {
+              "srcID": "fof",
+              "srcPort": "audio",
+              "dstID": "env",
+              "dstPort": "audio"
+            },
+            {
+              "srcID": "env",
+              "srcPort": "audio",
+              "dstID": "VoiceSum-0",
+              "dstPort": "audio"
+            },
+            {
+              "srcID": "VoiceSum-0",
+              "srcPort": "audio",
+              "dstID": "dly",
+              "dstPort": "audio"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "x",
+              "dstID": "pn",
+              "dstPort": "note"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "y",
+              "dstID": "vs",
+              "dstPort": "signal"
+            },
+            {
+              "srcID": "vs",
+              "srcPort": "signal",
+              "dstID": "fof",
+              "dstPort": "vowel"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "gate",
+              "dstID": "gx",
+              "dstPort": "y"
+            },
+            {
+              "srcID": "gx",
+              "srcPort": "signal",
+              "dstID": "env",
+              "dstPort": "gate"
+            },
+            {
+              "srcID": "gx",
+              "srcPort": "signal",
+              "dstID": "pg-note",
+              "dstPort": "gate"
+            },
+            {
+              "srcID": "sw",
+              "srcPort": "out",
+              "dstID": "gl",
+              "dstPort": "signal"
+            },
+            {
+              "srcID": "pn",
+              "srcPort": "freq",
+              "dstID": "sw",
+              "dstPort": "in1"
+            },
+            {
+              "srcID": "pad",
+              "srcPort": "gate",
+              "dstID": "sw",
+              "dstPort": "phase"
+            },
+            {
+              "srcID": "note-split",
+              "srcPort": "freq",
+              "dstID": "sw",
+              "dstPort": "in0"
+            },
+            {
+              "srcID": "note-split",
+              "srcPort": "gate",
+              "dstID": "gx",
+              "dstPort": "x"
+            }
+          ],
+          "_split": "note-split"
         }
-       },
-       "outputs": {
-        "freq": {
-         "type": "signal"
-        },
-        "note": {
-         "type": "scalar"
-        }
-       },
-       "type": "NoteConst",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "note",
-       "ui": [
-        {
-         "ui": "number",
-         "input": "note",
-         "align": "center"
-        },
-        {
-         "output": "freq",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        },
-        {
-         "output": "note",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 97,
-        "y": 64,
-        "width": 1,
-        "height": 1
-       }
       },
-      "vs": {
-       "inputs": {
-        "signal": {
-         "type": "signal",
-         "bypass": "signal"
-        },
-        "up": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0,
-         "max": 20,
-         "default": 0.1,
-         "format": "duration",
-         "value": 0.1
-        },
-        "down": {
-         "type": "scalar",
-         "scale": "log",
-         "min": 0,
-         "max": 20,
-         "default": 0.1,
-         "format": "duration",
-         "value": 0.1
-        },
-        "log": {
-         "type": "scalar",
-         "min": 0,
-         "max": 1,
-         "default": 0,
-         "value": 1
-        },
-        "mode": {
-         "type": "enum",
-         "choices": [
-          "rate",
-          "smooth"
-         ],
-         "default": "rate",
-         "min": 0,
-         "max": 1,
-         "value": "rate"
-        }
-       },
-       "outputs": {
-        "signal": {
-         "type": "signal"
-        }
-       },
-       "type": "Slew",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "input": "up",
-         "ui": "knob",
-         "l": 0,
-         "t": 0.05,
-         "w": 0.62,
-         "h": 0.9
-        },
-        {
-         "input": "down",
-         "ui": "knob",
-         "l": 0.64,
-         "t": 0.05,
-         "w": 0.62,
-         "h": 0.9
-        },
-        {
-         "input": "log",
-         "ui": "button",
-         "label": "oct",
-         "l": 1.3,
-         "t": 0.05,
-         "w": 0.68,
-         "h": 0.42
-        },
-        {
-         "input": "mode",
-         "ui": "select",
-         "l": 1.3,
-         "t": 0.53,
-         "w": 0.68,
-         "h": 0.42
-        },
-        {
-         "input": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "output": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 101,
-        "y": 63,
-        "width": 2,
-        "height": 1
-       }
+      "state": {
+        "pad": {},
+        "wave": {}
       },
-      "gx": {
-       "inputs": {
-        "x": {
-         "type": "auto",
-         "bypass": "signal"
-        },
-        "y": {
-         "type": "auto"
-        },
-        "op": {
-         "type": "enum",
-         "choices": [
-          "+",
-          "-",
-          "x",
-          "÷",
-          "neg",
-          "abs",
-          "sign",
-          "min",
-          "max",
-          "pow",
-          "sqrt",
-          "cbrt",
-          "log",
-          "ln",
-          "log2",
-          "log10",
-          "exp",
-          "expm1",
-          "tan",
-          "sin",
-          "cos",
-          "tanh",
-          "sinh",
-          "cosh",
-          "atan",
-          "atan2",
-          "acos",
-          "asin",
-          "atanh",
-          "acosh",
-          "asinh"
-         ],
-         "default": "+",
-         "min": 0,
-         "max": 1,
-         "value": "max"
-        }
-       },
-       "outputs": {
-        "signal": {
-         "type": "auto",
-         "from": [
-          "x",
-          "y"
-         ]
-        }
-       },
-       "type": "Math",
-       "state": {},
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "input": "op",
-         "ui": "select"
-        },
-        {
-         "input": "x",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "l": -10
-        },
-        {
-         "input": "y",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 21,
-         "l": -10
-        },
-        {
-         "output": "signal",
-         "ui": "port",
-         "color": "#888",
-         "units": "px",
-         "t": 5,
-         "r": -10
-        }
-       ],
-       "layout": {
-        "x": 100,
-        "y": 62,
-        "width": 1,
-        "height": 1
-       }
+      "layout": {
+        "width": 6,
+        "height": 3
       },
-      "sw": {
-       "grow": {
-        "count": "ins",
-        "max": 32,
-        "port": "in",
-        "y": 0.2,
-        "base": 0.6000000000000001,
-        "noun": "input"
-       },
-       "inputs": {
-        "gate": {
-         "type": "signal"
-        },
-        "phase": {
-         "type": "signal"
-        },
-        "in0": {
-         "type": "auto",
-         "bypass": "out",
-         "base": "in"
-        },
-        "in1": {
-         "type": "auto",
-         "base": "in"
-        },
-        "in2": {
-         "type": "auto",
-         "base": "in"
-        }
-       },
-       "outputs": {
-        "out": {
-         "type": "auto",
-         "from": "in*"
-        }
-       },
-       "state": {
-        "sel": {}
-       },
-       "data": {
-        "ins": 2
-       },
-       "type": "InputSelect",
-       "disabled": false,
-       "shared": false,
-       "cat": "utility",
-       "ui": [
-        {
-         "ui": "port",
-         "input": "gate",
-         "units": "cells",
-         "l": -0.13,
-         "t": 0.04000000000000001,
-         "color": "#888"
-        },
-        {
-         "ui": "port",
-         "input": "phase",
-         "units": "cells",
-         "l": -0.13,
-         "t": 0.24000000000000005,
-         "color": "#888"
-        },
-        {
-         "ui": "port",
-         "output": "out",
-         "units": "cells",
-         "r": -0.13,
-         "t": 0.04000000000000001,
-         "color": "#888"
-        },
-        {
-         "ui": "port",
-         "input": "in0",
-         "units": "cells",
-         "l": -0.13,
-         "t": 0.44,
-         "spare": true,
-         "grow": 0,
-         "color": "#888"
-        },
-        {
-         "ui": "led",
-         "state": "sel",
-         "index": 0,
-         "units": "cells",
-         "l": 0.1,
-         "t": 0.45,
-         "w": 0.1,
-         "h": 0.1,
-         "grow": 0
-        },
-        {
-         "ui": "port",
-         "input": "in1",
-         "units": "cells",
-         "l": -0.13,
-         "t": 0.6400000000000001,
-         "spare": true,
-         "grow": 1,
-         "color": "#888"
-        },
-        {
-         "ui": "led",
-         "state": "sel",
-         "index": 1,
-         "units": "cells",
-         "l": 0.1,
-         "t": 0.65,
-         "w": 0.1,
-         "h": 0.1,
-         "grow": 1
-        },
-        {
-         "ui": "port",
-         "input": "in2",
-         "units": "cells",
-         "l": -0.13,
-         "t": 0.8400000000000001,
-         "spare": true,
-         "grow": 2,
-         "color": "#888"
-        },
-        {
-         "ui": "led",
-         "state": "sel",
-         "index": 2,
-         "units": "cells",
-         "l": 0.1,
-         "t": 0.85,
-         "w": 0.1,
-         "h": 0.1,
-         "grow": 2
-        }
-       ],
-       "layout": {
-        "x": 98,
-        "y": 64,
-        "width": 1,
-        "height": 1
-       }
-      },
-      "pg-note": {
-       "type": "NoteJoin",
-       "inputs": {},
-       "outputs": {},
-       "state": {},
-       "layout": {
-        "x": 97,
-        "y": 60
-       }
-      },
-      "note-split": {
-       "type": "NoteSplit",
-       "inputs": {},
-       "outputs": {},
-       "state": {},
-       "layout": {
-        "x": 98,
-        "y": 62
-       }
-      }
-     },
-     "connections": [
-      {
-       "srcID": "pg-note",
-       "srcPort": "note",
-       "dstID": "pg",
-       "dstPort": "note"
-      },
-      {
-       "srcID": "gl",
-       "srcPort": "signal",
-       "dstID": "pg-note",
-       "dstPort": "freq"
-      },
-      {
-       "srcID": "vhz",
-       "srcPort": "freq",
-       "dstID": "vph",
-       "dstPort": "note"
-      },
-      {
-       "srcID": "vph",
-       "srcPort": "phase",
-       "dstID": "vib",
-       "dstPort": "phase"
-      },
-      {
-       "srcID": "vib",
-       "srcPort": "signal",
-       "dstID": "vmu",
-       "dstPort": "x"
-      },
-      {
-       "srcID": "vdp",
-       "srcPort": "value",
-       "dstID": "vmu",
-       "dstPort": "y"
-      },
-      {
-       "srcID": "vmu",
-       "srcPort": "signal",
-       "dstID": "pg",
-       "dstPort": "fm"
-      },
-      {
-       "srcID": "pg",
-       "srcPort": "phase",
-       "dstID": "fof",
-       "dstPort": "phase"
-      },
-      {
-       "srcID": "fof",
-       "srcPort": "audio",
-       "dstID": "env",
-       "dstPort": "audio"
-      },
-      {
-       "srcID": "env",
-       "srcPort": "audio",
-       "dstID": "VoiceSum-0",
-       "dstPort": "audio"
-      },
-      {
-       "srcID": "VoiceSum-0",
-       "srcPort": "audio",
-       "dstID": "dly",
-       "dstPort": "audio"
-      },
-      {
-       "srcID": "pad",
-       "srcPort": "x",
-       "dstID": "pn",
-       "dstPort": "note"
-      },
-      {
-       "srcID": "pad",
-       "srcPort": "y",
-       "dstID": "vs",
-       "dstPort": "signal"
-      },
-      {
-       "srcID": "vs",
-       "srcPort": "signal",
-       "dstID": "fof",
-       "dstPort": "vowel"
-      },
-      {
-       "srcID": "pad",
-       "srcPort": "gate",
-       "dstID": "gx",
-       "dstPort": "y"
-      },
-      {
-       "srcID": "gx",
-       "srcPort": "signal",
-       "dstID": "env",
-       "dstPort": "gate"
-      },
-      {
-       "srcID": "gx",
-       "srcPort": "signal",
-       "dstID": "pg-note",
-       "dstPort": "gate"
-      },
-      {
-       "srcID": "sw",
-       "srcPort": "out",
-       "dstID": "gl",
-       "dstPort": "signal"
-      },
-      {
-       "srcID": "pn",
-       "srcPort": "freq",
-       "dstID": "sw",
-       "dstPort": "in1"
-      },
-      {
-       "srcID": "pad",
-       "srcPort": "gate",
-       "dstID": "sw",
-       "dstPort": "phase"
-      },
-      {
-       "srcID": "note-split",
-       "srcPort": "freq",
-       "dstID": "sw",
-       "dstPort": "in0"
-      },
-      {
-       "srcID": "note-split",
-       "srcPort": "gate",
-       "dstID": "gx",
-       "dstPort": "x"
-      }
-     ],
-     "_split": "note-split"
+      "id": "4230680a-bb23-4b99-aeb5-bf0aaa5616d1"
     }
-   },
-   "state": {
-    "pad": {},
-    "wave": {}
-   }
   }
- }
 }

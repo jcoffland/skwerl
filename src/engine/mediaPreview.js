@@ -1,5 +1,5 @@
 import registry, {parse, format, isWaveDoc, isSampleDoc} from './MediaRegistry.js'
-import {unpackProject} from './projectFile.js'
+import {unpackProject, unpackLibrary} from './projectFile.js'
 import {context} from './mediaAudio.js'
 import readAudio from '../algo/audioFile.js'
 import {demux}   from './demux.js'
@@ -269,7 +269,7 @@ async function pm6Preview(uri, item = 0) {
 
 
 async function libraryPreview(uri) {
-  const lib   = await registry.json(uri)
+  const {lib} = await unpackLibrary(await registry.raw(uri))
   const comps = Object.values(lib.components || {})
   const cats  = [...new Set(comps.map(c => c.cat ?? 'other'))].sort()
 
@@ -359,7 +359,7 @@ export function forget(uri) {
 
 
 // A written item is no longer what its preview says it is.  The store drops its
-// own copy on write (see UserMedia.put), but this session's memo would go on
+// own copy on write (see AssetStore.put), but this session's memo would go on
 // serving the old one for the life of the page -- which is what left an
 // overwritten curve showing its previous shape in the browser.
 registry.onChange((source, kind, path) =>

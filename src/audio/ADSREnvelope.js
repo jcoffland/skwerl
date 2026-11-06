@@ -153,7 +153,7 @@ export default class ADSREnvelope {
         case RELEASE:
           state.level -= state.startRel / rDen
 
-          if (state.level < 0.0001) {
+          if (state.level < 0.0002) {
             state.level = 0
             state.stage = IDLE
           }

@@ -1,9 +1,8 @@
 // What a media path MEANS, for every store that holds one.
 //
-// These used to live in UserMedia, which made the registry depend on the local
-// store for rules that are not the local store's: a cloud library hides a
-// dotted name and marks an empty folder exactly the same way (see
-// docs/Storage.md).  MediaRegistry re-exports them, so nothing that reads
+// These used to live in the local store, which made the registry depend on it
+// for rules that are not the local store's: any library hides a dotted name and
+// marks an empty folder exactly the same way (see docs/Storage.md).  MediaRegistry re-exports them, so nothing that reads
 // them had to move.
 
 export const baseName = path => path.split('/').pop()
@@ -49,3 +48,20 @@ export function stampOf(path, v) {
 
 // ...and whether a path is a version of anything
 export const isVersion = path => /^\.[^/]*~\d+$/.test(baseName(path))
+
+// ...and of what, when: the file's path and the stamp, or null
+export function versionOf(path) {
+  const m = /^\.(.+)~(\d+)$/.exec(baseName(path))
+  return m && {path: joinPath(dirOf(path), m[1]), stamp: +m[2]}
+}
+
+
+// A time as a name: names end up as filenames, so no colons.  What shows a
+// date shows the stored epoch rather than parsing this back.  A take, an
+// automatic recording and a render are all named this way.
+export function stamp(d = new Date) {
+  const p = n => String(n).padStart(2, '0')
+
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ` +
+    `${p(d.getHours())}-${p(d.getMinutes())}-${p(d.getSeconds())}`
+}
