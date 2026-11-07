@@ -4,22 +4,9 @@
 
 import {layoutOf} from './layout.js'
 import {curveInBars} from './upgrade.js'
+import {saved}    from './saved.js'
 
 export const CLIP = 'skwerl-clip'
-
-// Keys prefixed with `_` are engine bookkeeping (port indices, resolved
-// samples); they belong to the component they were allocated for, never to a
-// copy of it.
-//
-// `history` likewise: where an editor's undo stack used to live, in
-// `data.history`, and a copy made by an older build still carries one.  Undo is
-// the project's now and no file keeps it (see engine/upgrade.dropHistory), so a
-// paste has no business bringing one in.
-const DROP = key => key.startsWith('_') || key == 'history'
-
-const clean = o => JSON.parse(JSON.stringify(o,
-  (key, value) => DROP(key) ? undefined : value))
-
 
 // What a copy holds: the components themselves, and the connections wholly
 // inside the set -- a wire with one end outside has nothing to land on.
@@ -27,11 +14,11 @@ export function extract(graph, ids) {
   const components = {}
 
   for (const id of ids)
-    if (graph.components?.[id]) components[id] = clean(graph.components[id])
+    if (graph.components?.[id]) components[id] = saved(graph.components[id])
 
   const connections = (graph.connections ?? [])
     .filter(c => components[c.srcID] && components[c.dstID])
-    .map(c => clean(c))
+    .map(c => saved(c))
 
   return {[CLIP]: 1, components, connections}
 }
@@ -73,7 +60,7 @@ export function extractClips(picked) {
 
   // ...and no id: a pasted clip is a new one (see clips.withIds)
   return {[CLIPS]: 1, clips: picked.map(c =>
-    ({...clean(c.clip), id: undefined, at: c.clip.at - at, lane: c.lane - lane}))}
+    ({...saved(c.clip), id: undefined, at: c.clip.at - at, lane: c.lane - lane}))}
 }
 
 

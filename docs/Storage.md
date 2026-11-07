@@ -28,10 +28,10 @@ source = disk | user
  - `disk` -- shipped with Skwerl, read-only.  Files under the media root.
  - `user` -- the user's own, in this browser's IndexedDB.
 
-A project references media by uri, never by content:
+The app names an item by uri:
 
 ```
-<source>:<kind>/<path>          shipped, and old references to the user's own
+<source>:<kind>/<path>          shipped
 asset:<kind>/<id>               the user's own, wherever it is now
 
 disk:wavetable/cymatics/Bass/Growl 01.wav
@@ -42,11 +42,12 @@ asset:curve/3f2a9c1e-...
 path, through an index the store keeps in memory; `format()` turns a path of
 the user's own into its `asset:` uri.  So the hundred-odd places that take a
 uri apart or make one never see an id, and every listing hands out asset uris.
-An id the library does not have parses as `missing`.
+An id the library does not have parses as `missing`.  A DOCUMENT holds
+neither: what enters it is carried -- audio as `blob:<hash>`, a document
+copied into what uses it (see Part 2).
 
 **The project stores the uri, the samples are a cache** (`MediaResolve.js`).  A
-1.4MB table in an undo entry is stored twice, with its inverse.  A bare path in
-an old project means `disk:wavetable/<path>`.
+1.4MB table in an undo entry is stored twice, with its inverse.
 
 What a path still breaks: a reference saved before ids (`user:<kind>/<path>`)
 until it is converted, and anything shipped, which has no id yet.
@@ -135,9 +136,12 @@ One IndexedDB database an account, `skwerl-library-<uid>`, and one signed out,
 
 ```
 library   id          -> {id, kind, path, hash | head, size, mtime, meta, done,
-                          writing, holder, dirty, rev}  or a tombstone
-versions  id          -> {id, entry, saved, json, meta, blobs, push, share}
-scratch   id          -> {id, entry, json, blobs, touched, push}
+                          writing, holder, dirty, rev, up}  or a tombstone
+                          {id, kind, gone, deleted, dirty}
+versions  id          -> {id, entry, saved, json, meta, blobs, push, up,
+                          share}  or a tombstone {id, entry, saved, deleted}
+scratch   id          -> {id, entry, json, blobs, touched, push, up}  or a
+                          tombstone {id, deleted}
 blobs     hash        -> {hash, data, size, up}
 chunks    [data, seq] -> chunk
 previews  hash | head -> data
@@ -158,20 +162,27 @@ a take survives the tab dying.  It is chunks under a data id of its own
 already there if those bytes are held.  `done: false` is a write in progress;
 recovery closes out orphans on load.
 
+**One tombstone rule** (Joseph, 2026-11-07): deleting what the account has
+-- `up`, set when it is sent, or a `rev` from a pull -- leaves a tombstone,
+`deleted` the time, until the account has heard; what it never had goes
+outright.  The same for an entry, a version and a scratch.  An entry's
+keeps the path it had as `gone`, a path being unique among the rest.  The
+server keeps a tombstone only of an entry, `deleted`, which is how the other
+devices hear of it; versions, scratch and shares it deletes.  The blobs'
+`unheld` and `uploaded` clocks are not tombstones: they time letting bytes go
+(see Garbage collection).
+
 **Versions** are a document's saves before its head, read at the dotted path
 `.<name>~<stamp>` beside it as they always were, so History… did not change.
 A save keeps what it replaces where the kind has versions and the path is not
-hidden, and the store thins them -- signed out; signed in the server does.
+hidden, and the store thins them, signed in or out.
 A version of what is not a file -- a library entry, which lives in its
 library -- is kept on a **holder**, an entry with versions and no head.
 
-`skwerl-library` of phase 2 (asset records) is copied in once, ids kept
-(`migrateLibrary.js`); `skwerl-media` before it is gone.
-
 A folder is part of a path.  An empty one is a marker item `<folder>/.dir`,
 hidden by its dot.  A dotted basename is hidden from every listing, which is
-what keeps folder markers out of sight -- and the `.part-*` takes from before takes were saved by name, until
-they are moved into `takes/` (see `projectParts.js`).  Settings and panel sizes stay in localStorage.
+what keeps folder markers out of sight.  Settings and panel sizes stay in
+localStorage.
 
 **Recordings.**  Automatic takes go into `recent`, which is the whole of what
 the ten-take limit and the quota guard act on (`RecordingStore`,
@@ -182,10 +193,11 @@ nothing prunes.
 
 **The page cache.**  `idbPages` holds the float32 pages of a clip too long to
 decode whole -- rebuildable, so it is a cache and not media, in a database of
-its own (`skwerl-cache`, `ChunkStore.js`): gigabytes of pages must never follow
-the library onto a network.  It is keyed by the source's uri, mtime and
-size; a cache whose source is removed, moved or rewritten is dropped, and the
-caches together are held to half the origin's quota.
+its own (`skwerl-pages`, two stores: `caches` and `pages`): gigabytes of
+pages must never follow the library onto a network.  It is keyed by the
+source's uri, mtime and size; a cache whose source is removed, moved or
+rewritten is dropped, and the caches together are held to half the origin's
+quota.
 
 **Workspace** Import/Export is a zip of the whole store plus settings, always
 to disk: a backup of a store cannot go through one (`Workspace.js`).  It
@@ -274,9 +286,13 @@ Keyed by hash, two tables merge as a union -- a component copied into a
 project brings its entries, and nothing in it is renamed or rewritten.
 Replacing a sample is an edit of the components that use it.
 
- - **What a document costs is its table.**  The server reads only that
-   section, to check a save and to count holds; garbage collection scans
+ - **What a document costs is its table.**  Its keys are what a save tells
+   the server it uses, to check and to count holds; garbage collection scans
    tables and nothing else.
+ - **A reference is found by walking, not by a list** (Joseph, 2026-11-07):
+   any string that is exactly `blob:<hash>`, anywhere but the table and `_`
+   keys, is one -- an undo patch's included.  What
+   comes in is carried from a `src` at any depth (see carry.js).
  - **Failure is on the safe side.**  A `blob:<hash>` with no entry cannot
    resolve, and a save refuses it.  An entry nothing uses any more costs
    space, not data: it is dropped at save, and one not dropped keeps a blob
@@ -295,10 +311,15 @@ holding it, or a share listing it.
 
 ## Copies and Upgrade
 
-A component a project uses from a library is a **copy that records where it
-came from**: `from`, the entry's document id and the version copied -- so
-moving or renaming the entry does not lose its upgrades.  **Upgrade** replaces
-the copy with what that entry is now (Joseph, 2026-11-06):
+A component a project uses from a library -- and an entry using another
+entry -- is a **copy that records where it came from**: `from: {id,
+version}`, the entry's id and a hash of what it was, the same shape a carried
+document's `from` has -- so moving or renaming the entry does not lose its
+upgrades.  A library link, `ref`, is only ever a request for a copy (the
+palette, Upgrade, an old file) and never saved; one whose entry is nowhere
+becomes an empty compound named `Missing: <lib>/<name>` (Joseph,
+2026-11-07).  **Upgrade** replaces the copy with what that entry is now
+(Joseph, 2026-11-06):
 
  - **Upgrade all**: every component and compound of the project.
  - **Upgrade selected**: the ones picked.
@@ -308,13 +329,17 @@ what those were copied from, nor anything inside what they refer to**.  An
 entry deleted since leaves nothing to upgrade to; the copy plays on.  Each is
 one undoable edit, saved like any other.
 
-**A `src` naming a document holds a copy of it** (Joseph, 2026-11-06): a
-Sampler on a `.skwerl-samp`, a Wavetable on a `.skwerl-wt`, a bank of
-presets, curves or sequences carry `doc: {...}` and `from` in place of the
-`src`.  So [Wavetable_Refs.md](Wavetable_Refs.md) is reversed: editing the
-library's entry no longer reaches the players using it; the pencil edits the
-project's copy, Upgrade brings the newer one, Save to Library writes an
-entry.  Only `blob:<hash>` stays a reference.
+**A document a holder uses is copied INTO the holder** (Joseph, 2026-11-06,
+and inline, 2026-11-07): a Wavetable's bank holds the frames, a PM-6's the
+preset, a Sampler's the sample document, an NES Instrument's and a
+Distortion's theirs as they always did -- each with `from: {id, version}`
+where it came from your library (see carry.js).  So
+[Wavetable_Refs.md](Wavetable_Refs.md) is reversed: editing the library's
+entry no longer reaches the players using it.  Editing the copy -- a
+Wavetable's or a PM-6's pencil -- is editing the project: a visit in its
+history, undone with it.  Upgrade brings the newer entry; the pencil's Save
+writes the copy to your library and remembers it in `from`.  Only
+`blob:<hash>` stays a reference.
 
 What a library component used to be -- a live link, a black box holding only
 its face -- becomes this copy.  A project grows by the internals it carries:
@@ -331,12 +356,10 @@ nobody touches never thins: back from a month's break, the last session's
 saves are all there.  Versions are copies, not referred to, so thinning can
 never strand anything; it only frees the blobs their tables alone listed.
 
-**Where it runs: one place.**  Signed in, the **server** owns the library and
-the sweep is the only thing that thins; the next pull tells each browser what
-went.  **A browser never thins** -- it evicts bytes from its cache for room,
-and fetches them again when read.  Signed out, the browser is the only copy,
-so it runs the same function (`engine/versions.js`); signing in hands the job
-to the server.
+**Where it runs: the app** (Joseph, 2026-11-07, reversing "the server
+thins"): which versions a document keeps is the app's to say, so the server
+has no version policy.  The browser thins at each save (`engine/versions.js`)
+and what goes is sent as a deletion; the next pull tells the other browsers.
 
 **Compact** (Joseph, 2026-11-06): a project's undo history and every version
 of it but the head and what a share was made from, deleted on request.
@@ -367,7 +390,12 @@ What is being worked on (Joseph, 2026-11-06):
    projects in different tabs each have their own scratch, so neither writes
    over the other -- today's single `.session`, written by every tab, does.
  - Scratch nobody has open is listed under Open > Recover, and dropped after
-   30 days untouched.
+   30 days untouched.  Signed in, so is the account's this browser has not
+   got -- another browser's, or this one's before its site data went --
+   by the name it was sent with; picked, it is copied here under an id of
+   its own, since the browser it came from may still be writing it.  The
+   server keeps its own 30 days for its copies (`api/sweep.js`): a second
+   policy, not a second copy of one constant.
 
 ## Hashing
 
@@ -384,7 +412,15 @@ whole file, for three reasons:
  - A chunk is an upload part: resumable uploads, and each part verified on
    arrival (see the server below).
 
-A blob under 8MiB is one chunk, so the rule has no special case.
+A blob under 8MiB is one chunk, so the rule has no special case.  An empty
+blob is one empty chunk.
+
+**Written down once, as test vectors** (`api/hash-vectors.json`): byte
+patterns across the chunk edges with their chunk hashes and names.  Each side
+implements the rule on its own and checks it against them -- the browser's
+`blobHash.js` and the media server's `blobIndex.hashFile` in
+`test/blobhash.js`, the server's in `api/test.mjs` -- rather than sharing
+code: the server imports nothing of the app's.
 
 **Nothing waits on a long hash.**  A take is hashed a chunk at a time as it
 is written, so a finished one already has its name.  The large audio is
@@ -426,7 +462,6 @@ store with every release -- an update adds blobs and never removes one, so a
 song listing last year's table still reads it.  **Its documents** -- library
 components, presets, curves -- are copied into a project when used, like the
 user's own, so an update never reaches a project unless it is upgraded.
-`media/assets.json` (phase 2.5) is what this replaces.
 
 ## The server
 
@@ -441,13 +476,13 @@ and blobs in S3.
 
 ```
 blobs         (hash PK, size, s3key, created, unheld)
-library       (id PK, uid, path, kind, hash | head, meta, deleted, rev)
+library       (id PK, uid, path, kind, hash, meta, deleted, rev)
 versions      (id PK, entry, saved, json)      -- a document's history
 scratch       (id PK, uid, entry, json, touched)   -- a backup, undo in json
 shares        (code PK, uid, name, json, created)  -- a copy
 uploads       (id PK, uid, hash, size, pieces, s3key, created)
 uploaded      (uid, hash, created)             -- held until listed
-version_blobs (version, uid, hash)             -- each from its JSON's table
+version_blobs (version, uid, hash)             -- what its save listed
 scratch_blobs (scratch, uid, hash)
 share_blobs   (share, uid, hash)
 holds         view: the union of the five above
@@ -460,28 +495,29 @@ needs no table of its own.
 
 **Holds are rows written with what lists them** (Joseph, 2026-11-06): a
 version, a scratch or a share is written in one transaction with a row per
-hash in its `blobs` table, read from the JSON by the server, and deleted with
-it by its foreign key.  An upload is held for the grace, until something
-lists it.  So the quota is exact at once, and nothing has to remember to let
-go -- deleting the source is all.  `sweep.js --check` derives the rows from
-the JSON again, and adds any missing.
+hash its write lists, `blobs`, and deleted with it by its foreign key.  An
+upload is held for the grace, until something lists it.  So the quota is
+exact at once, and nothing has to remember to let go -- deleting the source
+is all.  **The server reads no document** (Joseph, 2026-11-07): the app says
+which blobs each write uses -- its table's hashes -- and which version is
+current; `json` is kept and handed back, never opened.
 
 ```
 GET    /api/library?since=<rev>         {rev, entries, versions}: changed
                                         entries, and each changed document's
-                                        version ids -- one missing was thinned
+                                        version ids -- one missing was dropped
 PUT    /api/library/{id}                {path, kind, hash?, meta, deleted}
-POST   /api/library/{id}/versions       {version, saved, json, share?} a save
+POST   /api/library/{id}/versions       {version, saved, json, blobs, share?}
 GET    /api/versions/{id}               {json}, read when wanted
 POST   /api/blobs                       {hash, size, pieces} -> part URLs,
                                         or {held} if held
 POST   /api/uploads/{id}/done           verify, hold the blob
 GET    /api/blobs/{hash}                -> {url}, if held
-PUT    /api/scratch/{id}                {entry?, json, share?} the backup
+PUT    /api/scratch/{id}                {entry?, json, blobs, share?} backup
 GET    /api/scratch                     the account's, for Recover
 GET    /api/scratch/{id}                {json}
 DELETE /api/scratch/{id}
-POST   /api/shares                      {name, json} -> {code}
+POST   /api/shares                      {name, json, blobs} -> {code}
 GET    /api/shares                      the account's
 GET    /api/shares/{code}               anyone: the copy
 GET    /api/shares/{code}/blobs/{hash}  anyone: -> {url}, if it lists it
@@ -526,15 +562,18 @@ quota blocks writes, never reads.
 **What is refused.**  Not ownership: everything pushed is the account's own
 copy, under UUIDs its own store minted -- an import and a remix are copies
 with new ids, and one store per account never pushes another's.  Blobs go up
-before the documents listing them, so a table naming a blob not held is a
-bug, not a case.  What is left is **over quota** (Joseph, 2026-11-06): what
+before the documents listing them, skipped where a blob's `up` says the
+account holds it.  That is only what this browser last heard: a hold goes
+with what held it, so a write refused as "not held" sends its blobs again
+and is tried once more (2026-11-07).  What is left is **over quota** (Joseph, 2026-11-06): what
 fits goes up; a blob that does not, and every version listing it, stays in this
 browser unsynced and never evicted, and the user is told.  A push never stops
 at one refusal.
 
 Blobs and versions are immutable and never conflict.  A library entry is
-what can: the last write wins, field by field, and a document's head is the
-latest version saved -- the other stays in its history.  A deletion syncs as
+what can: the last write wins, field by field.  A document's head is its
+latest version saved, which the browser works out -- the other stays in its
+history; a holder says it has none in its `meta`.  A deletion syncs as
 a tombstone.  Scratch is a browser's own backup and is never merged.
 
 ## Sharing
@@ -908,7 +947,8 @@ phase 2 converted to asset records (`skwerl-library`):
       (the gallery's Publish…) syncs first, then posts the project as last
       saved; the Storage dialog lists the account's shares, Copy Link and
       Unpublish.  `/p/<code>` opens the copy as unsaved work, its blobs read
-      through the link (`Carried.blobs.shared`); saving it is a remix --
+      through the link (`LibraryStore.sharing`, 2026-11-07: one fetch for
+      the account and the link, `LibraryStore.fetch`); saving it is a remix --
       versions and scratch made while it is open carry its code, so the
       server lets the remixer hold what it lists.  Export is the JSON and
       `blobs/<hash>` (`projectFile.js`, `mediaCarry.js`); import keeps each
@@ -922,11 +962,7 @@ phase 2 converted to asset records (`skwerl-library`):
       back), then, libraries loaded, projects -- every save of each, old
       sessions included -- through `carry.js`; links expand into copies.
       Tried on a migrated phase-2 store (`test/migratelib.js`, and in the
-      browser on mine).  **Still to go, once Joseph's browser has run it**:
-      `migrateLibrary.js`, `migrateRefs.js`, `mediaRefs.js`/`fixRefs`,
-      `installAssets`, the `asset:` id reading in documents, `assetIds.js`
-      and `/media/ids`, `media/assets.json`, and the old `skwerl-library`
-      database.
+      browser on mine).
       **2026-11-07**: his browser ran it and synced (184 entries, 233
       versions, 71 blobs on the server).  Left: two library entries'
       versions -- a lone component config, which `slots` did not walk --
@@ -947,6 +983,104 @@ phase 2 converted to asset records (`skwerl-library`):
       holders again (`unhead`, the bogus head buried) and a non-JSON
       "document" bytes.  `api/sweep.js --only <pattern>`: the test's sweeps
       had thinned Joseph's account (233 -> 212 versions, by the schedule).
+      **Pass 4**: pass 3 had run in his tab before the non-JSON repair was
+      in it (Vite reloads his open tab as files change), so it got a pass of
+      its own; a pass is marked done only once both halves ran in one load.
+      The old `.session` was kept as bytes: adopted, it is read as text,
+      carried, and its blobs listed.
+      **One link shape, 2026-11-07** (docs/Data_Structures.html, item 1):
+      a copy's `from` is `{id, version}` (was `{lib, name, id, hash}`, read
+      so by expandRefs); `ref` is never saved -- library entries hold copies
+      too, settled once all libraries are loaded (Libraries.settle; shipped
+      drums 408KB -> 1.56MB), a dangling one becomes `Missing: lib/name`.
+      Gone with the linked black box: refConfig in saves, `_missing`,
+      importCommands, sameRef, faceOnly, MediaResolve.harvestMedia, the
+      linked branches in App/CompoundMap/GridComponent.  A bare path no
+      longer parses as a disk wavetable.  Fixed on the way: a palette drop
+      stayed a black-box `ref` until reload (expandRefs skipped a ref with
+      `data`).
+      **The server reads no document, 2026-11-07** (item 2): each write
+      sends `blobs`, the hashes it uses (`BlobsListed` takes the list, not
+      `$.blobs`); `library.head` dropped -- the browser takes the latest save,
+      a holder says so in its meta; thinning is the app's, signed in too
+      (`sweep.js` no longer imports `src/`, `--check` and the `keep` row
+      gone).  A replaced head of a kind without history is buried, not
+      deleted, so the server lets it go too.  The scratch's blob table is
+      learned again on reopen, for what only its undo uses.
+      **Old readers dropped, 2026-11-07** (next step 4), after checking his
+      217 versions, his scratch and the 5846 shipped files: a Wavetable bank's
+      base64 `table` (and `WaveTable`'s base64 helpers), `inner`
+      (`applyInner`), `config.data.history` (`dropHistory`); and once he
+      resaved the two projects whose head still had one, `carry.inlineDocs`
+      with the `docs` key of the blob walk and PM-6's `preset` index -- their
+      older versions open with those banks missing, accepted.  The startup
+      `deleteDatabase` of `skwerl-library` and `skwerl-cache`, and the
+      store's version 2 and 3 upgrades of what was there, gone too.
+      **What a save keeps, 2026-11-08** (next step 7): a class component
+      only its own -- type, name, layout, data, flags, and each input's
+      owned keys (values at their default too) -- since the rest is laid on
+      from its class as it loads and was never read back (`saved.js`; undo's
+      `kept` the same rule).  `withClass` lays the class back under a stored
+      compound with no worker between: a library's entries, a version, a
+      copy placed.  No upgrade; files shrink as saved (his 71 projects
+      10.5MB to 7.4MB).  But an entry's hash is of what a save keeps, so
+      every copy stamped before was out of date with its entry:
+      `Libraries.restamp`, as a project loads, gives one current under the
+      old rule the new hash -- upgrade code, until his projects are saved.
+      **The contract finished, 2026-11-08** (next step 6): the hash rule as
+      vectors (`api/hash-vectors.json`) checked by each side's own code
+      (`test/blobhash.js`, `api/test.mjs`); one `isDocPath` (mediaPath.js)
+      for the store, carry and the media server, which takes `PIECE` from
+      `blobHash.js`.  `api/test.mjs` imports nothing of `src/`: its
+      "synced" part is `test/sync-server.mjs`, helpers in
+      `api/testlib.mjs`.  Server scratch is read: a `name` column (sent
+      by sync, opaque), and Recover lists the account's this browser has
+      not got and copies one in under a new id.
+      **One page cache, 2026-11-07** (atlas item 7): `idbPages` owns its
+      database (`skwerl-pages`: `caches` by key, `pages` by key and number);
+      `ChunkStore.js` and `skwerl-cache` gone (App deletes it at startup --
+      that line goes after his next load; long clips page again).  Not in
+      LibraryStore: that is one an account and syncs, and the workers know
+      no account.  MediaResolve: a load in flight is `PENDING` in the worker's
+      own `held`, so one for the engine no longer stops the offline render's
+      (`inflight` was shared); `forgetComp` (dead) gone; a sentinel no longer
+      throws in `forgetUri`.
+      **Copies inline, 2026-11-07** (atlas item 6): a document a holder uses
+      is copied INTO it with `from` -- a Wavetable bank is `{name, frames}`
+      or `{name, src: blob:}`, a PM-6 bank IS its preset -- so the `docs`
+      table, `doc:` references, Carried.Docs and `blobTable.reid` are gone.
+      `carry` is audio only; `copyOf`/`copiesOf` read a library item into a
+      holder.  The Wavetable and PM-6 pencils edit the project (a visit, as
+      the Distortion's always did); their Save writes a library file and
+      sets `from`.  WaveDocEditor and Pm6Editor lost their private sessions
+      (WaveDocEditor keeps the media tab's).  `carry.inlineDocs` copies a
+      `docs` table entry into what names it as a project or scratch loads
+      -- upgrade code, for the PM-6 banks saved on 2026-11-06/07 (gone
+      2026-11-07, see below).
+      **One tombstone rule, 2026-11-07** (item 5): `deleted` the one marker
+      (versions and scratch had `dropped: true`), a tombstone only where the
+      account has the row (`up`, new, set when sent, or `rev`), each gone
+      once heard -- an entry's too, so "kick.wav was deleted" is gone with
+      `gone` in the id index.  IndexedDB version 3 marks what was sent.
+      Fixed on the way: a scratch sent and then dropped signed out left the
+      server's copy to the 30-day expiry; an entry deleted between its push
+      and the next pull came back.
+      **One walker, 2026-11-07** (item 3): references found by walking every
+      value (`blobTable.objects`/`refs`), not the `holders`/`slots` list
+      (reverses "listed, not walked", 2026-11-05); the scratch's list comes
+      from `reach` over it, undo and all, not a regex.  The `parts/` of a
+      project file from before takes were named is gone, reading included
+      (`projectParts.js`, the move into `takes/` at startup).
+      **Deleted, 2026-11-07**, his browser through pass 4 and the server
+      checked (no non-JSON version, no old reference outside dead undo in
+      two songs' old versions): `migrateLibrary.js`, `migrateRefs.js`,
+      `mediaRefs.js` (`fixRefs`), `idRef`, `installAssets` and the
+      `assets/` reading of old exports, `server/assetIds.js`, `/media/ids`
+      and `media/assets.json` (shipped ids: what ships is reached by path
+      and carried by hash), `LibraryStore.rewrite`/`unhead`, the old
+      session's adoption, and the `skwerl-library` database (App deletes it
+      at startup -- that line goes after his next load).  `asset:` stays:
+      it is how the app names an item of the user's own.
 6. **Social, moderation**, groups.
 
 ## Open
@@ -975,14 +1109,3 @@ phase 2 converted to asset records (`skwerl-library`):
    when read, so a second browser holds only what it has played.
  - **Signed out, then in**: the signed-out library stays in its own store;
    nothing moves it into the account.  Export and import do, by hand.
- - **Undo histories** kept before the migration still hold old `asset:`
-   references; they read while the old reading is there, and not after.
- - **A carried copy edited in a project** is that project's; the library's
-   entry it came from is untouched, and Save to Library is the way back.
-   The pencil on a Wavetable now edits the project's copy, not a file:
-   docs/Wavetable_Refs.md describes the old behaviour.
- - **A paste keeps carried ids**: a clip carries its tables (Grid.clipText)
-   and a paste learns them, the ids as they were -- so a component pasted
-   into another project shares its copies' ids with the one it came from,
-   each project's copy its own in storage.  Harmless while a tab holds one
-   project; `blobTable.reid` at paste would make it strict.

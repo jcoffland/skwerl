@@ -31,44 +31,57 @@ THE PLAN, 2026-11-01.  Agreed; built (log at the end).
 
 | Component | A bank | Its banks file |
 |---|---|---|
-| NES Instrument | a preset, inline | `.skwerl-nes` `{nes: 2, presets}` (exists) |
-| Piano Roll | a pattern, inline | `.mid`, a track a pattern (exists) |
-| Beat Seq | a pattern, inline | `.skwerl-seq` `{seq: 1, patterns}` (exists) |
+| NES Instrument | a preset, inline | `.skwerl-nes` `{nes: 3, items}` |
+| Piano Roll | a pattern, inline | `.mid`, a track a pattern |
+| Beat Seq | a pattern, inline | `.skwerl-seq` `{seq: 2, items}` |
 | Distortion | a curve document, inline | `.skwerl-wt`, a set of documents |
-| Wavetable | a reference to a table | `.skwerl-wt`, a set of references |
+| Wavetable | a copy: a document's frames, or a .wav's audio by hash | `.skwerl-wt`, a set |
 | Sampler, Convolution Reverb | a reference to a sample | `.skwerl-samp`, a set of references |
-| PM-6 | a reference to a preset in a file | `.skwerl-pm6` `{pm6: 1, presets}`, the presets themselves (exists) |
+| PM-6 | a preset, a copy | `.skwerl-pm6` `{pm6: 2, items}` |
 
-**PM-6** holds references `{src, preset}`, but its banks save as the
-presets themselves (his call, 2026-11-01): each reference resolved and the
-set written as a `.skwerl-pm6`, so it Exports as a DX7 `.syx` too.  Opened,
-such a file's presets come back as references to it.
+Every one holds them as `data.banks` and `data.bank`, the one on show --
+the Piano Roll's and the Beat Seq's patterns included, which were
+`patterns` and `pattern` (Joseph, 2026-11-07).
+
+A bank copied from your library says where from, `from: {id, version}`
+(Joseph, 2026-11-07, see engine/carry.js): what a bank holds is the
+project's, edited in the project, and only audio is referred to.  A PM-6's
+banks file Exports as a DX7 `.syx` too.
 
 A banks file opened anywhere it already opens -- the panel's Open, a drop
 on the face -- adds its banks after the last, as NES files do now; one
 bank still replaces the bank on show.
 
 
-## The two formats
+## One shape for every set file
 
-**`.skwerl-wt`**, today one document `{wt: 1, frames, points}`, may instead be
-a set:
+**Every file holding several things is one shape, always a set, even of
+one** (Joseph, 2026-11-07, `engine/setFile.js`):
 
 ```js
-{wt: 2, items: [
-  {name, src},                    // a reference: a .skwerl-wt or a .wav table
-  {name, frames},                 // a document, in place
-]}
+{<tag>: <version>, items: [...]}   // wt 3, samp 4, pm6 2, nes 3, seq 2
 ```
 
-**`.skwerl-samp`**, today one document `{samp: 2, src, name, slip, seq,
-regions, play}`, may instead be a set, and a document may carry its audio:
+A reference into another file is `{name, src, item?}`, `item` its index
+there -- a Wavetable's bank, a PM-6's (was `preset`), and a sample set's,
+which can now reach past item 0.  Audio carried inline is `audio: {ext,
+data}`, base64, in a wavetable set as in a sample set (a wavetable set's was
+`wav`).  Dropped on the grid, any set is a bank per item.  Each reader still
+takes its older forms -- a lone `{wt: 1, frames}`, `{samp: 2, ...}`, `{pm6:
+1, presets}`, a lone NES preset or `{presets}`, `{seq: 1, patterns}` -- and
+the shipped media was rewritten into the new shape.
 
 ```js
-{samp: 3, items: [
-  {name, src},                    // a reference: audio, or a .skwerl-samp
-  {samp: 2, src, regions, ...},   // a document over a file
-  {samp: 2, audio, regions, ...}, // ...or over the audio it carries
+{wt: 3, items: [
+  {name, src, item?},             // a reference: a .skwerl-wt or a .wav table
+  {name, frames},                 // a document, in place
+  {name, audio: {ext, data}},     // a .wav table's own bytes
+]}
+
+{samp: 4, items: [
+  {name, src, item?},             // a reference: audio, or a .skwerl-samp
+  {src, regions, ...},            // a document over a file
+  {audio, regions, ...},          // ...or over the audio it carries
 ]}
 ```
 
@@ -84,18 +97,15 @@ exact, nothing re-encoded, decoded as the file itself would be.
  - **Carried audio, opened, goes into the library**: written once as its own
    file in your library (`Samples/<the file's name>/<item>`), and the bank
    refers to it -- a project still carries a pointer, not the audio.
- - **A Wavetable bank refers INTO a set**: `{src, item}`, as a PM-6 bank is
-   `{src, preset}`; the pencil edits that item and its save writes it back
-   into the set.
- - **A `.wav` table carried in a set is its own bytes**: `{name, wav}`,
-   base64, read exactly as the file would be -- the same rule as audio.  So
-   a set's item is `{name, src[, item]}`, `{name, frames}` or `{name, wav}`;
-   a sample set's `{name, src}`, `{name, audio}` or a document over `src` or
-   carried `audio` (`{ext, data}`).
+ - **A Wavetable bank refers INTO a set**: `{src, item}`, as a PM-6 bank
+   does; the pencil edits that item and its save writes it back into the
+   set.
+ - **A `.wav` table carried in a set is its own bytes**, read exactly as the
+   file would be -- the same rule as audio (`audio: {ext, data}` since
+   2026-11-07).
 
-A one-item set is written as the one document it is, so every file written
-today stays what it is.  What reads ONE -- a Curve, a lane's clip, the wave
-editor -- takes a set's first item; what holds banks takes them all.
+What reads ONE -- a Curve, a lane's clip, the wave editor -- takes a set's
+first item; what holds banks takes them all.
 
 **ONE reader a format** (his rule, 2026-11-01): there are not several
 readers of these files.  Each format has one module that reads it -- a file

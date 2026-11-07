@@ -5,9 +5,10 @@ import {encodeStream}  from './encode.js'
 import {transcode}     from './mediaTranscode.js'
 import {mediaSink, blobSink, fileSink} from './sink.js'
 import {eqSnapshot} from './eqFile.js'
-import {docFile, docOf, docPoints} from './frameDoc.js'
+import {docOf, docPoints} from './frameDoc.js'
 import {wavFromDoc}  from './wtWave.js'
 import {readWavetable, tableDoc, wavetableFile} from './wavetableFile.js'
+import {setFile}    from './setFile.js'
 import {withExt}    from './mediaFormats.js'
 import {PM6_EXT, pm6File} from './pm6File.js'
 import Syx from '../algo/SyxFile.js'
@@ -29,9 +30,8 @@ export const SAVABLE = {
   // the length is the patch's business and not the file's.
   // The DOCUMENT where the shape is one, so a curve authored as an expression
   // reaches the library as that expression and not as a fit of it -- plus the
-  // derived polyline, for a reader that only understands curves.  The same pair
-  // for the same reason a wavetable file carries it (see frameDoc.docFile), and
-  // derived on the way out so the two cannot disagree in the file either.
+  // derived polyline, for a reader that only understands curves -- derived on
+  // the way out so the two cannot disagree in the file.
   //
   // A curve CLIP has no document: its polyline is the user's own input
   // rather than a render of anything, so that is what it writes.
@@ -55,9 +55,10 @@ export const SAVABLE = {
   // saved off the Lanes menu write the same file: the menu was sending every
   // clip out as a curve.
   //
-  // Handed the FILE already, trimmed by `sampleDoc.sampFile`, rather than making
-  // it here: that module is the DSP's, and this one is imported where nothing
-  // else of it is -- a project pack, a Node test (see ui/kinds/ClipUI.saveData).
+  // Handed the FILE already, the set `sampleFile.sampsFile` makes, rather than
+  // making it here: that module reaches the DSP's, and this one is imported
+  // where nothing else of it is -- a project pack, a Node test (see
+  // ui/kinds/ClipUI.saveData).
   SampleDoc: {
     kind: 'sample',
     ext:  SAMP_EXT,
@@ -142,7 +143,7 @@ export const SAVABLE = {
     kind: 'midi',
     ext:  '.mid',
     // Every bank, as the component's own Save does; channel 0 is "no channel"
-    data: comp => new Blob([MIDIFile.write(comp.data?.patterns ?? [],
+    data: comp => new Blob([MIDIFile.write(comp.data?.banks ?? [],
       comp.data?.prefs?.note?.channel ? comp.data.prefs.note.channel - 1 : 0)]),
   },
 
@@ -155,8 +156,7 @@ export const SAVABLE = {
   BeatSeq: {
     kind: 'seq',
     ext:  '.skwerl-seq',
-    data: comp => JSON.stringify({seq: 1, patterns: comp.data?.patterns ?? []},
-      null, 2) + '\n',
+    data: comp => setFile('seq', 2, comp.data?.banks ?? []),
   },
 
   // The one kind whose settings are PORT VALUES rather than `config.data`, so

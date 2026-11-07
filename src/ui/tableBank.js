@@ -1,9 +1,10 @@
 import banks from './banks.js'
 import registry from '../engine/MediaRegistry.js'
 import WaveTable, {defaultFrames, SIZE} from '../algo/WaveTable.js'
-import {docFromSamples} from '../engine/wtWave.js'
+import {docFromSamples, docSamples} from '../engine/wtWave.js'
 import {readItems, carryTable} from '../engine/wavetableFile.js'
-import {carry} from '../engine/carry.js'
+import {RAW_SIZE} from '../engine/frameDoc.js'
+import {copyOf} from '../engine/carry.js'
 
 
 // The table a bank with no file plays, drawn once
@@ -12,10 +13,10 @@ const blankView = () => blank ??=
   {data: {type: 'table', ...WaveTable.preview(defaultFrames(), SIZE)}}
 
 
-// A Wavetable's banks, for its face and its panel: a bank is a REFERENCE --
-// `{src, name}`, and `item` where it is one of a set's (see
-// engine/wavetableFile.js) -- and its banks file a `.skwerl-wt` set of them,
-// or, carried, of what they refer to.
+// A Wavetable's banks, for its face and its panel: a bank is a COPY of the
+// table it plays -- a document's `{name, frames}`, `from` the library item it
+// came from, or a .wav table's audio `{name, src: blob:<hash>}` (see
+// engine/carry.js) -- and its banks file a `.skwerl-wt` set of them.
 //
 // The host supplies `bag` and `at`, as banks.js asks, and hears tables through
 // tableAudition.js.
@@ -33,27 +34,35 @@ export default {
     revertMedia() {this.revert()},
 
 
-    // --- The banks dialog's (see components/BanksDialog.vue) ---------------
-    bankView(b) {return b.src ? {uri: b.src, index: b.item | 0} : blankView()},
+    // Bank `i` a copy of `uri`'s table, whole, as one step
+    async loadTable(uri, i, desc = 'load wavetable') {
+      const copy = await copyOf(uri)
+      if (!copy) return this.$root.message('Could not read that table')
 
-
-    async bankSize(b) {
-      return b.src ? (await registry.item(b.src))?.size ?? 0 : 0
+      const at = [...this.listAt, i]
+      this.banksEdit([['set', at, copy]], [['set', at, this.banks[i]]], desc)
     },
 
 
-    // A file's items as banks: a reference as it is, anything else by where
-    // it is in the file
-    // ...each file carried first, so what its items refer to is the copy's
-    // (see engine/carry.js)
+    // --- The banks dialog's (see components/BanksDialog.vue) ---------------
+    bankView(b) {
+      return b.src ? {uri: b.src} : b.frames ? {data: {type: 'table',
+        ...WaveTable.preview(docSamples(b), RAW_SIZE)}} : blankView()
+    },
+
+
+    async bankSize(b) {
+      return b.src ? (await registry.item(b.src))?.size ?? 0
+        : JSON.stringify(b).length
+    },
+
+
+    // A file's items as banks, each a copy of what it is (see carry.copyOf)
     async readBanks(uris) {
       try {
-        return (await Promise.all(uris.map(async uri => {
-          const src = await carry(uri)
-          return (await readItems(src)).map((it, k) => it.src
-            ? {src: it.src, name: it.name, ...(0 < it.item ? {item: it.item} : {})}
-            : {src, name: it.name, ...(k ? {item: k} : {})})
-        }))).flat()
+        return (await Promise.all(uris.map(async uri =>
+          Promise.all((await readItems(uri)).map((_, k) => copyOf(uri, k))))))
+          .flat().filter(Boolean)
 
       } catch (e) {
         this.$root.message(`Could not read that table: ${e.message}`)
@@ -63,8 +72,8 @@ export default {
 
 
     async banksComp(list, {carry} = {}) {
-      const items = list.map(b => b.src
-        ? {name: b.name, src: b.src, item: b.item}
+      const items = list.map(b => b.src ? {name: b.name, src: b.src}
+        : b.frames ? {name: b.name, frames: b.frames}
         : {name: b.name, ...docFromSamples(defaultFrames(), SIZE)})
 
       return {type: 'WaveDoc', data: {items: carry

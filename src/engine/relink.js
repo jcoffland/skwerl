@@ -13,19 +13,9 @@ import {parse, stemName} from './MediaRegistry.js'
 // being replaced, so keeping any of it is keeping a property of a file that is
 // no longer loaded.
 const DROPS = {
-  // OPENING a file means play that file, whether or not this component was
-  // holding frames or a table of its own -- a reference is the one way a table
-  // is held now, and the pencil edits the FILE (see docs/Wavetable_Refs.md) --
-  // the file, not an item of the set it pointed into before.
-  wavetable: {table: null, frames: null, item: null},
-
-  // Keeping the values is worse than keeping the edits: a clip saved with its
-  // stretch already in it, loaded back in, would be stretched by the same
-  // amount a second time.
-  sample:    {edits: [], params: {}},
-
-  // A recording is a sample as far as the component playing it is concerned
-  recording: {edits: [], params: {}},
+  // OPENING a .wav means play that file, not frames this bank held or an
+  // item of the set it was copied from (see engine/carry.js)
+  wavetable: {frames: null, item: null},
 }
 
 

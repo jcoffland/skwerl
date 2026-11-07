@@ -2,7 +2,6 @@ import fs   from 'fs'
 import path from 'path'
 import {resolve, shipped} from './media.js'
 import {PREVIEW, preview} from './MediaServer.js'
-import {shippedIds} from './assetIds.js'
 import {blobIndex}  from './blobIndex.js'
 
 // A build has no backend, so the three routes MediaServer.js answers are
@@ -24,10 +23,7 @@ function write(file, bytes) {
 function emit(out) {
   const dir = path.join(out, 'media')
 
-  // The ids of what ships, as the dev server's `ids` route answers them
-  write(path.join(dir, 'ids'), JSON.stringify(shippedIds()))
-
-  // ...and its audio by hash, as the `blobs` route answers it
+  // What ships of audio, by hash, as the `blobs` route answers it
   const ship = shipped()
   write(path.join(dir, 'blobs'), JSON.stringify(blobIndex(new Set(Object
     .entries(ship).flatMap(([kind, files]) => files.map(f =>

@@ -1,0 +1,43 @@
+{
+  "_": "What a blob is named by (docs/Storage.md, Hashing): SHA-256 of each 8MiB piece, the name the SHA-256 of their hashes in order; an empty blob is one empty piece. Byte i of each vector is (i * 31 + (i >>> 8) * 7 + (i >>> 16) * 13) & 255, which differs piece to piece. Checked by test/blobhash.js (the app) and api/test.mjs (the server).",
+  "piece": 8388608,
+  "vectors": [
+    {
+      "size": 0,
+      "pieces": [
+        "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+      ],
+      "hash": "5df6e0e2761359d30a8275058e299fcc0381534545f55cf43e41983f5d4c9456"
+    },
+    {
+      "size": 1,
+      "pieces": [
+        "6e340b9cffb37a989ca544e6bb780a2c78901d3fb33738768511a30617afa01d"
+      ],
+      "hash": "1406e05881e299367766d313e26c05564ec91bf721d31726bd6e46e60689539a"
+    },
+    {
+      "size": 8388608,
+      "pieces": [
+        "abb3abf4002848cfe94a1c661a738233a8d483b06026a9d690cb1af8b3079402"
+      ],
+      "hash": "60f48e4bb7f88c8a76bd54123d69a495218eb94879760d48374d19b813ad01f8"
+    },
+    {
+      "size": 8388609,
+      "pieces": [
+        "abb3abf4002848cfe94a1c661a738233a8d483b06026a9d690cb1af8b3079402",
+        "76be8b528d0075f7aae98d6fa57a6d3c83ae480a8469e668d7b0af968995ac71"
+      ],
+      "hash": "25f0084b36d4d8b336843d93b513018348b339d8ce04fbcfe1d0df10cac6a815"
+    },
+    {
+      "size": 16777216,
+      "pieces": [
+        "abb3abf4002848cfe94a1c661a738233a8d483b06026a9d690cb1af8b3079402",
+        "f27aad8668f64f4252dccfc16ddb3856e0624e3cf6cf87b914a588426af9e399"
+      ],
+      "hash": "378e6040bff3e7c7b20566de3d1061536d3d063f32013db5acf40206e5e631f2"
+    }
+  ]
+}

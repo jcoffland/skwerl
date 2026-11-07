@@ -27,7 +27,6 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 // is the same rule the curve kind already follows and the only reason one file
 // can serve an oscillator and a distortion at once.
 
-export const FORMAT     = 1
 // 256 because that is the most any wavetable in media/wavetables holds, which is
 // Serum's standard.  A frame costs no port and no face row, so the ceiling is
 // about what a document should reasonably carry rather than about the component.
@@ -251,27 +250,6 @@ export const frameCount = d =>
   clamp(Math.round(d?.frames?.length || 1), 1, MAX_FRAMES)
 
 
-// The document as a `.skwerl-wt` holds it: the frames and the format, and
-// nothing about how they are read.  Which is what makes one file neutral between
-// consumers -- a distortion reads the frames as curves over signal amplitude, an
-// oscillator as wavetable positions, and neither reading is written down.
-//
-// Read back with `docOf`, which the gate above already is: a file needs no reader
-// of its own, because a file is not trusted any more than `config.data` is.
-//
-// ...plus a DERIVED polyline, so a reader that only understands curves still
-// gets a usable shape out of the file (see framePoints).  Frame 0, because a
-// document says nothing about how it is read and so has no current frame to
-// prefer -- and a one-frame document, which is what a curve is, has only that
-// one anyway.  Derived, so it is written and never trusted: `docOf` ignores it
-// and the frames remain the truth.
-export const docFile = d => {
-  const frames = docOf(d).frames
-
-  return {wt: FORMAT, frames, points: framePoints(frames[0])}
-}
-
-
 // The document as the one polyline a curve READER wants: frame 0, its own points
 // where it is drawn and the fit of it where it is not.
 //
@@ -404,8 +382,8 @@ export function frameHarm(f, m = 0, basis = 'cheb', at = 0) {
 // switching a frame to drawn mode hands back handles worth grabbing rather than
 // a hedge of points on a smooth curve.  Both halves of one thing: it
 // is what switching a frame to `spline` hands you to grab, and it is the derived
-// polyline a document carries for a reader that only understands curves (see
-// docFile).
+// polyline a curve file carries for a reader that only understands curves (see
+// mediaSave, Curve).
 //
 // Values past the domain are clamped, which is the one thing this does not keep:
 // a curve file is bounded 0..1 and a transfer curve's bars are not.

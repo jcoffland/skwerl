@@ -15,11 +15,9 @@ import BanksDialog   from '../../components/BanksDialog.vue'
 // A PM-6 at panel size: the preset its bank on show plays, laid out whole,
 // and the banks, as a Wavetable's (docs/PM6.md, panels/Wavetable.vue).
 //
-// A bank holds a REFERENCE to a file.  So the panel shows the preset and
-// changes none of it, and the pencil opens a SESSION on the bank on show's
-// file: heard live on this component, with an undo of its own, saved to the
-// file.  Opening a file, and every change to the banks, is a project edit (see
-// pm6Bank.js).
+// A bank IS a preset, the project's own copy (see pm6Bank.js).  The panel
+// shows the one on show, and the pencil edits it: project edits, heard as
+// they are made (see components/Pm6Editor.vue).
 export default {
   name:       'PM6Panel',
   components: {PanelCtrl, PanelFile, BankTools, Pm6Preset, Pm6Editor, MediaGallery,
@@ -57,7 +55,7 @@ export default {
     onPick(files) {
       this.browsing = null
       this.keepAudition()
-      if (files?.length) this.loadFiles(files.map(f => f.uri), files[0].name)
+      if (files?.length) this.loadFiles(files.map(f => f.uri))
     },
   },
 }
@@ -66,9 +64,8 @@ export default {
 
 <template lang="pug">
 .pm6-panel
-  Pm6Editor(v-if="editing", :bank="bank", :audition="auditionAt",
-    @saved="pointAt($event, 'save preset')", @done="editing = false",
-    @msg="$root.message($event)")
+  Pm6Editor(v-if="editing", :id="id", :port="port", :shown="onShow",
+    :bank="bank", @done="editing = false", @msg="$root.message($event)")
 
   template(v-else)
     .f6-bar.panel-bar

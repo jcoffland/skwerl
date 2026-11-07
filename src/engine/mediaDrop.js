@@ -1,11 +1,12 @@
-import registry, {parse, baseName, stemName} from './MediaRegistry.js'
+import registry, {parse, stemName} from './MediaRegistry.js'
 import MIDIFile    from '../algo/MIDIFile.js'
 import {SeqKind}  from './kinds/SeqKind.js'
 import {eqPorts, eqDefaults, eqMerge} from './eqFile.js'
 import {banksOf}  from './pm6File.js'
 import {nesBanks} from './nesFile.js'
 import {dmcPreset} from '../algo/dpcm.js'
-import {carry} from './carry.js'
+import {copiesOf} from './carry.js'
+import {sampleItems} from './sampleFile.js'
 
 // Turning a library item into something a component can hold.  Both ends of a
 // drop need this: dropping on empty grid builds a whole component around it,
@@ -84,17 +85,16 @@ export async function mediaData(uri) {
   const {kind, path} = parse(uri)
 
   switch (kind) {
-  // Either wavetable format, and by its URI rather than inline: the samples are
-  // fetched by MediaResolve, which is also what renders a frame document into
-  // them, so nothing here has to know which of the two it got.
+  // A bank per item of the file, for every kind of set (see setFile.js), each
+  // the project's own copy: a document's frames, a .wav table's audio by its
+  // hash (see carry.copiesOf)
   case 'wavetable':
-    return {banks: [{src: await carry(uri), name: stemName(path)}], bank: 0}
+    return {banks: await copiesOf(uri), bank: 0}
 
   case 'sample': case 'recording':
-    return {src: await carry(uri), name: baseName(path)}
+    return {banks: await sampleItems(uri), bank: 0}
 
-  // A bank per preset in the file, each by its uri, like a sample: the presets
-  // themselves are read by MediaResolve
+  // ...a preset each
   case 'pm6':
     return {banks: await banksOf(uri), bank: 0}
 
@@ -112,11 +112,11 @@ export async function mediaData(uri) {
   // patterns, the first on show
   case 'seq': {
     const seqs = SeqKind.patternsOf(await registry.json(uri))
-    return {patterns: seqs.length ? seqs : [SeqKind.blank()], pattern: 0}
+    return {banks: seqs.length ? seqs : [SeqKind.blank()], bank: 0}
   }
 
   case 'midi':
-    return {patterns: [await midiPattern(uri)], pattern: 0}
+    return {banks: [await midiPattern(uri)], bank: 0}
 
   }
 

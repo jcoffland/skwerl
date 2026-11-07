@@ -1,6 +1,5 @@
-import SampleBuffer, {copyOf} from './SampleBuffer.js'
-import {stretchRegion, pitchRegion, resampleRegion, replay}
-  from './sampleEdit.js'
+import {copyOf} from './SampleBuffer.js'
+import {stretchRegion, pitchRegion, resampleRegion} from './sampleEdit.js'
 
 // The part of a sample that is not an edit.
 //
@@ -159,16 +158,4 @@ export function applyParams(chans, rate, params) {
         ch[i] *= fading ? g * fadeGain(i, len, p) : g
 
   return out
-}
-
-
-// What a sample IS: the base it came from, the edits made to it, and the values
-// it is set to, in that order.  One function, so the worker and the editor
-// cannot arrive at different audio (see MediaResolve, SampleFace).
-export function derive(chans, rate, edits, params) {
-  const doc = new SampleBuffer(chans.map(ch => ch.slice()), rate)
-
-  replay(doc, edits)
-
-  return applyParams(doc.chans, rate, params)
 }

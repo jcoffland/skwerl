@@ -1,5 +1,6 @@
 import {http}  from './server.js'
-import {blobs, learn} from './Carried.js'
+import {learn} from './Carried.js'
+import user    from './LibraryStore.js'
 
 // A project shared by link (see docs/Storage.md, Sharing): a copy of it as it
 // is, published, deletable.  Anyone with the link reads that copy, and the
@@ -13,21 +14,37 @@ const BASE = import.meta.env?.BASE_URL ?? '/'
 export const SHARE  = /\/p\/([0-9A-Za-z]{8})$/
 export const linkOf = code => `${location.origin}${BASE}p/${code}`
 
-export const publish   = async (name, json) =>
-  (await http.post('/shares', {name, json})).code
 export const sharesOf  = () => http.get('/shares')
 export const unpublish = code => http.del(`/shares/${code}`)
 
 
+// ...with the blobs it uses, its table's: the account reads none of it
+export async function publish(name, json) {
+  const blobs = Object.keys(JSON.parse(json).blobs ?? {})
+  return (await http.post('/shares', {name, json,
+    blobs: JSON.stringify(blobs)})).code
+}
+
+
 // What a link shows: its copy, what it carries learned, and its blobs read
-// through the link where neither this browser nor the account has them
+// through the link where neither this browser nor the account has them.  A
+// save from then on names the link (see LibraryStore.put), until it is left.
 export async function openShare(code) {
   const got     = await http.get(`/shares/${code}`)
   const project = JSON.parse(got.json)
 
   learn(project)
-  blobs.shared = async hash =>
-    http.bytes((await http.get(`/shares/${code}/blobs/${hash}`)).url)
+  enterShare(code)
 
   return {project, name: got.name, by: got.by}
 }
+
+
+// ...as the project it shows is worked on, a reload included (see
+// App.openScratch)
+export const enterShare = code => user.sharing = {code, fetch: async hash =>
+  http.bytes((await http.get(`/shares/${code}/blobs/${hash}`)).url)}
+
+
+// ...and left: remixed, or another project opened
+export const closeShare = () => user.sharing = null

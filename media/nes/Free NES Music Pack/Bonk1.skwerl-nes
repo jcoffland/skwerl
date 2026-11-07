@@ -1,73 +1,77 @@
 {
-  "nes": 2,
-  "name": "Bonk1",
-  "layers": [
+  "nes": 3,
+  "items": [
     {
-      "target": "triangle",
-      "vol": {
-        "steps": [
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          15,
-          14,
-          14,
-          14,
-          14,
-          14,
-          14,
-          13,
-          13,
-          13,
-          13,
-          13,
-          12,
-          12,
-          11,
-          10,
-          8,
-          6,
-          4,
-          2,
-          0
-        ],
-        "loop": -1,
-        "release": -1
-      },
-      "arp": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "absolute"
-      },
-      "pitch": {
-        "steps": [
-          15
-        ],
-        "loop": 0,
-        "release": -1,
-        "mode": "relative"
-      },
-      "hipitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "duty": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "fx": []
+      "name": "Bonk1",
+      "layers": [
+        {
+          "target": "triangle",
+          "vol": {
+            "steps": [
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              15,
+              14,
+              14,
+              14,
+              14,
+              14,
+              14,
+              13,
+              13,
+              13,
+              13,
+              13,
+              12,
+              12,
+              11,
+              10,
+              8,
+              6,
+              4,
+              2,
+              0
+            ],
+            "loop": -1,
+            "release": -1
+          },
+          "arp": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "absolute"
+          },
+          "pitch": {
+            "steps": [
+              15
+            ],
+            "loop": 0,
+            "release": -1,
+            "mode": "relative"
+          },
+          "hipitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "duty": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "fx": []
+        }
+      ]
     }
   ]
 }

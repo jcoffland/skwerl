@@ -1,40 +1,44 @@
 {
-  "nes": 2,
-  "name": "Triangleb",
-  "layers": [
+  "nes": 3,
+  "items": [
     {
-      "target": "triangle",
-      "vol": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "arp": {
-        "steps": [
-          -12,
-          0
-        ],
-        "loop": -1,
-        "release": -1,
-        "mode": "absolute"
-      },
-      "pitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "relative"
-      },
-      "hipitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "duty": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "fx": []
+      "name": "Triangleb",
+      "layers": [
+        {
+          "target": "triangle",
+          "vol": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "arp": {
+            "steps": [
+              -12,
+              0
+            ],
+            "loop": -1,
+            "release": -1,
+            "mode": "absolute"
+          },
+          "pitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "relative"
+          },
+          "hipitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "duty": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "fx": []
+        }
+      ]
     }
   ]
 }

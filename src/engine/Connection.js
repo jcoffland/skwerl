@@ -18,11 +18,5 @@ export default {
 
   toString(con) {
     return `${con.srcID}.${con.srcPort}->${con.dstID}.${con.dstPort}`
-  },
-
-
-  flip(con) {
-    [con.srcID,   con.dstID]   = [con.dstID,   con.srcID]
-    [con.srcPort, con.dstPort] = [con.dstPort, con.srcPort]
   }
 }

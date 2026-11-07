@@ -29,7 +29,7 @@ export class SeqUI extends NoteUI {
   }
 
   static saveData(clip) {
-    return {patterns: [{notes: clip.notes ?? [], play: clip.play}]}
+    return {banks: [{notes: clip.notes ?? [], play: clip.play}]}
   }
 
   static overlay(ctx, {lane, rect, hue, picked}) {

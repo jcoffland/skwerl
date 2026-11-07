@@ -1092,10 +1092,9 @@ catch it; not written.
 
 Collected here because the log below buries them in the phase they came up in.
 
- - **The paged editor.**  A file too long to hold gets the piece-list editor it
-   always had.  Its regions PLAY through the reader like any other -- that is
-   phase 3 -- but the wave editor cannot chop one, because what it draws there
-   is a `PagedDoc` and not a document.  The last place the old model stands.
+ - ~~**The paged editor.**~~ Done 2026-11-08 for a host's sample (see the
+   log at the end).  The library's own wave editor on a long PLAIN file still
+   edits a piece list (`PagedDoc`, `pieceEdit`): the last of the old model.
  - **Overlap is not enforced.**  `sampleDoc.crossfaded` and `overlapsIn` say which
    pairs break the rule -- may not overlap except under a fade -- and the reader
    sums them either way, so a copy dropped on its original plays twice.  What
@@ -1304,3 +1303,42 @@ regions and show the same editor interface".
 Tests: docfeed.js (the feed against SampleSource across a region edge, the
 gap, a seek, a live edit, a loop, the end); feed.js still passes over the
 factored base.  Not checked in the browser.
+
+
+## 2026-11-08 -- a long sample edited as a short one
+
+A Sampler past five minutes, a lane clip past five and a sample document past
+thirty had no editor at all: a host decoded the file itself, and declined what
+it would not hold (`a16ca3b`, 2026-08-27: "nothing is editable ... there is
+nowhere for an edit to go").  That was true while an edit was ops replayed on
+the decoded audio; since regions it is not, and the engine already played a
+long sample's regions over its pages.
+
+Now a host hands a file it will not hold over as the FILE (`sampleBuf`
+answers `{uri, sec}`), and the editor reads it: decoded up to thirty minutes,
+paged past that -- and either way the same document, `sampleDoc`, over the
+file's length.  Cut, delete, trim, reverse, invert, normalize, gains and fades
+are region edits as for a short one.  Over pages:
+
+ - a region's level comes off the envelope (`levelWin`, `PagedDoc.level`), as
+   `measure` already read it;
+ - the editor plays through a window over the pages, the one a Sampler plays
+   a long sample through (`samplePages.openPaged`), and `DocFeed` now asks a
+   second ahead of what it reads (`SampleSource.want`) -- the page worker
+   fills only what is wanted;
+ - pitch and stretch TOOLS and the vocoder algorithms stay off: they render
+   new samples (`needsFreeze`), and there is nowhere for hours of them to go.
+   Resample-based stretch and pitch per region are offered (RegionEdit).
+ - Writing the audio out from here is refused: its regions would have to be
+   read over pages that arrive as asked, which only an offline render waits
+   on.  A song render writes it.
+
+The old edit path went with it: `edits`/`params` emitted to the host,
+`sampleBag.onEdit/onParams`, the replay in `sampleBuf`, `sampleParams.derive`,
+and `relinkFields`' empty `edits`/`params` on every drop.  An old bag's
+`edits` are still dropped with a notice, its `params` still converted.
+
+Checked in Chromium: a 6-minute sample in a Sampler (decoded by the editor,
+reverse as a region effect) and a 31-minute one (paged: a document, cut
+splits a region, reverse a region effect, the window over its pages filled
+once wanted).  Not heard: headless.

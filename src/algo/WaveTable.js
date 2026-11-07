@@ -1,6 +1,6 @@
 import WaveFile from './WaveFile.js'
 import RealFFT  from './RealFFT.js'
-import {isPowerOfTwo, bytesToBase64, base64ToBytes} from './util.js'
+import {isPowerOfTwo} from './util.js'
 
 // Wavetable model shared by the audio component, the UI views and the media
 // server: a stack of single-cycle frames plus a pyramid of band-limited
@@ -31,19 +31,6 @@ const MIN_LEVEL = 4      // shortest level (holds the fundamental alone)
 const SIZES     = [2048, 4096, 1024, 512, 256, 128, 64]  // frame size guesses
 
 let defTable = null      // lazily built default table, shared by all instances
-
-
-// Frames as base64 Int16, the form config.data persists
-function encodeFrames(data) {
-  const q = new Int16Array(data.length)
-
-  for (let i = 0; i < q.length; i++) {
-    const v = data[i]
-    q[i] = Math.round(32767 * (v < -1 ? -1 : (1 < v ? 1 : v)))
-  }
-
-  return bytesToBase64(new Uint8Array(q.buffer))
-}
 
 
 // Niemitalo's optimal-2x coefficients.  His grouping pairs the taps first --
@@ -309,28 +296,6 @@ export default class WaveTable {
     const f = this.maxLevel <= k ? 0 : levelFade(lvl)
     if (f <= 0) return a
     return a + (this.sampleLevel(k + 1, a0, a1, ff, ph) - a) * f
-  }
-
-
-  // --- Persistence (base64 Int16; the project file is JSON text) ----------
-  // Assumes a little-endian host, as does every platform we target.
-
-  toBase64() {return encodeFrames(this.data)}
-
-
-  // Frames alone, for callers that only display or export them and shouldn't
-  // pay to build a pyramid
-  static decodeBase64(b64) {
-    const bytes = base64ToBytes(b64)
-    const q     = new Int16Array(bytes.buffer, 0, bytes.length >> 1)
-    const data  = new Float32Array(q.length)
-    for (let i = 0; i < q.length; i++) data[i] = q[i] / 32767
-    return data
-  }
-
-
-  static fromBase64(b64, size = SIZE) {
-    return new WaveTable(WaveTable.decodeBase64(b64), size)
   }
 
 

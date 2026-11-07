@@ -19,7 +19,7 @@ import {DROPPABLE}      from '../engine/mediaDrop.js'
 import {importFiles}         from '../engine/mediaImport.js'
 import {exportMedia}         from '../engine/mediaSave.js'
 import {unpackLibrary}       from '../engine/projectFile.js'
-import {installAssets, installBlobs} from '../engine/mediaCarry.js'
+import {installBlobs} from '../engine/mediaCarry.js'
 import {canMove, renameMedia} from './mediaRename.js'
 import {lengthTitle, hoverLength} from './mediaLength.js'
 import {compHelp}            from './uiElement.js'
@@ -989,10 +989,9 @@ export default {
     // media it carried, where it was exported carrying any (see mediaCarry)
     async openLib(uri) {
       try {
-        const {lib, assets, blobs} =
+        const {lib, blobs} =
           await unpackLibrary(await registry.raw(uri))
         await installBlobs(blobs)
-        await installAssets(assets)
 
         if (libraries.has(lib?.library) &&
           !await this.$root.confirm({title: 'Replace?', label: 'Replace',

@@ -167,7 +167,7 @@ eq('an entry stores no hoisted data',  Object.keys(entry.state.wave).length, 0)
 
 // A copy brought back to its entry, as Upgrade does (see
 // Libraries.upgradeCommands): what it keeps of its own, against the entry
-const asRef = c => refConfig({...c, ref: c.from ?? c.ref})
+const asRef = c => refConfig({...c, ref: libraries.refOf(c.from)})
 
 const instance = comp => {
   expandRefs(comp)
@@ -256,18 +256,9 @@ check('  and tracked under it',        heldBy.has('wtc.wave'))
 check('  not under the leaf path',     !heldBy.has('wtc/wt'))
 
 
-// ---- 9a. ...including a table buried inside a LINKED compound -------------
-// A media reference is an instance setting like a knob position: stored on the
-// instance and pushed down on expand (see Libraries.refConfig).  But a linked
-// compound crosses to the UI as its face alone, and the resolver runs up there
-// -- so a table held DEEPER than that face was never fetched, and the component
-// played its default.  The same patch sounded one way linked and another
-// imported, with every visible setting identical.
-//
-// App.command expands before sending, which is the one moment the whole tree is
-// in reach; harvestMedia keeps what is buried so every later walk requests it.
-const {harvestMedia, dropMedia} = await import(w('engine/MediaResolve.js'))
-const {faceOnly: onlyFace}      = await import(w('engine/CompoundMap.js'))
+// ---- 9a. ...including a table inside a copy nested in another -------------
+// A copy of an entry is whole, at any depth, so the walk reaches a table held
+// deeper than the outer face on its own.
 
 // A compound holding the WT Osc entry, which is where the table now lives
 libraries.libs.mine.components['Outer'] = {
@@ -283,24 +274,19 @@ const holders = async cfg => {
   const held = new Map()
   const log2 = console.log
   console.log = () => {}
-  await resolveMedia({components: {o: onlyFace(cfg)}, connections: []},
+  await resolveMedia({components: {o: cfg}, connections: []},
     {previewEdit: (id, _p, port) => got.push(port ? `${id}.${port}` : id)},
     '', held)
   console.log = log2
   return got
 }
 
-// Placed: a copy of the entry (see Libraries.expandRefs), so the walk reaches
-// the nested face on its own, and must not ALSO take the harvested copy --
-// that is the same table fetched and sent twice
+// Placed: a copy of the entry (see Libraries.expandRefs), fetched once
 const imp = instance({type: 'compound', ref: {lib: 'mine', name: 'Outer'}})
-dropMedia()
-harvestMedia('o', imp)
 const iHeld = await holders((await load(imp)).graph.graph.components.wtc)
 
-eq('a placed one is fetched once, not twice',   iHeld.length, 1)
+eq('a nested copy is fetched once',             iHeld.length, 1)
 eq('  addressed by the face that publishes it', iHeld[0], 'o/osc.wave')
-dropMedia()
 
 // ---- 10. re-pointing an element re-publishes, on both sides ---------------
 // The endpoint an element maps to is editable (FaceEditor's target list), and
@@ -336,11 +322,10 @@ eq('the face publishes the kind',      pub(comp).wave.type, 'Wavetable')
 eq('  even with none in reach',        pub(instComp).wave.type, 'Wavetable')
 
 
-// ---- 12. an element over a LINKED compound --------------------------------
-// A compound holding a linked one, with an element of the inner face dragged
-// onto the outer.  The UI cannot see the leaf behind it, so resolution has to
-// stop at the inner face -- which publishes exactly what a leaf does.  Both
-// sides have to agree, or the knob draws from one and drives the other.
+// ---- 12. an element over a nested copy -------------------------------------
+// A compound holding a copy of an entry, with an element of the inner face
+// dragged onto the outer.  Both sides have to agree, or the knob draws from
+// one and drives the other.
 const outer = () => ({
   type: 'compound', name: 'Outer', width: 6, height: 4,
   inputs: {}, outputs: {}, state: {}, ui: [],
@@ -349,11 +334,10 @@ const outer = () => ({
   }, connections: []}},
 })
 
-// The face the UI holds for the inner compound: its own, with no internals
-const {faceOnly} = await import(w('engine/CompoundMap.js'))
+// What the echo hands the UI: the copy, whole
 const wEngine    = await load(instance(outer()))
 const wOuter     = wEngine.graph.graph.components.wtc
-const echoed     = structuredClone(faceOnly(wOuter))
+const echoed     = structuredClone(wOuter)
 
 const uiOuter = new CompGraphHistory()
 uiOuter.command('add-comp', {id: 'wtc', config: echoed})
@@ -454,20 +438,16 @@ check('  with nothing layered over it',
   eq('  and an index is stable for its key', back, was)
 }
 
-// ---- 13. a reference to a library that is not loaded ----------------------
-// The component keeps its place and its reference, and says what it is missing,
-// so what draws it can say so and loading the library brings it back.
-const dangling = {type: 'compound', ref: {lib: 'gone', name: 'Nope'}, x: 1, y: 1}
+// ---- 13. a reference to an entry that is nowhere ---------------------------
+// An empty compound named for what it was, kept in place, and no reference
+const dangling = {type: 'compound', ref: {lib: 'gone', name: 'Nope'},
+  layout: {x: 1, y: 1}}
 
-check('an unresolved reference fails',   !expandRefs(dangling))
-check('  and is marked as missing',      !!dangling._missing)
-eq('  keeping what it points at',        dangling.ref.name, 'Nope')
-
-// The mark has to survive the echo the UI draws from -- a linked compound goes
-// up as its face alone
-const echoFace = faceOnly({...dangling, _owner: {}})
-check('  the mark reaches the UI',       !!echoFace._missing)
-check('  the back-pointer does not',     !echoFace._owner)
+eq('an unresolved reference is named',   expandRefs(dangling).join(), 'gone/Nope')
+eq('  and becomes an empty compound',    dangling.name, 'Missing: gone/Nope')
+check('  keeping its place, not the reference',
+  dangling.layout.x == 1 && !dangling.ref &&
+  !Object.keys(dangling.data.graph.components).length)
 
 // And the rest of the graph still loads around it
 const around = await load({type: 'compound', ref: {lib: 'gone', name: 'Nope'}})

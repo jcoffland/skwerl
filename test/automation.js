@@ -646,24 +646,17 @@ console.log('\nclips on the clipboard')
   check('anything else parses as nothing',
     parseClips('not json') === null && parseClips('{}') === null)
 
-  // An editor's undo stack, which a config held in `data.history` before undo
-  // was the session's, must not ride along on a COMPONENT copy: Ctrl-Z in the
-  // pasted component's editor would rewind through edits made to the original
-  // (Joseph, 2026-09-19).  No config carries one now (see upgrade.dropHistory),
-  // but the copy still drops the key (see Clipboard.DROP).
+  // A COMPONENT copy is what a save keeps of it (see engine/saved.js)
   {
     const graph = {components: {a: {type: 'Lanes', data: {
       clips: [[C({at: 0, len: 2, bars: 2, points: ramp})]],
-      history: {undo: [{patch: []}], redo: [], key: 7},
       _port: 3}}}, connections: []}
 
     const copy = extract(graph, ['a'])
 
-    check('a copied component carries no undo stack',
-      copy.components.a.data.history === undefined)
-    check('...and still carries its document',
+    check('a copied component carries its document',
       copy.components.a.data.clips[0][0].len === 2)
-    check('...and no engine bookkeeping either',
+    check('...and no engine bookkeeping',
       copy.components.a.data._port === undefined)
   }
 

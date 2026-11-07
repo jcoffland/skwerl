@@ -66,12 +66,12 @@ nowhere else to put it.
 |---|---|
 | `CompoundMap.faceStrip` | what a local compound saves |
 | `Libraries.refConfig` | what a linked one stores |
-| `Libraries.expandRefs` + `pushDown` / `pushWrites` / `pushData` / `applyInner` | what an expansion puts back, and where |
+| `Libraries.expandRefs` + `pushDown` / `pushWrites` / `pushData` | what an expansion puts back, and where |
 | `Libraries.copyOwned` / `keepOnFace` / `portConfig.OWNED` | which keys of a port are the instance's |
 | `CompoundMap.hoistFace`'s `own` branch | which keys of a port the leaf may overwrite |
 | `CompoundMap.faceOnly` | what may cross to the UI |
 | `CompoundMap.ownData` | which of a data bag may cross |
-| `App.serializeJSON` | which runtime keys a save drops |
+| `saved.js` (was `App.serializeJSON`) | which runtime keys a save drops |
 
 One question, eight answers.
 
@@ -104,8 +104,8 @@ is what this document is against.
 
 Every one of the eight operations becomes either "keep everything but `pub`" or
 "rebuild `pub`".  It is dropped by name in exactly four places -- `faceStrip`,
-`schemaOnly`'s `CLASS_LAYOUT`, `Libraries.clean`, and `refConfig`, which builds
-from scratch -- and read through one accessor, `CompoundMap.pubState`, which
+`schemaOnly`'s `CLASS_LAYOUT`, `saved.js` (was `Libraries.clean`), and
+`refConfig`, which builds from scratch -- and read through one accessor, `CompoundMap.pubState`, which
 answers for a class component with the same read.
 
 What it bought:

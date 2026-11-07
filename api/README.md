@@ -45,9 +45,9 @@ api/minio.sh     # S3 on 127.0.0.1:9000, console on :9001
 api/run.sh       # JmpAPI on 127.0.0.1:7000
 npm run dev      # the page, /api and /s3 passed through
 node api/test.mjs   # the server end to end, with all three running
-node api/sweep.js   # versions thinned, old scratch dropped, bytes nobody has
-                    # held for a day and stale uploads gone; --check also
-                    # derives holds from the JSON again
+node test/sync-server.mjs   # ...and the app's sync against it
+node api/sweep.js   # old scratch dropped, bytes nobody has held for a day
+                    # and stale uploads gone
 ```
 
 The sweep belongs on a timer.  A systemd user timer, for one:

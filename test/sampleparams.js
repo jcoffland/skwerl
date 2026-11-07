@@ -170,15 +170,4 @@ check('applying always hands back arrays of its own',
   own[0] !== raw[0] && raw[0][0] == 1, `base ${raw[0][0]}`)
 
 
-// --- The whole derivation ---------------------------------------------------
-// Edits first, then the values: an edit that shortens the sample must not move
-// the fade off its end
-const cut = P.derive(flat(), RATE, [{op: 'delete', at: 0, len: 2000}],
-  {gain: -6, fadeOut: {len: 500, curve: 1}})
-
-check('derive cuts, then sets, in that order',
-  cut[0].length == N - 2000 && near(cut[0][cut[0].length - 1], 0, 0.01) &&
-  near(cut[0][0], Math.pow(10, -6 / 20), 0.001),
-  `${cut[0].length} samples, ends at ${cut[0][cut[0].length - 1].toFixed(4)}`)
-
 done('sampleparams')

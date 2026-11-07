@@ -4,7 +4,7 @@ import {KINDS, SOURCES} from '../engine/MediaRegistry.js'
 import {mediaErrors, mediaHolders, notices as loadNotices}
   from '../engine/projectErrors.js'
 import {relinkFields, bagPatch} from '../engine/relink.js'
-import {carry} from '../engine/carry.js'
+import {copyOf} from '../engine/carry.js'
 
 
 // What is wrong with the project, as a tab of the bottom panel -- missing media
@@ -95,7 +95,12 @@ export default {
     // safe: an edit resolves media synchronously on its way through, and that
     // prunes the very entry being read (see MediaResolve.load).
     async relink(err, file) {
-      const next    = relinkFields(err.kind, await carry(file.uri), file.name)
+      // A document copied in, as anywhere one enters (see engine/carry.js)
+      const copy = await copyOf(file.uri)
+      if (!copy) return this.$root.message(`Could not read ${file.name}`)
+
+      const next    = copy.src ? relinkFields(err.kind, copy.src, file.name)
+        : {...copy, src: null}
       const holders = mediaHolders(err)
 
       for (const h of holders) {

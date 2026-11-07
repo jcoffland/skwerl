@@ -15,9 +15,9 @@
 
 
 // What a component is identified BY: its class, or the library entry it stands
-// for.  Every instance of a linked compound is the same thing, which is what
-// keeps a component out of its own replacement list.
-export const compKey = c => c?.ref ? `${c.ref.lib}/${c.ref.name}` : c?.type
+// for -- a palette entry's, or the one a copy came from.  Which is what keeps a
+// component out of its own replacement list.
+export const compKey = c => c?.ref?.id ?? c?.from?.id ?? c?.type
 
 
 // The ports `id` is using, as {ins, outs}

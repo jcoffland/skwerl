@@ -45,6 +45,8 @@ import {barBeats, barPulses, unitsPerBar, unitsPerBeat, snapPos, ticks, clamp,
   spanOf, posOf, fmtBar, fmtTime, secondsAt}
   from '../../engine/transport.js'
 import {carry} from '../../engine/carry.js'
+import * as carried from '../../engine/Carried.js'
+import {writeTables} from '../../engine/blobTable.js'
 
 // px between one lane's plot and the next -- and what a clip's HEADER is drawn
 // in, so it is as tall as a header needs rather than as thin as a separator
@@ -1796,14 +1798,22 @@ export default {
 
     // The picked clips, as a payload.  Only those: the clip last touched
     // inside stood in where none was picked, so a copy took a clip whose
-    // header was not lit (Joseph, 2026-10-01).
+    // header was not lit (Joseph, 2026-10-01).  With the blob table of what
+    // they play, as the grid's copy has (see Grid.clipText): pasted into
+    // another tab, a reference that tab never learned fails its next save.
     clipsText() {
       const pairs = this.pairsOf(this.picked)
 
       const held = pairs.map(({lane, at}) =>
         ({clip: this.laneClips[lane][at], lane})).filter(p => p.clip)
+      if (!held.length) return null
 
-      return held.length ? JSON.stringify(extractClips(held), null, 2) : null
+      const clips = extractClips(held)
+      try {
+        writeTables(clips, {blob: hash => carried.blobs.info.get(hash)})
+      } catch (e) {}
+
+      return JSON.stringify(clips, null, 2)
     },
 
 
@@ -1824,8 +1834,11 @@ export default {
     // first, lanes down and bars along, until a click puts them down -- as the
     // toolbar's Open does (Joseph, 2026-10-01).
     pasteClips(text) {
-      const clips = parseClips(text)?.clips
+      const got   = parseClips(text)
+      const clips = got?.clips
       if (!clips?.length) return this.$root.message('Nothing to paste')
+
+      carried.learn(got)
 
       const n = clips.length
       this.carry(clips.map(c => ({...c, off: {row: c.lane || 0, at: c.at}})),

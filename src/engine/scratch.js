@@ -1,3 +1,6 @@
+import user   from './LibraryStore.js'
+import {http} from './server.js'
+
 // Which scratch is this tab's (see docs/Storage.md, Scratch): what is being
 // worked on, kept in the library store as it changes (LibraryStore.putScratch).
 //
@@ -43,4 +46,32 @@ export async function claim(id) {
 
   try {sessionStorage.setItem(KEY, id)} catch (e) {}
   return true
+}
+
+
+// The account's scratch this browser has not got: another browser's, or this
+// one's from before its site data was cleared.  [] signed out or offline.
+export async function accountScratch() {
+  if (!user.synced) return []
+
+  try {
+    const list = await http.get('/scratch')
+    const here = await Promise.all(list.map(s => user.getScratch(s.id)))
+    return list.filter((s, i) => !here[i]).map(s => ({...s, account: true,
+      touched: new Date(s.touched.replace(' ', 'T')).getTime()}))
+
+  } catch (e) {return []}
+}
+
+
+// ...one of them, copied here under an id of its own: the browser it came
+// from may still be writing to it.  -> the new id
+export async function copyScratch(id) {
+  const got  = await http.get(`/scratch/${id}`)
+  const data = JSON.parse(got.json)
+  const mine = crypto.randomUUID()
+
+  await user.putScratch(mine, got.json, {name: got.name, entry: got.entry,
+    modified: data.modified, share: data.share?.code ?? null})
+  return mine
 }

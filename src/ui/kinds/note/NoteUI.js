@@ -56,7 +56,7 @@ export class NoteUI extends ClipUI {
   static drawn(edit, i) {return {notes: edit.shown(i), picked: edit.pickedIn(i)}}
 
   static saveData(clip) {
-    return {patterns: [{notes: clip.notes ?? [], play: clip.play}]}
+    return {banks: [{notes: clip.notes ?? [], play: clip.play}]}
   }
 
   static clear(clip) {return {...clip, notes: []}}

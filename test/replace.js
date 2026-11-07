@@ -114,14 +114,15 @@ console.log('\nthe list a menu shows')
   // A library entry is a component like any other: it stands in by the same
   // rule, and it is told from a class by the entry it refers to
   const lib = {cat: comp.cat, type: 'compound',
-    ref: {lib: 'strings', name: 'Electric Guitar'}, name: 'Electric Guitar',
+    ref: {lib: 'strings', name: 'Electric Guitar', id: 'e-guitar'},
+    name: 'Electric Guitar',
     inputs: {audio: {type: 'audio'}}, outputs: {audio: {type: 'audio'}}}
 
   const withLib = replacementsFor(comp, used, [...TYPES, lib])
   check('a library entry qualifies alongside the classes',
-    withLib.some(r => r.key == 'strings/Electric Guitar'))
+    withLib.some(r => r.key == 'e-guitar'))
   check('...keyed by the entry, not by `compound`',
-    compKey(lib) == 'strings/Electric Guitar', compKey(lib))
+    compKey(lib) == 'e-guitar', compKey(lib))
 }
 
 

@@ -1,5 +1,5 @@
-// PM-6 banks on file: both formats of the `pm6` kind reach a component as its
-// presets, a drop builds one, and the library says what a bank holds.
+// PM-6 banks on file: both formats of the `pm6` kind read, a drop builds a
+// component of copies of their presets, and the library says what one holds.
 //
 //   node test/pm6file.js     (regenerate test/.work first: test/build.sh)
 //
@@ -10,8 +10,6 @@ import {WORK} from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
 
 const {default: user}     = await import(join(WORK, 'engine/LibraryStore.js'))
-const {default: resolveMedia, forgetHeld} =
-  await import(join(WORK, 'engine/MediaResolve.js'))
 const {DROP_COMP, mediaData} = await import(join(WORK, 'engine/mediaDrop.js'))
 const {fileKind}  = await import(join(WORK, 'engine/mediaImport.js'))
 const {default: preview} = await import(join(WORK, 'engine/mediaPreview.js'))
@@ -53,32 +51,6 @@ console.log('reading a bank')
 }
 
 
-console.log('resolved onto a component')
-{
-  // What the worker would be sent: every `set` of every previewEdit
-  const sent = {}
-  const engine = {previewEdit: (cid, ops) => {
-    for (const [, path, v] of ops) (sent[cid] ??= {})[path.at(-1)] = v
-  }}
-
-  const graph = {components: {
-    a: {type: 'PM6', data: {banks: [{src: SYX, preset: 0}], bank: 0}},
-    b: {type: 'PM6', data: {banks: [{src: DOC, preset: 1}, {src: null}],
-      bank: 0}},
-  }}
-  forgetHeld()
-  await resolveMedia(graph, engine)
-
-  check('a .syx arrives as its bank\'s _presets',
-    sent.a?._banks?.[0]?._presets?.length == 32)
-  check('...as does a .skwerl-pm6', sent.b?._banks?.[0]?._presets?.length == 3)
-  same('...preset for preset', sent.b?._banks?.[0]?._presets?.map(v =>
-    v.algorithm), [22, 5, 11])
-  check('a bank with no file arrives as nothing', sent.b?._banks?.[1] === null)
-  check('the other caches are cleared alongside', sent.a?._levels === null)
-}
-
-
 console.log('the library')
 {
   check('a .syx imports as pm6, whatever its case',
@@ -86,15 +58,11 @@ console.log('the library')
   check('...and a .skwerl-pm6', await fileKind({name: 'x.skwerl-pm6'}) == 'pm6')
   check('dropped on the grid it is a PM-6', DROP_COMP.pm6 == 'PM6')
   const many = await mediaData(SYX), one = await mediaData(DOC)
-  // Each carried (see engine/carry.js): a .syx is a file only imported, kept
-  // by its hash; a .skwerl-pm6 a document, copied
+  // Each a COPY of its preset (see engine/carry.js): a bank is the preset
   check('...a bank per preset of a .syx', many?.banks?.length == 32 &&
-    many.banks.every((b, i) => /^blob:/.test(b.src) &&
-      b.src == many.banks[0].src && b.preset == i))
-  same('...and of a .skwerl-pm6', one?.banks?.map(b => b.preset), [0, 1, 2])
-  same('...a copy of it, named as the preset is', {...one?.banks?.[0],
-    src: /^doc:pm6\//.test(one?.banks?.[0]?.src)},
-    {src: true, name: 'BRASS', preset: 0})
+    many.banks.every(b => b.ops?.length == 6 && !b.src))
+  same('...and of a .skwerl-pm6, preset for preset', one?.banks?.map(b =>
+    [b.name, b.algorithm]), [['BRASS', 22], ['E.PIANO', 5], ['BELLS', 11]])
 
   const p = await preview(DOC)
   check('the preview is the first preset\'s algorithm',

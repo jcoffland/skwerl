@@ -12,9 +12,13 @@ export function memStore(user, clock = () => Date.now()) {
   user.load   = async (kind, path) => items.get(path).data
   user.remove = async (kind, path) => {items.delete(path)}
 
+  // ...where audio is also kept by its hash, as the store keeps it (see
+  // engine/LibraryStore.js)
   user.put = async (kind, path, data, meta = {}) => {
+    const hash = typeof data != 'string' && !/\.skwerl/.test(path)
+      ? await user.putBlob(data) : undefined
     items.set(path, {kind, path, data, meta, size: data.size ?? data.length,
-      mtime: clock(), done: true})
+      mtime: clock(), done: true, ...hash ? {hash} : {}})
     return path
   }
 

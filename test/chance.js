@@ -29,9 +29,9 @@ const roll = () => {
 // One voice, one bar, one note filling it
 const config = (note = {}) => ({
   data: {
-    patterns: [{notes: [{t: 0, dur: 4, note: 60, vel: 0.5, ...note}],
+    banks: [{notes: [{t: 0, dur: 4, note: 60, vel: 0.5, ...note}],
       play: {from: 0, bars: 1}}],
-    pattern: 0,
+    bank: 0,
   },
   state: {pattern: {_index: 0}},
 })

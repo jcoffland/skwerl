@@ -1,4 +1,5 @@
-import {hidden, isDir, versionOf, versionPath, DIR} from './mediaPath.js'
+import {hidden, isDir, versionOf, versionPath, isDocPath, DIR}
+  from './mediaPath.js'
 import {KINDS}  from './mediaKinds.js'
 import {hashOf} from './blobHash.js'
 import {thin}   from './versions.js'
@@ -16,9 +17,10 @@ import {thin}   from './versions.js'
 // Addressed by (kind, path), as the registry asks, and by id through its uris
 // (see MediaRegistry.parse), the two tied by an index held in memory.
 //
-// Deleting leaves a TOMBSTONE: the id, the kind and the path it had as `gone`,
-// so what still refers to it can say what was deleted.  Hidden items, folder
-// markers and holders go outright: nothing refers to them.
+// Deleting what the account has leaves a TOMBSTONE, `deleted` the time, until
+// the account has heard (see sync.js); what it never had goes outright.  One
+// rule for entries, versions and scratch (Joseph, 2026-11-07).  An entry's
+// keeps the path it had as `gone`, since a path is unique among the rest.
 //
 // A version is read at its dotted path beside the file (mediaPath.versionPath),
 // stamped with when it was saved.  A version of what is not a file of its own
@@ -32,17 +34,23 @@ import {thin}   from './versions.js'
 // finished, hashed, and either becomes a blob or, being bytes already held, is
 // dropped for the one there.
 
-const VER     = 2
+const VER     = 3
 const LIBRARY = 'library'    // id -> {id, kind, path, hash, head, size, mtime,
-                             //   meta, done, writing, holder, dirty, rev}
+                             //   meta, done, writing, holder, dirty, rev, up}
                              //   or a tombstone {id, kind, gone, deleted}
 const VERSION = 'versions'   // id -> {id, entry, saved, json, meta, blobs,
-                             //   push, share}  or a tombstone {id, entry,
-                             //   saved, dropped, push}
-const SCRATCH = 'scratch'    // id -> {id, entry, json, blobs, touched, push}
+                             //   push, up, share}  or a tombstone {id, entry,
+                             //   saved, deleted, push}
+const SCRATCH = 'scratch'    // id -> {id, entry, json, blobs, touched, push,
+                             //   up}  or a tombstone {id, deleted, push}
 const BLOBS   = 'blobs'      // hash -> {hash, data, size, up}
 const DATA    = 'chunks'     // [data, seq] -> {data, seq, chunk}
 const PREV    = 'previews'   // key -> {hash, data}
+
+// Whether the account has a row -- an entry, a version, a scratch: once sent,
+// or pulled from it.  Only then does a deletion leave a tombstone.
+const heard = row => !!row.up || row.rev != undefined
+
 
 const req = r => new Promise((resolve, reject) => {
   r.onsuccess = () => resolve(r.result)
@@ -74,7 +82,7 @@ const where  = (kind, path) => `${kind}/${path}`
 const isJSON = text => {
   try {JSON.parse(text); return true} catch (e) {return false}
 }
-const isDoc = (path, data) => /\.skwerl(-[\w-]+)?$/.test(path) ||
+const isDoc = (path, data) => isDocPath(path) ||
   typeof data == 'string' && isJSON(data)
 
 const textOf = async data => typeof data == 'string' ? data
@@ -97,6 +105,7 @@ const previewKey = rec => rec?.hash ?? rec?.head
 const touch = (rec, was = rec) => {
   rec.dirty = (was?.dirty ?? 0) + 1
   if (was?.rev != undefined) rec.rev = was.rev
+  if (was?.up) rec.up = 1
   return rec
 }
 
@@ -107,7 +116,8 @@ class LibraryStore {
     this.writable  = true
     this.synced    = false     // an account's, sync running (see sync.js)
     this.remote    = null      // hash -> Promise<Blob>, from the account
-    this.sharing   = null      // the link a save is a remix of (see share.js)
+    this.sharing   = null      // {code, fetch}: the link a save is a remix
+                               //   of, and its blobs (see share.js)
     this.fetching  = new Map() // hash -> Promise<data id>
     this.use(name)
   }
@@ -173,19 +183,11 @@ class LibraryStore {
         db.createObjectStore(PREV, {keyPath: 'hash'})
       }
 
-      // What sync reads.  Nothing was sent before there was any, so all of
-      // it is to be.
+      // What sync reads
       if (e.oldVersion < 2) {
-        const mark = (name, index, field) => {
-          const os = tx.objectStore(name)
-          os.createIndex(index, field)
-          if (e.oldVersion) os.getAll().onsuccess = r => {
-            for (const rec of r.target.result) os.put({...rec, [field]: 1})
-          }
-        }
-        mark(LIBRARY, 'dirty', 'dirty')
-        mark(VERSION, 'push', 'push')
-        mark(SCRATCH, 'push', 'push')
+        tx.objectStore(LIBRARY).createIndex('dirty', 'dirty')
+        tx.objectStore(VERSION).createIndex('push', 'push')
+        tx.objectStore(SCRATCH).createIndex('push', 'push')
       }
     }
 
@@ -200,8 +202,9 @@ class LibraryStore {
 
   // The index the registry's uris are read through (see MediaRegistry.parse)
   note(rec) {
-    this.ids.set(rec.id, {kind: rec.kind, path: rec.path, gone: rec.gone})
-    if (rec.path != undefined) this.paths.set(where(rec.kind, rec.path), rec.id)
+    if (rec.path == undefined) return
+    this.ids.set(rec.id, {kind: rec.kind, path: rec.path})
+    this.paths.set(where(rec.kind, rec.path), rec.id)
   }
 
 
@@ -252,16 +255,16 @@ class LibraryStore {
   async saves(id, store, all = false) {
     const rows = await req((store ?? await this.store(VERSION)).index('entry')
       .getAll(savesOf(id)))
-    return all ? rows : rows.filter(s => !s.dropped)
+    return all ? rows : rows.filter(s => !s.deleted)
   }
 
 
-  // A version let go: gone, if it was never sent; else a tombstone until the
-  // account has heard (see sync.js), so the next pull does not bring it back
+  // A version let go, by the one rule (see heard): a tombstone until the
+  // account has heard, so the next pull does not bring it back
   async bury(row, os) {
-    if (row.push) await req(os.delete(row.id))
+    if (!heard(row)) await req(os.delete(row.id))
     else await req(os.put({id: row.id, entry: row.entry, saved: row.saved,
-      blobs: [], dropped: true, push: 1}))
+      blobs: [], deleted: Date.now(), push: 1}))
   }
 
 
@@ -328,10 +331,13 @@ class LibraryStore {
   }
 
 
+  // ...from wherever else it can be had: the account, then a link open
   async fetch(hash) {
-    if (!this.remote) throw new Error('Not on this device: sign in to fetch it')
+    let data, err = new Error('Not on this device: sign in to fetch it')
+    for (const from of [this.remote, this.sharing?.fetch].filter(Boolean))
+      try {data = await from(hash); break} catch (e) {err = e}
 
-    const data = await this.remote(hash)
+    if (!data) throw err
     if (await hashOf(data) != hash) throw new Error(`Fetched bytes are not ${hash}`)
 
     const tx    = await this.tx([BLOBS, DATA], 'readwrite')
@@ -445,9 +451,9 @@ class LibraryStore {
   // document's saves, which this is one more of.  Hashed or read first:
   // nothing that is not a request can be awaited inside a transaction.
   //
-  // `as` is what an item brought from elsewhere already was -- installed from
-  // a project, or migrated: its time, and its id where nothing here has that
-  // id already.  A dotted version path is a version of the file beside it.
+  // `as` is what an item brought from elsewhere already was -- restored from
+  // a workspace (see Workspace.js): its time, and its id where nothing here
+  // has that id already.  A dotted version path is a version of the file beside it.
   async put(kind, path, data, meta = {}, as = {}) {
     const v = versionOf(path)
     if (v) {
@@ -478,8 +484,8 @@ class LibraryStore {
       rec.head = uuid()
       vers.put({id: rec.head, entry: id, saved: now, json, meta,
         blobs: tableOf(json), push: 1,
-        ...this.sharing ? {share: this.sharing} : {}})
-      if (old) vers.delete(old.id)
+        ...this.sharing ? {share: this.sharing.code} : {}})
+      if (old) await this.bury(old, vers)
       if (was?.head) tx.objectStore(PREV).delete(was.head)
 
     } else {
@@ -491,7 +497,7 @@ class LibraryStore {
     await done(tx)
     this.note(rec)
     await this.dropped(was, old?.blobs)
-    if (doc && this.history(kind, path) && !this.synced) await this.thin(id)
+    if (doc && this.history(kind, path)) await this.thin(id)
     this.invalidate(kind)
     this.changed(kind, path)
 
@@ -650,13 +656,11 @@ class LibraryStore {
     const item = await this.record(kind, path)
     if (!item) return
 
-    // ...and one the account has, so the deletion goes there too.  `pulled`
-    // is a deletion the account told of: its tombstone is not sent back.
-    const keep = item.done && !item.holder && (isDir(path) || !hidden(path)) ||
-      item.rev != undefined
-    const dead = {id: item.id, kind, gone: path, deleted: Date.now()}
-    if (pulled) Object.assign(dead, {dirty: 0, rev: item.rev})
-    else touch(dead, item)
+    // ...and one the account has, so the deletion goes there too (see heard).
+    // `pulled` is a deletion the account told of: nothing to tell it back.
+    const keep = !pulled && heard(item)
+    const dead = touch({id: item.id, kind, gone: path, deleted: Date.now()},
+      item)
 
     const tx    = await this.tx([LIBRARY, VERSION], 'readwrite')
     const saves = await this.saves(item.id, tx.objectStore(VERSION), true)
@@ -669,7 +673,6 @@ class LibraryStore {
     this.invalidate(kind)
     this.changed(kind, path)
     this.unnote(item)
-    if (keep) this.note(dead)
     await this.dropped(item, saves.flatMap(s => s.blobs ?? []))
   }
 
@@ -718,35 +721,7 @@ class LibraryStore {
 
     await done(tx)
     this.note(rec)
-    if (!this.synced) await this.thin(rec.id)
-  }
-
-
-  // Every save of an entry written again as `fn` makes it, its time as it
-  // was: what a migration does to what was kept (see migrateRefs.js).  One
-  // the account has is immutable there, so it becomes a new version and the
-  // old one goes.  -> how many changed.
-  async rewrite(id, fn) {
-    let n = 0
-
-    for (const row of await this.saves(id)) {
-      const json = await fn(row.json)
-      if (json == row.json) continue
-      n++
-
-      const os  = await this.store(VERSION, 'readwrite')
-      const now = {...row, json, blobs: tableOf(json), push: 1,
-        ...row.push ? {} : {id: uuid()}}
-      await req(os.put(now))
-      if (now.id == row.id) continue
-
-      await this.bury(row, os)
-      const lib = await this.store(LIBRARY, 'readwrite')
-      const rec = await req(lib.get(id))
-      if (rec?.head == row.id) await req(lib.put({...rec, head: now.id}))
-    }
-
-    return n
+    await this.thin(rec.id)
   }
 
 
@@ -779,8 +754,10 @@ class LibraryStore {
   // JSON with a blob table of everything it and its undo use, which keeps
   // those here
   async putScratch(id, json, fields = {}) {
-    await req((await this.store(SCRATCH, 'readwrite')).put({id, json,
-      blobs: tableOf(json), touched: Date.now(), push: 1, ...fields}))
+    const os  = await this.store(SCRATCH, 'readwrite')
+    const was = await req(os.get(id))
+    await req(os.put({id, json, blobs: tableOf(json), touched: Date.now(),
+      push: 1, ...was?.up ? {up: 1} : {}, ...fields}))
   }
 
 
@@ -790,42 +767,22 @@ class LibraryStore {
   // Newest first, without what is in them
   async scratches() {
     return (await req((await this.store(SCRATCH)).getAll()))
-      .filter(s => !s.dropped).map(({json, ...rest}) => rest)
+      .filter(s => !s.deleted).map(({json, ...rest}) => rest)
       .sort((a, b) => b.touched - a.touched)
   }
 
 
-  // ...gone, or a tombstone where the account has to hear of it
+  // ...gone, by the one rule (see heard)
   async dropScratch(id) {
     const was = await this.getScratch(id)
-    if (!was || was.dropped) return
+    if (!was || was.deleted) return
 
     const os = await this.store(SCRATCH, 'readwrite')
-    if (this.synced) await req(os.put({id, dropped: true, blobs: [],
+    if (heard(was)) await req(os.put({id, deleted: Date.now(), blobs: [],
       touched: Date.now(), push: 1}))
     else await req(os.delete(id))
 
     for (const hash of was.blobs ?? []) await this.collect(hash)
-  }
-
-
-  // An entry made a holder of versions again, its head no file's -- that one
-  // buried, if `drop`.  Goes with the migration (see migrateRefs.js).
-  async unhead(id, drop = false) {
-    const lib = await this.store(LIBRARY)
-    const rec = await req(lib.get(id))
-    if (!rec) return
-
-    if (drop && rec.head) {
-      const os  = await this.store(VERSION, 'readwrite')
-      const row = await req(os.get(rec.head))
-      if (row) await this.bury(row, os)
-    }
-
-    await req((await this.store(LIBRARY, 'readwrite')).put(touch({...rec,
-      head: null, holder: true})))
-    this.invalidate(rec.kind)
-    this.changed(rec.kind, rec.path)
   }
 
 
@@ -844,15 +801,15 @@ class LibraryStore {
 
 
   // ...and one sent, unless it changed since it was read: `at` is the scratch
-  // time read.  A scratch's tombstone, heard, is done with.
+  // time read.  A tombstone, heard, is done with.
   async sent(name, id, at) {
     const os  = await this.store(name, 'readwrite')
     const row = await req(os.get(id))
     if (!row || at != undefined && row.touched != at) return
 
-    if (row.dropped) return req(os.delete(id))
+    if (row.deleted) return req(os.delete(id))
     delete row.push
-    await req(os.put(row))
+    await req(os.put({...row, up: 1}))
   }
 
 
@@ -863,9 +820,8 @@ class LibraryStore {
     const rec = await req(lib.get(id))
     if (rec?.dirty != dirty) return
 
-    rec.dirty = 0
-    if (rev != undefined) rec.rev = rev
-    lib.put(rec)
+    if (rec.gone != undefined) lib.delete(id)
+    else lib.put({...rec, dirty: 0, up: 1, ...rev != undefined ? {rev} : {}})
     await done(tx)
   }
 
@@ -888,7 +844,7 @@ class LibraryStore {
   // where it is not here -- and one here it does not list is gone, thinned,
   // unless it was never sent.
   //
-  // entry: {id, path, kind, hash, head, meta, deleted, rev}, saves: [{id, saved}]
+  // entry: {id, path, kind, hash, meta, deleted, rev}, saves: [{id, saved}]
   async merge(entry, saves, read) {
     const now = await req((await this.store(LIBRARY)).get(entry.id))
     if (now?.writing || now?.dirty) return
@@ -931,13 +887,15 @@ class LibraryStore {
         for (const hash of s.blobs ?? []) await this.collect(hash)
       }
 
-    // A holder of versions says so in its meta: the account gives every
-    // document a head, and a holder has none (see sync.js entry)
+    // The head is the latest save -- a save is always made the head, and the
+    // head is never dropped -- but a holder of versions has none, and says so
+    // in its meta (see sync.js entry)
     const {holder, ...meta} = typeof entry.meta == 'string'
       ? JSON.parse(entry.meta || '{}') : entry.meta ?? {}
-    const head = saves.find(s => s.id == entry.head)
+    const head = holder ? null
+      : saves.reduce((a, s) => !a || +a.saved < +s.saved ? s : a, null)
     const rec  = {id: entry.id, kind: entry.kind, path, hash: entry.hash ||
-      null, head: holder ? null : entry.head || null, size: now?.size ?? 0,
+      null, head: head?.id ?? null, size: now?.size ?? 0,
       mtime: head ? +head.saved : now?.mtime ?? Date.now(), meta, done: true,
       dirty: 0, rev: +entry.rev, ...holder ? {holder: true} : {}}
 

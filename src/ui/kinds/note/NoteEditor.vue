@@ -1299,7 +1299,7 @@ export default {
 
     banksComp(list) {
       const comp = this.mediaComp()
-      return {...comp, data: {...comp.data, patterns: list}}
+      return {...comp, data: {...comp.data, banks: list}}
     },
 
 
@@ -1321,7 +1321,7 @@ export default {
     // Opened on a lane CLIP, the first one's notes and loop, and nothing else:
     // how much lane it covers is its edges' business, so a shorter pattern
     // repeats rather than moving them.  Everything past this is bank machinery,
-    // and read `data.patterns` off a Lanes component that has none (Joseph,
+    // and read `data.banks` off a Lanes component that has none (Joseph,
     // 2026-09-23; see `banked`).
     //
     // Each named for the file it came from, where it has no name of its own
@@ -1337,17 +1337,17 @@ export default {
       }
 
       const d     = this.data
-      const n     = d.patterns.length
+      const n     = d.banks.length
       const patch = [], inv = []
 
       if (name) pats = named(pats, name)
       pats.forEach((pat, k) => {
-        const i  = d.pattern + k
-        const at = ['data', 'patterns', i]
+        const i  = d.bank + k
+        const at = ['data', 'banks', i]
 
         if (i < n) {
           patch.push(['set', at, pat])
-          inv.push(['set', at, d.patterns[i]])
+          inv.push(['set', at, d.banks[i]])
         } else {
           patch.push(['ins', at, pat])
           inv.unshift(['del', at])

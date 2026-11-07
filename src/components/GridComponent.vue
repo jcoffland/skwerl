@@ -85,15 +85,6 @@ export default {
     },
 
 
-    // A linked compound whose library is not loaded: there is no face to draw,
-    // so it says which reference is dangling.  It keeps its place and its
-    // reference either way -- loading the library brings the component back
-    // (see expandRefs).
-    missing() {
-      const ref = this.comp._missing && this.comp.ref
-      return ref ? `${ref.lib} / ${ref.name}` : null
-    },
-
 
     // The components this menu acts on, where that is more than the one it was
     // opened over: a right press selects what it landed on unless it was
@@ -159,9 +150,7 @@ export default {
           label: this.comp.type == 'compound' ? 'Edit Component' : 'Edit Face'})
 
       if (this.comp.type == 'compound') {
-        // A reference whose library was missing has no internals to ungroup
-        if (!this.comp.ref)
-          items.push({name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'})
+        items.push({name: 'ungroup', label: 'Ungroup', icon: 'Ungroup'})
         items.push({name: 'save-lib', label: 'Save to Library…', icon: 'Save'})
       }
 
@@ -386,7 +375,7 @@ export default {
 
 <template lang="pug">
 .grid-component(:style="style",
-  :class="{selected: isSelected, spiking, dragging, missing: !!missing}",
+  :class="{selected: isSelected, spiking, dragging}",
   @contextmenu.prevent="noMenu || onContextMenu($event)")
   PopupMenu(ref="menu", :label="menuLabel", :menu="menu", @select="onMenu")
 
@@ -399,11 +388,7 @@ export default {
       .component-title {{comp.name ?? comp.type}}
 
     .component-body
-      .component-missing(v-if="missing")
-        .fa.fa-unlink
-        label Missing {{missing}}
-
-      .component-ui(v-else, ref="ui", :style="uiStyle")
+      .component-ui(ref="ui", :style="uiStyle")
         UIView(v-for="e of shownUI", :key="e.i", :id="id", :comp="comp",
           :ui="e.el", :uiIndex="e.i", :block="uiBlock", :dim="e.dim",
           :highlight="isPortActive(e.el.input ?? e.el.output, !!e.el.output)")
@@ -467,17 +452,6 @@ export default {
         display flex
         position relative
 
-      .component-missing
-        display flex
-        flex-direction column
-        align-items center
-        gap 4px
-        padding 0 4px
-        min-width 0
-        color #d08080
-        font-size 8pt
-        text-align center
-
         label
           overflow hidden
           text-overflow ellipsis
@@ -507,10 +481,6 @@ export default {
   &.dragging
     outline 2px dashed rgba(#fff, 0.85)
     outline-offset 3px
-
-  // A link to a library that is not loaded: nothing here works until it is
-  &.missing .component-wrapper
-    box-shadow inset 0 0 0 1px rgba(#d08080, 0.5)
 
   // A component that took a quarter of a block in one block.  An outline rather
   // than the ring itself, which is inline and carries the mean.

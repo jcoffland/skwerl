@@ -9,12 +9,11 @@
 //
 //   node test/project.js
 import {packProject, unpackProject} from '../src/engine/projectFile.js'
-import {partsOf, isPart}  from '../src/engine/projectParts.js'
 import {check, done} from './lib/check.js'
 
 const PROJECT = {
   project: 'test', bpm: 140,
-  components: {samp: {type: 'Sampler', data: {src: 'user:sample/.part-a.wav'}}},
+  components: {samp: {type: 'Sampler', data: {src: 'blob:' + 'a'.repeat(64)}}},
   connections: [],
 }
 
@@ -28,7 +27,7 @@ check('a project with no media is the string it was',
 
 const back = await unpackProject(plain)
 check('...and reads back as itself',
-  JSON.stringify(back.project) == JSON.stringify(PROJECT) && !back.parts.size)
+  JSON.stringify(back.project) == JSON.stringify(PROJECT) && !back.blobs.size)
 
 // What every project written so far looks like arriving from a file
 const asBytes = new TextEncoder().encode(json)
@@ -43,10 +42,11 @@ check('...whether it arrives as text or as bytes',
 const audio = new Uint8Array(64 * 1024)
 for (let i = 0; i < audio.length; i++) audio[i] = (i * 2654435761) & 0xff
 
-const parts = new Map([['a.wav', new Blob([audio])],
-  ['b.wav', new Blob([new Uint8Array([1, 2, 3])])]])
+const A = 'a'.repeat(64), B = 'b'.repeat(64)
+const blobs = new Map([[A, new Blob([audio])],
+  [B, new Blob([new Uint8Array([1, 2, 3])])]])
 
-const packed = await packProject(json, parts)
+const packed = await packProject(json, blobs)
 check('a project with media is a zip', packed instanceof Blob,
   `${packed.size} bytes`)
 
@@ -58,47 +58,17 @@ const out = await unpackProject(packed)
 check('...holding the same project',
   JSON.stringify(out.project) == JSON.stringify(PROJECT))
 
-check('...and every part that went in', out.parts.size == 2 &&
-  out.parts.has('a.wav') && out.parts.has('b.wav'),
-  [...out.parts.keys()].join())
+check('...and every blob that went in', out.blobs.size == 2 &&
+  out.blobs.has(A) && out.blobs.has(B), [...out.blobs.keys()].join())
 
-const got = new Uint8Array(await out.parts.get('a.wav').arrayBuffer())
+const got = new Uint8Array(await out.blobs.get(A).arrayBuffer())
 let same  = got.length == audio.length
 for (let i = 0; i < audio.length && same; i++) same = got[i] == audio[i]
 
 check('...byte for byte', same, `${got.length} of ${audio.length}`)
 
-const small = new Uint8Array(await out.parts.get('b.wav').arrayBuffer())
+const small = new Uint8Array(await out.blobs.get(B).arrayBuffer())
 check('...including one too small to compress',
   small.length == 3 && small[0] == 1 && small[2] == 3)
-
-// --- Which media a project owns ---------------------------------------------
-// A referenced library sample is not carried; a recording the project itself
-// holds is.  Getting this wrong either bloats every save with the whole sample
-// library, or drops the one file that could not be recovered.
-check('a part is told from an ordinary sample',
-  isPart('user:sample/.part-samp-1-0.wav') &&
-  !isPart('user:sample/kick.wav') && !isPart('disk:sample/kick.wav'))
-
-const graph = {components: {
-  a: {type: 'Sampler', data: {src: 'user:sample/.part-a.wav'}},
-  b: {type: 'Sampler', data: {src: 'disk:sample/kick.wav'}},
-  c: {type: 'Compound', data: {graph: {components: {
-    d: {type: 'Sampler', data: {src: 'user:sample/.part-d.wav'}},
-  }}}},
-  e: {type: 'Sampler',
-    state: {waveform: {data: {src: 'user:sample/.part-e.wav'}}}},
-}}
-
-const owned = partsOf(graph)
-check('a project carries its own recordings and not the library',
-  owned.size == 3 && !owned.has('disk:sample/kick.wav'),
-  [...owned].join(' '))
-
-check('...reaching the ones inside a compound',
-  owned.has('user:sample/.part-d.wav'))
-
-check('...and the ones a face element holds',
-  owned.has('user:sample/.part-e.wav'))
 
 done('project')

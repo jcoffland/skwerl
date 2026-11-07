@@ -1,7 +1,7 @@
 // Library entries by id (engine/Libraries.js): an entry is given one and keeps
 // it through a publish over its slot, and an instance refers to it by that id
-// -- so a library renamed under it still finds it, and the instance's
-// reference is brought up to date with the names.
+// -- so a library renamed under it still finds it.  A copy says where it came
+// from as `{id, version}`, and an old one by names is read so.
 //
 //   node test/libids.js      (regenerate test/.work first: test/build.sh)
 import 'fake-indexeddb/auto'
@@ -13,7 +13,7 @@ await installGlobals()
 
 const at = path => import(join(WORK, path))
 const {default: registry} = await at('engine/MediaRegistry.js')
-const {default: libraries, expandRefs, relinkCommands, sameRef} =
+const {default: libraries, expandRefs, relinkCommands} =
   await at('engine/Libraries.js')
 
 await registry.ready()
@@ -55,18 +55,26 @@ console.log('\nrenamed')
     libraries.libs['Mine (local)'].components.Pad)
 
   const config = {type: 'compound', ref: {...ref}}
-  check('...expands', expandRefs(config) !== false && !config._missing)
-  same('...a copy from it by the names it has now', {...config.from,
-    hash: undefined}, {lib: 'Mine (local)', name: 'Pad', id})
+  same('...expands', expandRefs(config), [])
+  same('...a copy from it by id and version', Object.keys(config.from),
+    ['id', 'version'])
+  same('...its id', config.from.id, id)
+  check('...no reference kept', !config.ref)
 
   check('a reference without an id is not found by it', !libraries.get(
     {lib: 'Mine', name: 'Pad'}))
 
-  const graph = {components: {a: {type: 'compound', ref: {...ref}}},
+  const old = {type: 'compound', data: {graph: {components: {},
+    connections: []}}, from: {lib: 'Mine (local)', name: 'Pad', hash: '1'}}
+  expandRefs(old)
+  same('a copy written by names is read by id', old.from, {id, version: '1'})
+
+  const graph = {components: {a: {type: 'compound', from: {id, version: '1'}}},
     connections: []}
-  check('an edit reaches an instance with stale names, by id',
-    relinkCommands(graph, {lib: 'Mine (local)', name: 'Pad', id}).length)
-  check('...and only the one it is', !sameRef({...ref, id: lead}, ref))
+  check('an edit reaches a copy, by id',
+    relinkCommands(graph, {lib: 'Mine (local)', name: 'Pad'}).length)
+  same('...and only the one it is', relinkCommands(graph,
+    {lib: 'Mine (local)', name: 'Lead', id: lead}), [])
 }
 
 

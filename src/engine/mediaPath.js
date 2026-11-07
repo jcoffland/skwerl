@@ -25,6 +25,10 @@ export const stemName = path => baseName(path).replace(/\.[^./]+$/, '')
 // autosaved session out of the project listing.
 export const hidden = path => baseName(path).startsWith('.')
 
+// A Skwerl file: `.skwerl` or `.skwerl-<kind>`, which is a document (see
+// docs/Storage.md, The model) -- everything else that is stored is bytes
+export const isDocPath = path => /\.skwerl(-[\w-]+)?$/.test(path)
+
 // A folder is part of a path, so one with anything in it needs nothing to
 // exist.  An empty one is this: a marker item the tree turns back into a
 // folder (see MediaRegistry.tree).  Being an item is also what carries a

@@ -8,9 +8,9 @@
 // corner.
 //
 //   node test/frames.js
-import {FORMAT, MAX_FRAMES, RAW_SIZE, DEF_SRC, KIND_LABEL, KINDS, ampsOf,
+import {MAX_FRAMES, RAW_SIZE, DEF_SRC, KIND_LABEL, KINDS, ampsOf,
   blankFrame, frameOf, docOf, frameCount, posOf, renderFrame, frameHarm, asKind,
-  insFrame, delFrame, docPreview, docFile, docKinds, docKey, rawOf}
+  insFrame, delFrame, docPreview, docKinds, docKey, rawOf}
   from '../src/engine/frameDoc.js'
 import {BASES, BASIS_LABEL, phasesOf, renderBasis, analyzeBasis, FOUR_OPS}
   from '../src/algo/harmBasis.js'
@@ -44,7 +44,7 @@ const only = (h, v = 1, n = MAX_HARM) =>
 
 
 // --- the gate ---------------------------------------------------------------
-check('format', FORMAT == 1 && MAX_FRAMES == 256)
+check('at most 256 frames', MAX_FRAMES == 256)
 
 const blank = blankFrame()
 check('blank frame is the identity',
@@ -614,7 +614,7 @@ check('converting a corner to bars loses it', 0.01 < lost,
   check('...and both draw', docPreview(doc.frames).data.some(v => v) &&
     Number.isFinite(docPreview(doc.frames).data[0]))
   check('...and the file keeps the phases',
-    docOf(JSON.parse(JSON.stringify(docFile(doc)))).frames[0].phases.length ==
+    docOf(JSON.parse(JSON.stringify(docOf(doc)))).frames[0].phases.length ==
     MAX_HARM)
 }
 
@@ -732,14 +732,11 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
 // is what makes one file neutral between an oscillator and a distortion
 {
   const doc  = {frames: [harm([0, 0, 1]), eq('tanh(3*x)')], frame: 1, eq: 'x'}
-  const file = docFile(doc)
+  const file = {frames: docOf(doc).frames}
 
-  check('the file names its format', file.wt == FORMAT)
-  check('...and holds the frames', file.frames.length == 2 &&
-    file.frames[0].amps[2] == 1 && file.frames[1].src == 'tanh(3*x)')
-  check('...and a derived polyline, and NOTHING else',
-    Object.keys(file).sort().join() == 'frames,points,wt',
-    Object.keys(file).join())
+  check('the file holds the frames, and NOTHING about how they are read',
+    file.frames.length == 2 && file.frames[0].amps[2] == 1 &&
+    file.frames[1].src == 'tanh(3*x)' && !('frame' in file) && !('eq' in file))
 
   // Through JSON, which is what actually happens to it
   const back = docOf(JSON.parse(JSON.stringify(file)))
@@ -748,17 +745,6 @@ check('every kind is named', KINDS.every(k => KIND_LABEL[k]))
   const was = renderFrame(doc.frames[1], 0.5)
   const now = renderFrame(back.frames[1], 0.5)
   check('...and renders identically', now.every((v, i) => v === was[i]))
-
-  // The derived polyline, for a reader that only understands curves.  Written
-  // and never trusted: `docOf` has no opinion about it and the frames stay the
-  // truth, so a hand-edited one cannot make a document read as a shape it is not.
-  check('the file carries a derived polyline', 2 <= file.points.length &&
-    file.points.every(pt => 0 <= pt.v && pt.v <= 1))
-  check('...of frame 0', near(file.points[file.points.length - 1].v,
-    (renderFrame(doc.frames[0])[LUT - 1] + 1) * 0.5, 2e-3))
-  check('...and it is not read back',
-    docOf({...file, points: [{t: 0, v: 1}, {t: 1, v: 0}]})
-      .frames[0].amps[2] == 1)
 
   // A file from somewhere else goes through the same gate as `config.data`
   const alien = docOf({wt: 99, frames: [{kind: 'bezier', points: []}]})

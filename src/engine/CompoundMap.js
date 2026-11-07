@@ -61,16 +61,14 @@ export const faceLeaf = (comp, name) =>
     ? pubState(comp, name) : comp
 
 
-// The data bag a face element publishes.  The resolved bag itself where the UI
-// can see it anyway, so an edit through the face and an edit inside the
-// compound are two names for one bag and neither view can go stale.  A copy
-// where it cannot: a linked compound on the way is a black box, and the caches
-// on the data of leaves it hides must not cross to the UI.
+// The data bag a face element publishes: the resolved bag itself, so an edit
+// through the face and an edit inside the compound are two names for one bag
+// and neither view can go stale.  A copy where the leaf is not there to hold
+// it.
 const faceData = (config, path, data) => {
   let c = config
 
   for (const part of path) {
-    if (c.ref) return ownData(data) ?? {}
     c = c.data?.graph?.components?.[part]
     if (!c) return ownData(data) ?? {}
   }
@@ -215,31 +213,6 @@ export function hoistConfig(config, id = 'self') {
   const {map, comps} = mapFor(config, id)
   map.hoistFace(id, config, comps)
   return guardProxy(config, id)   // dev-only, see engine/guardProxy.js
-}
-
-
-// A linked compound is a black box outside the worker: the UI gets its face, at
-// any depth.  Copies only what it has to -- the worker keeps the internals.
-export function faceOnly(config) {
-  // `_owner` is the worker's own back-pointer to the enclosing compound; it has
-  // no meaning in the UI and would make the echoed config circular.
-  if (config.ref) {const {data, _owner, ...face} = config; return face}
-
-  const comps = config.data?.graph?.components
-  if (!comps) return config
-
-  let out = config
-  for (const [id, inner] of Object.entries(comps)) {
-    const face = faceOnly(inner)
-    if (face == inner) continue
-    if (out == config) {
-      const graph = {...config.data.graph, components: {...comps}}
-      out = {...config, data: {...config.data, graph}}
-    }
-    out.data.graph.components[id] = face
-  }
-
-  return out
 }
 
 

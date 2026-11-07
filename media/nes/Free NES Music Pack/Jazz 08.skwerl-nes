@@ -1,60 +1,64 @@
 {
-  "nes": 2,
-  "name": "Jazz 08",
-  "layers": [
+  "nes": 3,
+  "items": [
     {
-      "target": "pulse",
-      "vol": {
-        "steps": [
-          1,
-          2,
-          3,
-          4,
-          5,
-          7,
-          9,
-          11,
-          12,
-          13,
-          11,
-          7,
-          5,
-          3,
-          2,
-          2,
-          2,
-          2,
-          2
-        ],
-        "loop": 13,
-        "release": -1
-      },
-      "arp": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "absolute"
-      },
-      "pitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "relative"
-      },
-      "hipitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "duty": {
-        "steps": [
-          0,
-          3
-        ],
-        "loop": -1,
-        "release": -1
-      },
-      "fx": []
+      "name": "Jazz 08",
+      "layers": [
+        {
+          "target": "pulse",
+          "vol": {
+            "steps": [
+              1,
+              2,
+              3,
+              4,
+              5,
+              7,
+              9,
+              11,
+              12,
+              13,
+              11,
+              7,
+              5,
+              3,
+              2,
+              2,
+              2,
+              2,
+              2
+            ],
+            "loop": 13,
+            "release": -1
+          },
+          "arp": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "absolute"
+          },
+          "pitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "relative"
+          },
+          "hipitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "duty": {
+            "steps": [
+              0,
+              3
+            ],
+            "loop": -1,
+            "release": -1
+          },
+          "fx": []
+        }
+      ]
     }
   ]
 }

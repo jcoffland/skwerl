@@ -66,12 +66,12 @@ export default class BeatSeq {
       // The row, and where the play head is: beats into the pattern
       state: {pattern: {}},
 
-      // Persistent, edited via the `edit` command.  Always at least one
-      // pattern; `pattern` is the one on show.  Its face is
+      // Persistent, edited via the `edit` command.  Its patterns are banks,
+      // always at least one; `bank` is the one on show.  Its face is
       // src/faces/BeatSeq.json.
       data: {
-        patterns: [SeqKind.blank()],
-        pattern:  0,
+        banks: [SeqKind.blank()],
+        bank:  0,
       },
     }
   }
@@ -89,9 +89,9 @@ export default class BeatSeq {
   // The banks, and which is on show.  A setting is never a reason to start it
   // over, so the head keeps where it is (see algo/PlayHead.js).
   onEdit(config) {
-    const {patterns, pattern} = config.data
-    this.pats  = patterns?.length ? patterns : [SeqKind.blank()]
-    this.shown = this.pats[pattern] ? pattern : 0
+    const {banks, bank} = config.data
+    this.pats  = banks?.length ? banks : [SeqKind.blank()]
+    this.shown = this.pats[bank] ? bank : 0
     this.layout(this.bar)
     this.pick(this.shown)
   }

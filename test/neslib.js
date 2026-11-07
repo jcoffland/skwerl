@@ -11,7 +11,7 @@ import {driver}      from './lib/driver.js'
 import {WORK}        from './lib/harness.js'
 import {check, same, done} from './lib/check.js'
 
-const {presetOf, nesFile} = await import(join(WORK, 'algo/nesInst.js'))
+const {presetsOf, nesFile} = await import(join(WORK, 'algo/nesInst.js'))
 
 const ROOT  = join(dirname(fileURLToPath(import.meta.url)), '../media/nes')
 const SETS  = {'Free NES Music Pack': 43, 'Skwerl': 10}
@@ -34,7 +34,7 @@ same('...each as many as it should hold', [...Object.keys(SETS),
   files.filter(f => f.dir == d).length),
 [...Object.values(SETS), ...Object.values(GAMES)])
 
-const all = files.map(f => ({...f, p: presetOf(JSON.parse(f.text))}))
+const all = files.map(f => ({...f, p: presetsOf(JSON.parse(f.text))[0]}))
 const odd = all.filter(({file, text, p}) => nesFile(p) != text ||
   file != `${p.name.replace(/\//g, '-')}.skwerl-nes`)
 same('each one as written, under its name', odd.map(f => f.file), [])

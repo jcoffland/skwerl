@@ -65,7 +65,7 @@ function setup(data, {play = 'loop', voices = 1, beat = 0} = {}) {
   return {ctx, bs, inputs, outputs, phase: 0, rate: 1, was: 0}
 }
 
-const one = (p, opts) => setup({patterns: [p], pattern: 0}, opts)
+const one = (p, opts) => setup({banks: [p], bank: 0}, opts)
 
 
 // Run `blocks` blocks.  Every onset seen on voice 0 as {beat, vel}, and how
@@ -265,7 +265,7 @@ console.log('\na wired phase is the clock')
 
 console.log('\npatterns')
 {
-  const data = pattern => ({pattern, patterns: [
+  const data = bank => ({bank, banks: [
     pat(1, ev(0), ev(1), ev(2), ev(3)),
     pat(0.5, ev(0)),
   ]})
@@ -286,10 +286,10 @@ console.log('\npatterns')
   same('...which it plays, every two beats', run(s, blocksFor(6)).beats,
     [2.101, 4, 6, 8])
 
-  const lost = setup({patterns: [pat(0.75, ev(0))], pattern: 5})
+  const lost = setup({banks: [pat(0.75, ev(0))], bank: 5})
   check('a pattern that is not there is the first', lost.bs.len == 3)
 
-  const none = setup({patterns: [], pattern: 0})
+  const none = setup({banks: [], bank: 0})
   check('...and no patterns at all is a blank one',
     none.bs.len == 4 && !none.bs.slots.length)
 }
@@ -298,7 +298,7 @@ console.log('\npatterns')
 console.log('\nbanks')
 {
   // Three banks, told apart by where their one event is
-  const data = {pattern: 0, patterns: [0, 1, 2].map(b => pat(1, ev(b)))}
+  const data = {bank: 0, banks: [0, 1, 2].map(b => pat(1, ev(b)))}
   const s    = setup(data)
   const pick = v => {s.inputs.bank.connected = true; s.inputs.bank[0].fill(v)}
 
@@ -361,7 +361,7 @@ console.log('\none note out')
 
 console.log('\nthe face')
 {
-  const data = {pattern: 1, patterns: [pat(1, ev(0)), pat(0.5)]}
+  const data = {bank: 1, banks: [pat(1, ev(0)), pat(0.5)]}
   const c = configFor('BeatSeq', data)
 
   same('four inputs', Object.keys(c.inputs), ['phase', 'gate', 'play', 'bank'])
@@ -385,9 +385,10 @@ console.log('\nthe face')
 console.log('\nfiles')
 {
   // A file is a list of sequences
-  const now = {seq: 1, patterns: [pat(0.5, ev(0, 1, 0.5)), pat(1)]}
-  same('a current file is read as it is', SeqKind.patternsOf(now),
-    now.patterns)
+  const now = {seq: 2, items: [pat(0.5, ev(0, 1, 0.5)), pat(1)]}
+  same('a current file is read as it is', SeqKind.patternsOf(now), now.items)
+  same('...and one from before sets', SeqKind.patternsOf({seq: 1,
+    patterns: now.items}), now.items)
 
   // ...older ones were steps, with a step size on each pattern, on the file,
   // or nowhere at all, which was a 16th
@@ -403,11 +404,11 @@ console.log('\nfiles')
     [SeqKind.patternsOf({}), SeqKind.patternsOf(null)], [[], []])
 
   // Save writes every pattern, and reading it back gives them all
-  const comp = {type: 'BeatSeq', data: {pattern: 1, patterns: now.patterns}}
+  const comp = {type: 'BeatSeq', data: {bank: 1, banks: now.items}}
   const out  = JSON.parse(SAVABLE.BeatSeq.data(comp))
   check('saved as a .skwerl-seq', SAVABLE.BeatSeq.ext == '.skwerl-seq' &&
     SAVABLE.BeatSeq.kind == 'seq')
-  same('...every pattern, round trip', SeqKind.patternsOf(out), now.patterns)
+  same('...every pattern, round trip', SeqKind.patternsOf(out), now.items)
 
   // Dropped on the grid, a file is a Beat Seq with its sequences as patterns
   const was = media.json
@@ -420,9 +421,9 @@ console.log('\nfiles')
   check('a sequence file drops as a Beat Seq', DROP_COMP.seq == 'BeatSeq')
   same('...holding the file`s sequences, the first on show',
     await drop({div: '1/8', patterns: [{steps: 4, vels: [1]}]}),
-    {patterns: [pat(0.5, ev(0, 1, 0.5))], pattern: 0})
+    {banks: [pat(0.5, ev(0, 1, 0.5))], bank: 0})
   same('...and an empty file a blank one', await drop({patterns: []}),
-    {patterns: [SeqKind.blank()], pattern: 0})
+    {banks: [SeqKind.blank()], bank: 0})
 }
 
 
@@ -505,7 +506,7 @@ console.log('\nin a running graph')
   // Its note on one wire into an envelope, gating noise
   const graph = p => ({
     components: {
-      seq: {type: 'BeatSeq', x: 0, y: 0, data: {patterns: [p], pattern: 0}},
+      seq: {type: 'BeatSeq', x: 0, y: 0, data: {banks: [p], bank: 0}},
       nz:  {type: 'Noise', x: 8, y: 0},
       env: {type: 'ADSREnvelope', x: 12, y: 0,
         inputs: {attack: {value: 0.001}, release: {value: 0.01}}},

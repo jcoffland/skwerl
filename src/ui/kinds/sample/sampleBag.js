@@ -1,68 +1,23 @@
 import {samples}      from '../../../engine/mediaAudio.js'
 import {clipSeconds}  from '../../../engine/SampleCache.js'
 import {HOLD_SECONDS} from '../../../engine/samplePages.js'
-import {bagPatch, relinkFields} from '../../../engine/relink.js'
-import {parse, isSampleDoc, stemName, baseName}
-  from '../../../engine/MediaRegistry.js'
+import {bagPatch}     from '../../../engine/relink.js'
+import {parse, stemName} from '../../../engine/MediaRegistry.js'
 import {carry}        from '../../../engine/carry.js'
-import {readSamps} from '../../../engine/sampleFile.js'
-import {isSamp}   from '../../../engine/sampleDoc.js'
-import SampleBuffer        from '../../../algo/SampleBuffer.js'
 import SampleWindow, {chansOf} from '../../../algo/SampleWindow.js'
-import {replay}       from '../../../algo/sampleEdit.js'
 
-// A config bag that NAMES a sample: `src`, the list of what has been done to it,
-// and the values it is set to.  A Sampler's element holds one; so does a sample
-// clip on a Lanes lane, a few levels deeper in the same config (see
-// SampleKind).  Both are edited by the same editor, so what it
-// takes to feed one is here rather than written out twice.
+// A config bag that NAMES a sample: a sample DOCUMENT, `src` and the regions
+// read from it (see engine/sampleDoc.js).  A Sampler's element holds one; so
+// does a sample clip on a Lanes lane, a few levels deeper in the same config
+// (see SampleKind).  Both are edited by the same editor, so what it takes to
+// feed one is here rather than written out twice.
 //
-// The buffer is never stored.  It is the file with the edit list replayed onto
-// it, derived exactly as MediaResolve derives it for the worker -- so what the
-// editor draws is what is being heard, and a project carries a pointer and a
-// list of edits rather than the audio (see engine/MediaResolve.decode).
+// The audio is never stored: it is the file, read as MediaResolve reads it
+// for the worker, so what the editor draws is what is being heard and a
+// project carries a pointer and its regions (see engine/MediaResolve.decode).
 //
 // A host supplies `own` (the bag) and `dataPath()` (where it lives), and takes
 // what `sampleBuf` returns wherever it wants to draw it.
-// What OPENING `uri` means on anything that holds a sample, as the fields to
-// commit.  A SAMPLE DOCUMENT is not audio: it names the audio and says which
-// stretches of it to play, so opening one takes the whole of that -- the file it
-// names, its regions, its loop -- and it is what Save wrote (see
-// engine/sampleDoc.js, engine/mediaSave.SAVABLE.SampleDoc).  Anything else IS the
-// audio.
-//
-// One answer for every way a sample arrives.  A document dropped on a lane went
-// in as `src: <the .skwerl-samp>` -- audio that is not audio -- and the fetch
-// reported the document itself as a missing file (Joseph, 2026-09-23).
-//
-// A file may hold several (see engine/sampleFile.js): `sampleItems` is every
-// one, each the fields it opens as -- a document's, or a file's it names --
-// and what holds one takes the first.
-export async function sampleItems(uri, name) {
-  const path = parse(uri)?.path
-  uri = await carry(uri)
-
-  if (!isSampleDoc(path)) return [relinkFields(parse(uri)?.kind, uri,
-    name || baseName(path ?? ''))]
-
-  const items = await readSamps(uri)
-  const stem  = stemName(name || path || '')
-
-  return Promise.all(items.map(async (it, i) => {
-    const named = it.name || (items.length < 2 ? stem : `${stem} ${i + 1}`)
-
-    return isSamp(it) ? {src: await carry(it.src), name: named,
-      regions: it.regions, play: it.play, slip: it.slip, seq: it.seq,
-      edits: null, params: null}
-      : relinkFields(parse(it.src)?.kind, it.src, named)
-  }))
-}
-
-
-export const sampleFields = async (uri, name) =>
-  (await sampleItems(uri, name))[0]
-
-
 export default {
   data() {return {busy: false}},
 
@@ -76,25 +31,22 @@ export default {
     // moving one changes no buffer at all (see engine/SampleSource.js).  The
     // editor watches the document itself.
     editKey() {
-      return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.edits ?? [])}` +
-        `#${JSON.stringify(this.own?.params ?? {})}`
+      return `${this.own?.src ?? ''}#${JSON.stringify(this.own?.params ?? {})}`
     },
   },
 
 
   methods: {
-    // The file this bag names, with its own edits replayed onto it -- or null
-    // where there is nothing to derive: no file, one too long to hold, or an
-    // edit that overtook this read.  `busy` is on for the duration, which is
-    // what a host shows while a big file is being decoded.
+    // The file this bag names -- or null where there is nothing to derive: no file, or an edit that overtook this
+    // read.  `busy` is on for the duration, which is what a host shows while a
+    // big file is being decoded.
     //
     // A sample too long to hold is not decoded here for the same reason it is
     // not decoded for the worker: gigabytes an hour, which is not a thing a tab
-    // holds (see engine/samplePages.js).  What a host does about that differs --
-    // a Sampler draws it from its pages, a clip cannot play one at all -- so
-    // this only declines.  `most` is how long a host will take: an editor with
-    // nothing else to hold takes longer, decoded for itself and not kept (see
-    // mediaAudio.samples).
+    // holds (see engine/samplePages.js).  It comes back as the FILE, `{uri,
+    // sec}`, for the editor to read itself: it holds longer, and past that
+    // edits the document over the pages (see SampleEditor.load).  `most` is how
+    // long a host will take.
     //
     // What comes back is ONE copy, on shared memory: `win`, which the regions
     // are read from, and `chans`, views of the same samples for the editor to
@@ -110,23 +62,15 @@ export default {
 
       try {
         const sec = await clipSeconds(src)
-        if (most < sec) return null
+        if (most < sec) return {uri: src, sec}
 
-        const {channels} = await samples(src, rate, sec <= HOLD_SECONDS)
+        const {channels} = await samples(src, rate)
         if (key != this.editKey) return null      // an edit overtook this one
 
-        // Copied first where there are edits to replay: these may be the decode
-        // cache's own arrays, handed to every holder of the same file (see
-        // engine/mediaAudio.load), and an edit can write in place
-        const edits = this.own.edits
-        const doc   = new SampleBuffer(edits?.length
-          ? channels.map(ch => ch.slice()) : channels, rate)
-        replay(doc, edits)
+        const win = SampleWindow.of(channels, true)
+        if (!win) return {chans: channels, rate}      // nothing in the file
 
-        const win = SampleWindow.of(doc.chans, true)
-        if (!win) return {chans: doc.chans, rate}      // nothing in the file
-
-        return {chans: chansOf(win).slice(0, doc.chans.length), rate, win}
+        return {chans: chansOf(win).slice(0, channels.length), rate, win}
 
       } finally {this.busy = false}
     },
@@ -152,28 +96,8 @@ export default {
     },
 
 
-    // An edit is APPENDED to the list rather than applied to anything: that list
-    // is what the project carries and what undo walks back, and both the worker
-    // and the editor derive from it (see algo/sampleEdit.compile)
-    onEdit(desc) {
-      const at   = [...this.dataPath(), 'edits']
-      const list = this.own?.edits
-      const end  = [...at, list?.length]
-      const name = `${desc.op} sample`
-
-      if (list) this.hostEdit([['ins', end, desc]], [['del', end]], name)
-      else this.hostEdit([['set', at, [desc]]], [['set', at, null]], name)
-    },
-
-
-    // A value moved, not an edit made: what arrives is the whole set as it now
-    // stands, so this REPLACES rather than appends (see algo/sampleParams.js)
-    onParams(params) {this.commit({params}, 'sample settings')},
-
-
-    // ...and the same for the DOCUMENT, which is where those values live once a
-    // sample has any: a few fields of the bag, committed together, so one
-    // commit takes the lot and one undo brings it back (see engine/sampleDoc.js).
+    // The DOCUMENT: a few fields of the bag, committed together, so one commit
+    // takes the lot and one undo brings it back (see engine/sampleDoc.js).
     //
     // The whole document and not its regions alone: the play region and the
     // slip are equally the document's, and leaving them out was an edit that

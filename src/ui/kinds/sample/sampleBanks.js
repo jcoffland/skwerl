@@ -1,7 +1,6 @@
 import banks from '../../banks.js'
 import registry from '../../../engine/MediaRegistry.js'
-import {sampleItems} from './sampleBag.js'
-import {sampsFile, carrySamp} from '../../../engine/sampleFile.js'
+import {sampleItems, sampsFile, carrySamp} from '../../../engine/sampleFile.js'
 import {isSamp} from '../../../engine/sampleDoc.js'
 
 

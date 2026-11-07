@@ -10,13 +10,11 @@ import MediaGallery     from '../components/MediaGallery.vue'
 import FaceFrame        from './FaceFrame.vue'
 import tableBank        from './tableBank.js'
 import mediaPreview     from '../engine/mediaPreview.js'
-import {relinkFields, bagPatch} from '../engine/relink.js'
 import WaveTable, {defaultFrames, posBank, posIndex} from '../algo/WaveTable.js'
 import tableAudition    from './tableAudition.js'
 import {elValue, elDataPath} from '../components/uiElement.js'
 import {docKey, docPreview} from '../engine/frameDoc.js'
 import {ctrlKey} from './pointer.js'
-import {carry} from '../engine/carry.js'
 
 
 // Front-panel display for the Wavetable component: the table in 3D with the
@@ -43,12 +41,8 @@ import {carry} from '../engine/carry.js'
 
 // A bank's table as an identity, so a preview is built only when it changes --
 // the deep watch also fires for a name
-const sigOf = d => {
-  const b64 = d.table || ''
-  const doc = d.frames?.length ? docKey(d.frames) : 0
-  return `${d.src}@${d.item | 0}|${d.frameSize || 2048}|${b64.length}|` +
-    `${b64.slice(0, 48)}|${doc}`
-}
+const sigOf = d =>
+  `${d.src}@${d.item | 0}|${d.frames?.length ? docKey(d.frames) : 0}`
 
 
 // ...and its preview.  A library table uses whatever preview that source has;
@@ -59,8 +53,6 @@ async function previewOf(d) {
   try {
     if (d.frames?.length) return docPreview(d.frames)
     if (d.src) return await mediaPreview(d.src, d.item | 0)
-    if (d.table)
-      return WaveTable.preview(WaveTable.decodeBase64(d.table), d.frameSize || 2048)
     return WaveTable.preview(defaultFrames(), 2048)
 
   } catch (e) {
@@ -235,17 +227,10 @@ export default {
     },
 
 
-    async load(uri, name) {
+    load(uri) {
       this.browsing = false
       this.keepAudition()
-
-      // Which fields go with `src`, and why, is shared with the Sampler and
-      // with the error panel that replaces a missing file (see engine/relink.js)
-      const fields = relinkFields('wavetable', await carry(uri), name)
-      const {patch, inverse} = bagPatch(this.data, [...this.at, 'banks',
-        this.shown], fields)
-
-      this.hostEdit(patch, inverse, 'load wavetable')
+      return this.loadTable(uri, this.shown)
     },
 
 

@@ -1,57 +1,41 @@
 // The server end to end, over HTTP: JmpAPI, its procedures, api/sign.js and
-// MinIO -- verified uploads, hidden dedup, the library, holds from blob tables,
-// scratch, shares and the sweep (see docs/Storage.md, The server).  Needs the
-// services running (api/README.md), so it lives here and not in test/, which
-// runs anywhere.  Two throwaway accounts are made in the database, with a
-// session each, and dropped at the end.
+// MinIO -- verified uploads, hidden dedup, the library, holds from what each
+// write lists, scratch, shares and the sweep (see docs/Storage.md, The
+// server).  Needs the services running (api/README.md), so it lives here and
+// not in test/, which runs anywhere.  Two throwaway accounts are made in the
+// database, with a session each, and dropped at the end.
+//
+// Nothing of the app's: a blob is named here as the vectors say (see
+// api/hash-vectors.json), and the app's own sync against this server is
+// test/sync-server.mjs.
 //
 //   node api/test.mjs
-import 'fake-indexeddb/auto'
-import {randomUUID, randomBytes} from 'crypto'
-import {spawnSync} from 'child_process'
-import {fileURLToPath} from 'url'
-import {piecesOf} from '../src/engine/blobHash.js'
-import {LibraryStore} from '../src/engine/LibraryStore.js'
-import {Sync} from '../src/engine/sync.js'
+import {readFileSync} from 'fs'
+import {createHash, randomUUID, randomBytes} from 'crypto'
 import {check, same, done} from '../test/lib/check.js'
-import {sql, rows, sign} from './tools.mjs'
+import {sql, sign} from './tools.mjs'
+import {account, call, sweep, stored, cleanup} from './testlib.mjs'
 
-// What it said of itself, which is only ever trouble
-const sweep = (...args) => spawnSync('node',
-  [fileURLToPath(new URL('sweep.js', import.meta.url)), ...args, '--only',
-    'test-%@skwerl.invalid'], {encoding: 'utf8'}).stderr
+// A blob's name by the rule (docs/Storage.md, Hashing), checked against the
+// vectors the app checks its own against
+const spec  = JSON.parse(readFileSync(new URL('hash-vectors.json',
+  import.meta.url), 'utf8'))
+const PIECE = spec.piece
+const sha   = b => createHash('sha256').update(b).digest()
 
-// Whether S3 has an object
-const stored = async key => (await fetch(sign('get', {key}).response.url))
-  .status == 200
-
-const API = 'http://127.0.0.1:7000'
-
-function account(name) {
-  const email = `${name}@skwerl.invalid`
-  sql(`INSERT INTO users (email, name) VALUES ('${email}', '${name}')
-    ON DUPLICATE KEY UPDATE name = name`)
-  const uid = +sql(`SELECT id FROM users WHERE email = '${email}'`)
-  const sid = randomUUID().replace(/-/g, '')
-  sql(`INSERT INTO sessions (id, uid) VALUES ('${sid}', ${uid})`)
-  return {uid, sid}
+function piecesOf(bytes) {
+  const n    = Math.max(1, Math.ceil(bytes.length / PIECE))
+  const list = Array.from({length: n},
+    (_, i) => sha(bytes.subarray(i * PIECE, (i + 1) * PIECE)))
+  return {hash: sha(Buffer.concat(list)).toString('hex'),
+    pieces: list.map(h => h.toString('hex'))}
 }
 
-const call = async (who, method, path, body) => {
-  const rsp = await fetch(API + path, {method,
-    headers: {...who.sid && {cookie: `sid=${who.sid}`},
-      'content-type': 'application/json'},
-    body: body && JSON.stringify(body)})
-  const text = await rsp.text()
-  let json = null
-  try {json = JSON.parse(text)} catch (e) {}
-  return {status: rsp.status, json, text}
-}
 
 // A blob from start to held: begin, a PUT a piece, done.  `lie` puts other
 // bytes than the pieces describe, to be refused.
 async function upload(who, bytes, {lie = null} = {}) {
-  const {hash, pieces} = await piecesOf(new Blob([bytes]))
+  const {hash, pieces} = piecesOf(bytes)
   const begun = await call(who, 'POST', '/api/blobs',
     {hash, size: bytes.length, pieces: pieces.join('')})
 
@@ -60,8 +44,8 @@ async function upload(who, bytes, {lie = null} = {}) {
 
   const sent = lie ?? bytes
   const puts = await Promise.all(begun.json.urls.map((url, i) =>
-    fetch(url, {method: 'PUT', body: sent.subarray(i * (8 << 20),
-      (i + 1) * (8 << 20)), headers: {'x-amz-content-sha256': pieces[i]}})
+    fetch(url, {method: 'PUT', body: sent.subarray(i * PIECE,
+      (i + 1) * PIECE), headers: {'x-amz-content-sha256': pieces[i]}})
       .then(r => r.status)))
 
   const fin = await call(who, 'POST', `/api/uploads/${begun.json.upload}/done`)
@@ -82,12 +66,16 @@ const doc = (...hashes) => JSON.stringify({blobs: Object.fromEntries(
   hashes.map(h => [h, {kind: 'sample', name: 'x.wav'}])),
   components: {s: {data: {src: hashes.map(h => `blob:${h}`)}}}})
 
+// ...and what a write of it says it uses, as the app sends it: the server
+// reads no document
+const uses = json => JSON.stringify(Object.keys(JSON.parse(json).blobs))
+
 const entry = (who, id, fields) => call(who, 'PUT', `/api/library/${id}`,
   {path: `test/${id}`, kind: 'project', ...fields})
 
 const save = (who, id, json, fields) => call(who, 'POST',
   `/api/library/${id}/versions`, {version: randomUUID(), saved: Date.now(),
-    json, ...fields})
+    json, ...fields, blobs: fields?.blobs ?? uses(json)})
 
 const holds = (who, hash) => sql(`SELECT COUNT(*) FROM holds
   WHERE uid = ${who.uid} AND hash = '${hash}'`) == '1'
@@ -100,10 +88,17 @@ function quota(mb, fn) {
 }
 
 
+console.log('the name')
+for (const v of spec.vectors)
+  same(`${v.size} bytes`, piecesOf(Buffer.from(Uint8Array.from({length: v.size},
+    (_, i) => (i * 31 + (i >>> 8) * 7 + (i >>> 16) * 13) & 255))),
+  {hash: v.hash, pieces: v.pieces})
+
+
 const one = account('test-one'), two = account('test-two'), anyone = {}
 
 try {
-  console.log('an upload')
+  console.log('\nan upload')
   const small = randomBytes(1000)
   const a = await upload(one, small)
   check('begun with one URL', a.begun.json?.urls?.length == 1,
@@ -142,7 +137,7 @@ try {
   check('...and nothing is held', !lie.held && lie.fin?.status == 400,
     lie.fin?.text)
 
-  const {pieces} = await piecesOf(new Blob([small]))
+  const {pieces} = piecesOf(small)
   const wrong = await call(two, 'POST', '/api/blobs',
     {hash: 'f'.repeat(64), size: 1000, pieces: pieces.join('')})
   const put = await fetch(wrong.json.urls[0], {method: 'PUT', body: small,
@@ -169,7 +164,7 @@ try {
   await entry(one, song, {path: 'Song.skwerl'})
   const v1 = await save(one, song, doc(a.hash, b.hash), {saved: 1000})
   same('a document saved', v1.status, 200)
-  check('...its blob table held through it', sql(`SELECT COUNT(*) FROM
+  check('...the blobs it lists held through it', sql(`SELECT COUNT(*) FROM
     version_blobs WHERE uid = ${one.uid}`) == '2')
 
   same('another account`s document is not saved to',
@@ -177,25 +172,29 @@ try {
   const theirs = randomUUID()
   await entry(two, theirs)
   const unheld = await save(two, theirs, doc(b.hash))
-  check('a table listing a blob not held is refused', unheld.status == 400 &&
+  check('a save listing a blob not held is refused', unheld.status == 400 &&
     /not held/.test(unheld.text), unheld.text)
-  const bad = await save(two, theirs, '{"blobs": {"nope": {}}}')
-  check('...and one that is not a blob table', bad.status == 400 &&
-    /blob table/.test(bad.text), bad.text)
-  same('...and what is not JSON', (await save(two, theirs, '{')).status, 400)
+  const bad = await save(two, theirs, doc(), {blobs: '["nope"]'})
+  check('...and a list that is not of blobs', bad.status == 400 &&
+    /list of blobs/.test(bad.text), bad.text)
+  same('...or not a list', (await save(two, theirs, doc(), {blobs: '['}))
+    .status, 400)
+  same('the document itself is not read', (await save(two, theirs, '{',
+    {blobs: '[]'})).status, 200)
   same('a blob entry has no versions', (await save(one, kick, doc()))
     .status, 404)
 
-  const v2 = {version: randomUUID(), saved: 2000, json: doc(a.hash)}
+  const v2 = {version: randomUUID(), saved: 2000, json: doc(a.hash),
+    blobs: uses(doc(a.hash))}
   await call(one, 'POST', `/api/library/${song}/versions`, v2)
-  same('the head is the latest saved', sql(`SELECT head FROM library
-    WHERE id = '${song}'`), v2.version)
-  same('...the same version twice is nothing', (await call(one, 'POST',
+  same('the same version twice is nothing', (await call(one, 'POST',
     `/api/library/${song}/versions`, v2)).status, 200)
 
   const pulled = (await call(one, 'GET', '/api/library?since=0')).json
   same('pulled: the entries', pulled?.entries?.map(e => e.path).sort(),
     ['Song.skwerl', 'drums/kick.wav'])
+  check('...no head: which version is current is the app`s',
+    pulled?.entries?.every(e => !('head' in e)))
   same('...each document`s version ids', pulled?.versions?.map(v => +v.saved)
     .sort(), [1000, 2000])
   same('...pulled again, nothing more', (await call(one, 'GET',
@@ -222,19 +221,21 @@ try {
 
   console.log('\nscratch')
   const s = randomUUID()
+  const back = json => ({json, blobs: uses(json), name: 'Song'})
   same('backed up', (await call(one, 'PUT', `/api/scratch/${s}`,
-    {json: doc(b.hash)})).status, 200)
+    back(doc(b.hash)))).status, 200)
   check('...holding its table', sql(`SELECT COUNT(*) FROM scratch_blobs
     WHERE scratch = '${s}' AND hash = '${b.hash}'`) == '1')
-  await call(one, 'PUT', `/api/scratch/${s}`, {json: doc(a.hash)})
+  await call(one, 'PUT', `/api/scratch/${s}`, back(doc(a.hash)))
   check('...what it no longer lists, let go', sql(`SELECT GROUP_CONCAT(hash)
     FROM scratch_blobs WHERE scratch = '${s}'`) == a.hash)
-  same('listed, for Recover', (await call(one, 'GET', '/api/scratch'))
-    .json?.map(x => x.id), [s])
+  same('listed, for Recover, by the name it was sent with',
+    (await call(one, 'GET', '/api/scratch')).json?.map(x => [x.id, x.name]),
+    [[s, 'Song']])
   same('...read back', (await call(one, 'GET', `/api/scratch/${s}`))
     .json?.json, doc(a.hash))
   same('...not by another account', (await call(two, 'PUT',
-    `/api/scratch/${s}`, {json: doc()})).status, 400)
+    `/api/scratch/${s}`, back(doc()))).status, 400)
   await call(one, 'DELETE', `/api/scratch/${s}`)
   same('...dropped, with its holds', sql(`SELECT COUNT(*) FROM scratch_blobs
     WHERE scratch = '${s}'`), '0')
@@ -245,16 +246,17 @@ try {
   const x = await upload(one, xBytes)
   const shared = doc(x.hash)
   const pub = await call(one, 'POST', '/api/shares',
-    {name: 'Song', json: shared})
+    {name: 'Song', json: shared, blobs: uses(shared)})
   const code = pub.json?.code
   check('a project shared has a code', /^[0-9A-Za-z]{8}$/.test(code),
     pub.text)
   check('...a new one each time', (await call(one, 'POST', '/api/shares',
-    {name: 'Song', json: shared})).json?.code != code)
+    {name: 'Song', json: shared, blobs: uses(shared)})).json?.code != code)
   same('...listed as the account`s', (await call(one, 'GET', '/api/shares'))
     .json?.length, 2)
   same('...not listing a blob not held', (await call(two, 'POST',
-    '/api/shares', {name: 'x', json: doc(x.hash)})).status, 400)
+    '/api/shares', {name: 'x', json: doc(x.hash), blobs: uses(doc(x.hash))}))
+    .status, 400)
 
   const seen = await call(anyone, 'GET', `/api/shares/${code}`)
   check('anyone reads the copy', seen.status == 200 &&
@@ -298,139 +300,10 @@ try {
     && +use.used >= xBytes.length, JSON.stringify(use))
 
 
-  console.log('\nsynced')
-  {
-    // The browser's own, with this account's cookie instead of the page's
-    const as = who => {
-      const go = async (method, path, body) => {
-        const r = await call(who, method, '/api' + path, body)
-        if (r.status != 200) throw Object.assign(new Error(r.text),
-          {status: r.status})
-        return r.json
-      }
-      return {get: p => go('GET', p), post: (p, b = {}) => go('POST', p, b),
-        set: (p, b = {}) => go('PUT', p, b), del: p => go('DELETE', p),
-        bytes: async url => (await fetch(url)).blob(),
-        put: async (url, blob, piece) => {
-          const r = await fetch(url, {method: 'PUT', body: blob,
-            headers: {'x-amz-content-sha256': piece}})
-          if (!r.ok) throw new Error(`put ${r.status}`)
-        }}
-    }
-
-    const mem = new Map
-    globalThis.localStorage = {getItem: k => mem.get(k) ?? null,
-      setItem: (k, v) => mem.set(k, String(v))}
-
-    const here  = new LibraryStore('api-test-here')
-    const kickB = randomBytes(3000)
-    await here.put('sample', 'sync/drums/kick.wav', new Blob([kickB]))
-    const kick  = await here.get('sample', 'sync/drums/kick.wav')
-    const song  = JSON.stringify({blobs: {[kick.hash]: {kind: 'sample',
-      name: 'kick.wav'}}, components: {s: {data: {src: `blob:${kick.hash}`}}}})
-    await here.put('project', 'sync/Song.skwerl', song)
-    await here.put('project', 'sync/Song.skwerl', song.replace('}}}', '}},"x":1}'))
-    await here.putScratch(randomUUID(), song)
-
-    const a = new Sync(here, () => {}, as(one))
-    a.store.synced = true
-    await a.push()
-    same('pushed: the blob, the entries, both saves, the scratch', [
-      sql(`SELECT COUNT(*) FROM library WHERE uid = ${one.uid}
-        AND path IN ('sync/drums/kick.wav', 'sync/Song.skwerl')`),
-      sql(`SELECT COUNT(*) FROM versions v JOIN library l ON l.id = v.entry
-        WHERE l.uid = ${one.uid} AND l.path = 'sync/Song.skwerl'`),
-      sql(`SELECT COUNT(*) FROM scratch WHERE uid = ${one.uid}`)],
-      ['2', '2', '1'])
-    same('...and nothing left to send', [(await here.dirty()).length,
-      (await here.unsent('versions')).length,
-      (await here.unsent('scratch')).length], [0, 0, 0])
-
-    const there = new LibraryStore('api-test-there')
-    const b = new Sync(there, () => {}, as(one))
-    there.synced = true
-    there.remote = hash => b.fetchBlob(hash)
-    await b.pull()
-    same('another browser pulls the library, by id',
-      (await there.get('sample', 'sync/drums/kick.wav'))?.id, kick.id)
-    same('...a document`s head and its version', [await there.load('project',
-      'sync/Song.skwerl') == song.replace('}}}', '}},"x":1}'),
-      (await there.versions('project', 'sync/Song.skwerl')).length], [true, 1])
-    check('...and the bytes when read', Buffer.from(await (await there.load(
-      'sample', 'sync/drums/kick.wav')).arrayBuffer()).equals(kickB))
-
-    await there.move('sample', 'sync/drums/kick.wav', 'sync/kit/kick.wav')
-    await there.remove('project', 'sync/Song.skwerl')
-    await b.push()
-    await a.pull()
-    check('a move and a deletion there reach here', (await here.get('sample',
-      'sync/kit/kick.wav'))?.id == kick.id && !await here.get('project',
-      'sync/Song.skwerl'))
-
-    // A holder of a library entry's versions: one again where it is pulled,
-    // listed nowhere
-    await here.addVersion('library', 'sync/Lib/Pad', 100, () => '{"type":1}')
-    await a.push()
-    await b.pull()
-    const held = await there.get('library', 'sync/Lib/Pad')
-    check('a holder pulled is a holder, not a file', held?.holder &&
-      !held.head && !(await there.list('library')).files.some(f =>
-        f.path == 'sync/Lib/Pad'))
-    same('...its versions with it', (await there.versions('library',
-      'sync/Lib/Pad')).length, 1)
-
-    // A version dropped there: gone on the server, and not pulled back
-    await there.put('project', 'sync/Two.skwerl', '{"a":1}')
-    await there.put('project', 'sync/Two.skwerl', '{"a":2}')
-    await b.push()
-    const [old] = await there.versions('project', 'sync/Two.skwerl')
-    await there.dropVersion('project', 'sync/Two.skwerl', old.stamp)
-    await b.push()
-    same('a version dropped goes from the server', sql(`SELECT COUNT(*)
-      FROM versions v JOIN library l ON l.id = v.entry
-      WHERE l.path = 'sync/Two.skwerl'`), '1')
-    await there.put('project', 'sync/Two.skwerl', '{"a":3}')
-    await b.push()
-    await b.pull()
-    same('...and is not pulled back', (await there.versions('project',
-      'sync/Two.skwerl')).length, 1)
-
-    const q = sql(`SELECT value FROM config WHERE name = 'quota'`)
-    sql(`UPDATE config SET value = 1 WHERE name = 'quota'`)
-    let told = ''
-    const c = new Sync(here, m => told = m, as(one))
-    await here.put('sample', 'sync/big.wav', new Blob([randomBytes(2 << 20)]))
-    await here.put('curve', 'sync/Small', '{"points":[]}')
-    await c.push()
-    sql(`UPDATE config SET value = ${q} WHERE name = 'quota'`)
-    check('over quota, what fits goes up and the user is told',
-      sql(`SELECT COUNT(*) FROM library WHERE uid = ${one.uid}
-        AND path = 'sync/Small'`) == '1' && /quota/i.test(told) &&
-      (await here.dirty()).some(r => r.path == 'sync/big.wav'), told)
-  }
-
-
   console.log('\nswept')
   {
-    // A document saved every ten minutes for two days
-    const d = randomUUID(), t0 = Date.now()
-    await entry(one, d)
-    for (let t = 0; t < 2 * 24 * 3600e3; t += 600e3)
-      await call(one, 'POST', `/api/library/${d}/versions`,
-        {version: randomUUID(), saved: t0 - t, json: doc()})
-    const count = () => +sql(`SELECT COUNT(*) FROM versions
-      WHERE entry = '${d}'`)
-    const before = (await call(one, 'GET', '/api/library?since=0')).json.rev
-
-    sweep()
-    check('versions thinned', count() < 60 && 30 < count(), count())
-    same('...the head kept', sql(`SELECT saved FROM versions v JOIN library l
-      ON l.head = v.id WHERE l.id = '${d}'`), String(t0))
-    same('...and the others told', (await call(one, 'GET',
-      `/api/library?since=${before}`)).json.versions?.length, count())
-
     const leftBytes = randomBytes(700)
-    const left = await piecesOf(new Blob([leftBytes]))
+    const left = piecesOf(leftBytes)
     const begun = (await call(two, 'POST', '/api/blobs', {hash: left.hash,
       size: 700, pieces: left.pieces.join('')})).json
     await fetch(begun.urls[0], {method: 'PUT', body: leftBytes,
@@ -472,25 +345,8 @@ try {
     check('...and so is the upload', sql(`SELECT COUNT(*) FROM uploads
       WHERE id = '${begun.upload}'`) == '0' &&
       !await stored(`u/${begun.upload}`))
-
-    sql(`DELETE FROM version_blobs WHERE uid = ${two.uid}`)
-    const lost = !holds(two, x.hash), said = sweep('--check')
-    check('--check puts back a hold gone missing', lost &&
-      /1 holds were missing/.test(said) && holds(two, x.hash), said.trim())
   }
 
-} finally {
-  // The accounts, and every byte they left that nothing else holds -- in the
-  // store as well as in the database.  Their uploads first: the rows go with
-  // the accounts, and the objects would be left with nothing naming them.
-  for (const [key] of rows(`SELECT u.s3key FROM uploads u JOIN users s
-      ON s.id = u.uid WHERE s.email LIKE 'test-%@skwerl.invalid'`))
-    sign('drop', {key})
-  sql(`DELETE FROM users WHERE email LIKE 'test-%@skwerl.invalid'`)
-
-  sql(`UPDATE blobs SET unheld = NOW() - INTERVAL 2 DAY
-    WHERE hash NOT IN (SELECT hash FROM holds)`)
-  sweep()
-}
+} finally {cleanup()}
 
 done('api')

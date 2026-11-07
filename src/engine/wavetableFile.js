@@ -1,8 +1,9 @@
 import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
-import registry, {parse, isWaveDoc, stemName, idRef} from './MediaRegistry.js'
-import {docOf, docFile, RAW_SIZE} from './frameDoc.js'
+import registry, {parse, isWaveDoc, stemName} from './MediaRegistry.js'
+import {docOf, RAW_SIZE} from './frameDoc.js'
 import {docFromSamples, docSamples} from './wtWave.js'
+import {setFile, itemsIn, named} from './setFile.js'
 import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 
 
@@ -12,12 +13,15 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 // format).
 //
 // Both formats live under `wavetable`, and the PATH says which.  A `.wav` is
-// one table.  A `.skwerl-wt` is one frame document, or a SET of items:
+// one table.  A `.skwerl-wt` is a set of items (see setFile.js):
 //
-//   {wt: 2, items: [{name, frames}            a document, in place
-//                   {name, wav}               a .wav table's own bytes, base64
-//                   {name, src, item}]}       a reference: a file, or one item
-//                                             of a set
+//   {wt: 3, items: [{name, frames}                 a document, in place
+//                   {name, audio: {ext, data}}     a .wav table's own bytes
+//                   {name, src, item?}]}           a reference: a file, or
+//                                                  one item of a set
+//
+// ...and, written before that, one document `{wt: 1, frames}`, or a set whose
+// carried tables are `{name, wav}`, base64.
 //
 // Read, an item comes back as what it IS: a document's `{name, frames}`, its
 // shapes as DESCRIPTIONS, or a table's `{name, data, size}`, its samples and
@@ -28,21 +32,15 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 const DEPTH = 4
 
 
-// A file's items as it writes them, references unfollowed -- one by path to
-// the user's own read as its id (see MediaRegistry.idRef) -- and a .wav's bytes
+// A file's items as it writes them, references unfollowed, and a .wav's bytes
 // as they are.  `path` says which format.
 export function itemsOf(path, bytes) {
   const name = stemName(path)
   if (!isWaveDoc(path)) return [{name, wav: bytes}]
 
   const file = JSON.parse(new TextDecoder().decode(bytes))
-  if (!Array.isArray(file?.items)) return [{name, frames: file?.frames}]
-
-  return file.items.map((it, i) => {
-    const out = {...it, name: it?.name || `${name} ${i + 1}`}
-    if (it?.src) out.src = idRef(it.src)
-    return out
-  })
+  return named(itemsIn(file, f => [{frames: f?.frames}]).map(({audio, ...it}) =>
+    audio ? {...it, wav: audio.data} : it), name)
 }
 
 
@@ -107,21 +105,14 @@ export const tableSamples = item => item.frames
 
 
 // --- Writing --------------------------------------------------------------
-// Items as a file: ONE document as the plain document it is, so every file
-// written before sets stays what it was, and anything else as a set
-export function wavetableFile(items) {
-  const one  = items.length == 1 && !items[0].src && !items[0].wav
-  const file = one ? docFile(items[0])
-    : {wt: 2, items: items.map(itemFile)}
-
-  return JSON.stringify(file, null, 2) + '\n'
-}
+// Items as a file, a set however many there are
+export const wavetableFile = items => setFile('wt', 3, items.map(itemFile))
 
 
 const itemFile = it =>
   it.src ? {name: it.name, src: it.src, ...(0 < it.item ? {item: it.item} : {})}
-  : it.wav ? {name: it.name, wav: typeof it.wav == 'string' ? it.wav
-    : bytesToBase64(new Uint8Array(it.wav))}
+  : it.wav ? {name: it.name, audio: {ext: '.wav', data: typeof it.wav ==
+    'string' ? it.wav : bytesToBase64(new Uint8Array(it.wav))}}
   : {name: it.name, frames: docOf(it).frames}
 
 

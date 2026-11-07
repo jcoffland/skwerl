@@ -1792,7 +1792,7 @@ console.log('\na Piano Roll voice keeps its release')
     await e.load({
       components: {
         pr:  {type: 'PianoRoll', x: 0, y: 0,
-          data: {patterns: [{notes, play: {from: 0, bars: 4}}], pattern: 0,
+          data: {banks: [{notes, play: {from: 0, bars: 4}}], bank: 0,
             scale: 'Chromatic',
             root: 0, scaleLock: true, channel: 0, snap: 0.25, lane: '',
             fold: false},

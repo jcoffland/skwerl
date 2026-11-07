@@ -1,6 +1,5 @@
 import {piecesOf, PIECE} from './blobHash.js'
 import {http as server} from './server.js'
-import {blobs} from './Carried.js'
 import disk    from './MediaLibrary.js'
 
 // The library in this browser and the account's on the server made one (see
@@ -32,10 +31,8 @@ export class Sync {
 
 
   start() {
-    const fetch = hash => this.fetchBlob(hash)
     this.store.synced = true
-    this.store.remote = fetch
-    blobs.remote      = fetch
+    this.store.remote = hash => this.fetchBlob(hash)
 
     this.off   = this.store.onChange(() => this.soon())
     this.timer = setInterval(() => this.run(), PULL)
@@ -48,7 +45,7 @@ export class Sync {
     clearInterval(this.timer)
     clearTimeout(this.wait)
     this.store.synced = false
-    this.store.remote = blobs.remote = null
+    this.store.remote = null
   }
 
 
@@ -99,12 +96,10 @@ export class Sync {
         await this.http.set(`/library/${rec.id}`, {path: rec.gone,
           kind: rec.kind, deleted: true})
 
-      else {
-        if (rec.hash) await this.upload(rec.hash)
-        await this.http.set(`/library/${rec.id}`, {path: rec.path,
+      else await this.holding(rec.hash ? [rec.hash] : [], () =>
+        this.http.set(`/library/${rec.id}`, {path: rec.path,
           kind: rec.kind, hash: rec.hash ?? '', meta: JSON.stringify(
-            rec.holder ? {...rec.meta, holder: true} : rec.meta ?? {})})
-      }
+            rec.holder ? {...rec.meta, holder: true} : rec.meta ?? {})}))
     }
 
     await this.store.clean(rec.id, rec.dirty)
@@ -115,34 +110,48 @@ export class Sync {
   // remix's, which it may not, the share lists (see VersionAdd) -- and one
   // dropped here, gone there
   async version(row) {
-    if (row.dropped)
+    if (row.deleted)
       await this.http.del(`/versions/${row.id}`).catch(e => {
         if (e.status != 404) throw e
       })
 
-    else {
-      for (const hash of row.blobs ?? []) await this.upload(hash)
-      await this.http.post(`/library/${row.entry}/versions`, {version: row.id,
-        saved: row.saved, json: row.json, share: row.share ?? ''})
-    }
+    else await this.holding(row.blobs, () =>
+      this.http.post(`/library/${row.entry}/versions`, {version: row.id,
+        saved: row.saved, json: row.json, blobs: JSON.stringify(row.blobs),
+        share: row.share ?? ''}))
 
     await this.store.sent('versions', row.id)
   }
 
 
   async scratch(row) {
-    if (row.dropped)
+    if (row.deleted)
       await this.http.del(`/scratch/${row.id}`).catch(e => {
         if (e.status != 404) throw e
       })
 
-    else {
-      for (const hash of row.blobs ?? []) await this.upload(hash)
-      await this.http.set(`/scratch/${row.id}`, {entry: row.entry ?? '',
-        json: row.json, share: row.share ?? ''})
-    }
+    else await this.holding(row.blobs, () =>
+      this.http.set(`/scratch/${row.id}`, {entry: row.entry ?? '',
+        name: row.name ?? '', json: row.json, blobs: JSON.stringify(row.blobs),
+        share: row.share ?? ''}))
 
     await this.store.sent('scratch', row.id, row.touched)
+  }
+
+
+  // A write naming `hashes`, their bytes sent first.  `up` is only what this
+  // browser last heard: a hold goes with whatever held it, a deleted entry or
+  // a thinned version, and the bytes after it.  So a write refused for a blob
+  // not held sends them again, and is tried once more.
+  async holding(hashes = [], write) {
+    for (const hash of hashes) await this.upload(hash)
+
+    try {return await write()}
+    catch (e) {
+      if (!/not held/i.test(e.message)) throw e
+      for (const hash of hashes) await this.upload(hash, true)
+      return write()
+    }
   }
 
 
@@ -150,8 +159,8 @@ export class Sync {
   // whoever else does (see api/sign.js) -- a piece at a time, each checked by
   // the store against the hash it was signed for.  What ships goes up the
   // same way: what an account lists, it holds.
-  async upload(hash) {
-    if (await this.store.isUp(hash)) return
+  async upload(hash, again = false) {
+    if (!again && await this.store.isUp(hash)) return
 
     const data = await this.store.blob(hash) ?? await disk.blob?.(hash)
     if (!data) return

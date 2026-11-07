@@ -1,7 +1,5 @@
-import ChunkStore from './ChunkStore.js'
-
 // Where a paged clip actually lives: this browser's own IndexedDB, in a
-// database of its own (see ChunkStore).
+// database of its own.
 //
 // A cache and not a library: what is here can always be built again from the
 // source it was built from, so it is dropped without asking when it is stale
@@ -10,11 +8,59 @@ import ChunkStore from './ChunkStore.js'
 // not be carrying it.
 //
 // A database of its own, not the library's, and never reached through
-// MediaRegistry: the library is what goes to a server one day (see
+// MediaRegistry: the library is one an account and goes to its server (see
 // docs/Storage.md), and gigabytes of rebuildable pages must not go with it.
+// Opened by the workers too, which know no account.
 
-const KIND  = 'wavecache'
-const pages = new ChunkStore('skwerl-cache')
+const NAME  = 'skwerl-pages'
+const VER   = 1
+const CACHE = 'caches'      // key -> {key, meta, size, mtime, done}
+const PAGES = 'pages'       // [key, seq] -> {key, seq, buf}
+
+
+const req = r => new Promise((resolve, reject) => {
+  r.onsuccess = () => resolve(r.result)
+  r.onerror   = () => reject(r.error)
+})
+
+
+const done = tx => new Promise((resolve, reject) => {
+  tx.oncomplete = () => resolve()
+  tx.onerror    = () => reject(tx.error)
+  tx.onabort    = () => reject(tx.error)
+})
+
+
+const pagesOf = key =>
+  IDBKeyRange.bound([key, 0], [key, Number.MAX_SAFE_INTEGER])
+
+let db
+function open() {
+  if (db) return db
+
+  const r = indexedDB.open(NAME, VER)
+  r.onupgradeneeded = () => {
+    r.result.createObjectStore(CACHE, {keyPath: 'key'})
+    r.result.createObjectStore(PAGES, {keyPath: ['key', 'seq']})
+  }
+
+  return db = req(r).catch(e => {db = null; throw e})
+}
+
+
+const store = async (name, mode = 'readonly') =>
+  (await open()).transaction(name, mode).objectStore(name)
+
+const get = async key => req((await store(CACHE)).get(key))
+
+
+async function remove(key) {
+  const tx = (await open()).transaction([CACHE, PAGES], 'readwrite')
+  tx.objectStore(CACHE).delete(key)
+  tx.objectStore(PAGES).delete(pagesOf(key))
+  await done(tx)
+}
+
 
 // The share of the origin's quota the caches may hold between them.  Bytes,
 // not a count: a cache is anything from a few megabytes to sixteen gigabytes,
@@ -39,42 +85,48 @@ export const cacheKey = (uri, item) => item?.hash ? `blob-${item.hash}`
 
 export function idbPages(key) {
   return {
-    async meta() {return (await pages.get(KIND, key))?.meta ?? null},
+    async meta() {return (await get(key))?.meta ?? null},
 
+    // The size goes on the record, not just in the meta: what a cache costs
+    // is the whole reason there is a limit on how many are kept
     async setMeta(meta) {
-      if (!await pages.get(KIND, key)) await pages.create(KIND, key, meta)
-
-      // The size goes on the item, not just in the meta: what a cache costs
-      // is the whole reason there is a limit on how many are kept
-      return pages.update(KIND, key,
-        {meta, size: meta.bytes ?? 0, done: !!meta.done})
+      const rec = {key, meta, size: meta.bytes ?? 0, mtime: Date.now(),
+        done: !!meta.done}
+      await req((await store(CACHE, 'readwrite')).put(rec))
+      return rec
     },
 
-    get(seq)      {return pages.chunk(KIND, key, seq)},
-    put(seq, buf) {return pages.append(KIND, key, seq, buf)},
-    clear()       {return pages.remove(KIND, key)},
+    async get(seq) {
+      return (await req((await store(PAGES)).get([key, seq])))?.buf ?? null
+    },
+
+    async put(seq, buf) {
+      await req((await store(PAGES, 'readwrite')).put({key, seq, buf}))
+    },
+
+    clear() {return remove(key)},
   }
 }
 
 
 // Everything cached, newest first
-export const caches = async () =>
-  (await pages.all(KIND)).sort((a, b) => b.mtime - a.mtime)
+const caches = async () =>
+  (await req((await store(CACHE)).getAll())).sort((a, b) => b.mtime - a.mtime)
 
 
 // Keep the newest that fit in SHARE, less the `need` bytes `except` is about
 // to be written with, and drop anything a crash left half written.  Run before
 // an import rather than after: the point is to have the room.
 export async function sweep(except = '', need = 0) {
-  const {quota} = await pages.usage()
+  const {quota = 0} = await navigator.storage?.estimate?.() ?? {}
   let room = (quota ? quota * SHARE : Infinity) - need
 
   for (const item of await caches()) {
-    if (item.path == except) continue
+    if (item.key == except) continue
     room -= item.size ?? 0
 
-    if (!keep.has(item.path) && (!item.done || room < 0))
-      await pages.remove(KIND, item.path)
+    if (!keep.has(item.key) && (!item.done || room < 0))
+      await remove(item.key)
   }
 }
 
@@ -85,15 +137,8 @@ export async function sweep(except = '', need = 0) {
 export async function forget(gone) {
   for (const item of await caches()) {
     const uri = item.meta?.source?.uri
-    if (uri && !keep.has(item.path) && await gone(uri, item.path))
-      await pages.remove(KIND, item.path)
+    if (uri && !keep.has(item.key) && await gone(uri, item.key))
+      await remove(item.key)
   }
 }
 
-
-export async function usage() {
-  let bytes = 0
-  for (const item of await caches()) bytes += item.size ?? 0
-
-  return bytes
-}

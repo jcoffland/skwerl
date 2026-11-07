@@ -145,7 +145,7 @@ export default {
         return null
       }
 
-      const vals = file.values ?? file.patterns?.[0]?.vels
+      const vals = file.values ?? (file.items ?? file.patterns)?.[0]?.vels
       if (!Array.isArray(vals)) {
         this.$root.message('No values in that file')
         return null

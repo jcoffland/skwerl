@@ -159,8 +159,7 @@ console.log('\nwhere else one can be')
 
   const project = {
     components: {
-      comp: {type: 'compound', data: {graph: inner, history: stack()}},
-      flt:  {type: 'FilterSVF', data: {history: stack()}},
+      comp: {type: 'compound', data: {graph: inner}},
     },
     connections: [],
     history: stack(),
@@ -173,12 +172,8 @@ console.log('\nwhere else one can be')
   same('...and the wires inside it', inner.connections.map(c => c.srcPort),
     ['signal'])
   // Undo is the session's now and no file carries it, so a saved stack is
-  // dropped rather than upgraded (see upgrade.dropHistory)
+  // dropped rather than upgraded (see upgrade.upgradeProject)
   check('the project\'s undo stack is dropped', !('history' in project))
-  check('...and the one a compound kept for its own editor',
-    !('history' in project.components.comp.data))
-  check('...and a panel editor\'s session',
-    !('history' in project.components.flt.data))
 }
 
 
@@ -186,27 +181,14 @@ console.log('\nthe upgrades that came before')
 {
   const project = {
     components: {
-      seq: {type: 'BeatSeq', data: {patterns: [{steps: 4, vels: [1]}],
-        pattern: 0, div: '1/16'}},
       auto: {type: 'Automation', data: {curves: [{points: [{t: 0, v: 1}]}]}},
     },
-    connections: [
-      {srcID: 'seq', srcPort: 'gate', dstID: 'auto', dstPort: 'gate'},
-    ],
+    connections: [],
   }
 
   upgradeProject(project, 16)
 
-  // Before lanes a Beat Seq was one lane, and it is one lane again: straight to
-  // the current shape, skipping the lane stack in between -- and its steps the
-  // events they played (see upgrade.fixSeqEvents)
-  same('a Beat Seq drawn before lanes is the one-lane shape',
-    project.components.seq.data,
-    {pattern: 0, patterns: [{notes: [{t: 0, dur: 0.25, vel: 1}],
-      play: {from: 0, bars: 0.25}}], prefs: {seq: {snap: 0.25}}})
-  same('...and its gate names the one note out',
-    project.connections.map(c => c.srcPort), ['note'])
-  // ...and that length is what the clip it becomes is made as: one clip at the
+  // A lane's length is what the clip it becomes is made as: one clip at the
   // song's zero, as long as the lane was (see upgrade.fixLaneClips).  Read off
   // a LANES now -- an Automation is retired into one on the way in, and its
   // curves come across untouched (see docs/Lanes.md)
@@ -268,173 +250,21 @@ console.log('\nan Automation is a Lanes')
 }
 
 
-console.log('\na Beat Seq of one lane')
+console.log('\na Beat Seq')
 {
-  // The lane stack's shape, with one lane: banks of one sequence each and the
-  // step size on the component (see docs/BeatSeq_Clips.md)
-  const project = {
-    components: {
-      seq: {type: 'BeatSeq', name: 'Kick', layout: {x: 2, y: 3},
-        inputs: {play: {value: 'bounce'}},
-        data: {lanes: 1, labels: ['kick'], div: '1/8', bank: 1, laneH: 40,
-          banks: [{seqs: [{steps: 4, vels: [1]}]},
-            {seqs: [{steps: 8, vels: [1, 0, 1], lens: [0.5]}]}]}},
-      lfo: {type: 'Waveshaper'},
-      env: {type: 'ADSREnvelope'},
-    },
-    connections: [
-      {srcID: 'seq', srcPort: 'note0', dstID: 'env', dstPort: 'gate'},
-      {srcID: 'seq', srcPort: 'gate',  dstID: 'env', dstPort: 'gate'},
-      {srcID: 'seq', srcPort: 'vel',   dstID: 'env', dstPort: 'velocity'},
-      {srcID: 'lfo', srcPort: 'signal', dstID: 'seq', dstPort: 'rate'},
-      {srcID: 'lfo', srcPort: 'signal', dstID: 'seq', dstPort: 'phase'},
-    ],
-  }
+  // Steps are the events they played, and the patterns are banks
+  const steps = {type: 'BeatSeq',
+    data: {patterns: [{steps: 4, div: '1/16', vels: [1]}], pattern: 0}}
+  upgradeConfig(steps)
+  same('steps are events, in banks', steps.data.banks,
+    [{notes: [{t: 0, dur: 0.25, vel: 1}], play: {from: 0, bars: 0.25}}])
 
-  upgradeProject(project, 16)
-  const c = project.components.seq
-
-  check('it stays a Beat Seq, where it sat and as named',
-    c.type == 'BeatSeq' && c.name == 'Kick' && c.layout.x == 2)
-  same('each bank`s sequence is a pattern, played at the step size',
-    c.data.patterns, [
-      {notes: [{t: 0, dur: 0.5, vel: 1}], play: {from: 0, bars: 0.5}},
-      {notes: [{t: 0, dur: 0.25, vel: 1}, {t: 1, dur: 0.5, vel: 1}],
-        play: {from: 0, bars: 1}}])
-  check('...which is the editor`s snap', c.data.prefs.seq.snap == 0.5)
-  check('the bank on show is the pattern on show', c.data.pattern == 1)
-  same('nothing of the lane stack is left', Object.keys(c.data).sort(),
-    ['pattern', 'patterns', 'prefs'])
-  check('what was set on its inputs stays', c.inputs.play.value == 'bounce')
-
-  // `note0`, and the gate and velocity from before lanes, are all `note` --
-  // and two wires onto one input are one
-  same('its outputs all name `note`, the duplicate gone',
-    project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
-    ['note->gate', 'note->velocity', 'signal->phase'])
-  check('...and what fed the rate knob is dropped',
-    !project.connections.some(c => c.dstPort == 'rate'))
-
-  const again = JSON.parse(JSON.stringify(project))
-  upgradeProject(again, 16)
-  check('running it twice changes nothing',
-    JSON.stringify(again) == JSON.stringify(project))
-
-  // A pattern that never had a step size of its own, nor its component, was a
-  // 16th -- as was a file with none
-  const bare = {type: 'BeatSeq',
-    data: {patterns: [{steps: 4, vels: [1]}], pattern: 0}}
-  upgradeConfig(bare)
-  check('no step size anywhere is a 16th',
-    bare.data.patterns[0].notes[0].dur == 0.25, JSON.stringify(bare.data))
-
-  // The new shape is what a Beat Seq is built with: nothing to do
-  const now = {type: 'BeatSeq', data: {pattern: 0,
-    patterns: [{notes: [{t: 0, dur: 1 / 3, vel: 1}], play: {from: 0, bars: 1}}]}}
+  // The shape a Beat Seq is built with: nothing to do
+  const now = {type: 'BeatSeq', data: {bank: 0,
+    banks: [{notes: [{t: 0, dur: 1 / 3, vel: 1}], play: {from: 0, bars: 1}}]}}
   const was = JSON.stringify(now)
   check('a Beat Seq saved since comes back as it was',
     upgradeConfig(now) === now && JSON.stringify(now) == was)
-}
-
-
-console.log('\na Beat Seq of many lanes is a Lanes')
-{
-  const project = {
-    timeSig: '3/4',
-    components: {
-      bs: {type: 'BeatSeq', name: 'Drums', layout: {x: 5, y: 1},
-        inputs: {play: {value: 'bounce'}},
-        data: {lanes: 3, labels: ['kick', 'snare'], div: '1/8', bank: 1,
-          banks: [{seqs: [{steps: 2}]},
-            {seqs: [{steps: 4, vels: [1]}, {steps: 3, vels: [0, 1]}]}]}},
-      lfo: {type: 'Waveshaper'},
-      env: {type: 'ADSREnvelope'},
-    },
-    connections: [
-      {srcID: 'bs', srcPort: 'note0', dstID: 'env', dstPort: 'gate'},
-      {srcID: 'bs', srcPort: 'note2', dstID: 'env', dstPort: 'velocity'},
-      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'phase'},
-      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'gate'},
-      {srcID: 'lfo', srcPort: 'signal', dstID: 'bs', dstPort: 'play'},
-    ],
-  }
-
-  project.length = 24
-  upgradeProject(project, 24)
-  const c = project.components.bs
-  const d = c.data
-
-  check('the class is a Lanes, where it sat and as named',
-    c.type == 'Lanes' && c.name == 'Drums' && c.layout.x == 5)
-  check('a lane per lane, in slot order', d.lanes.length == 3 &&
-    `${d.order}` == '0,1,2')
-  same('each named by its label', d.lanes.map(l => l.name),
-    ['kick', 'snare', ''])
-
-  // It looped for ever, so it is one clip over the whole song -- as long as
-  // the song in bars, whatever its bar is
-  check('one seq clip a lane, spanning the song',
-    d.lanes.every(l => l.clips.length == 1 && l.clips[0].kind == 'seq' &&
-      l.clips[0].at == 0 && l.clips[0].len == 24))
-  // ...as the events its steps played, looping over their bars of 3/4
-  same('...holding the bank on show, played at the step size',
-    d.lanes.map(l => [l.clips[0].notes, l.clips[0].play]),
-    [[[{t: 0, dur: 0.5, vel: 1}], {from: 0, bars: 2 / 3}],
-      [[{t: 0.5, dur: 0.5, vel: 1}], {from: 0, bars: 0.5}],
-      [[], {from: 0, bars: 8 / 3}]])
-  check('...and the steps gone', d.lanes.every(l => !('seq' in l.clips[0])))
-  check('...with no play region', d.lanes.every(l =>
-    !['off', 'span', 'bars'].some(k => k in l.clips[0])))
-
-  // A sequence sounds on voice 0 alone, and a Beat Seq was voiceless -- which
-  // a lane of sequences is without being told, so no setting is written that a
-  // note clip added later would be held to
-  check('every lane one voice wide', d.lanes.every(l => laneVoices(l) == 1))
-  check('...with no setting of its own', d.lanes.every(l => !('voices' in l)))
-  check('nothing of the Beat Seq is left in its data',
-    !['labels', 'div', 'bank', 'banks'].some(k => k in d))
-  check('...nor its inputs, which a Lanes has none of', !c.inputs)
-
-  same('its note wires land on the lane of the same slot',
-    project.connections.map(c => `${c.srcPort}->${c.dstPort}`),
-    ['note0->gate', 'note2->velocity'])
-
-  const again = JSON.parse(JSON.stringify(project))
-  upgradeProject(again, 24)
-  check('running it twice changes nothing',
-    JSON.stringify(again) == JSON.stringify(project))
-
-  // Inside a compound it is the same upgrade, wires and all.  A face element
-  // showing one is reported, not rewritten: none is known.
-  const box = {type: 'compound', name: 'Kit', inputs: {}, outputs: {}, ui: [],
-    data: {graph: {components: {
-      bs:  {type: 'BeatSeq', data: {lanes: 2, labels: ['a', 'b'], div: '1/16',
-        bank: 0, banks: [{seqs: [{steps: 4}, {steps: 8}]}]}},
-      env: {type: 'ADSREnvelope'},
-    }, connections: [
-      {srcID: 'bs', srcPort: 'note1', dstID: 'env', dstPort: 'gate'},
-      {srcID: 'env', srcPort: 'audio', dstID: 'bs', dstPort: 'gate'},
-    ]}}}
-
-  const inner = {components: {box}, connections: [], length: 8}
-  upgradeProject(inner, 8)
-  const g = inner.components.box.data.graph
-
-  check('a Beat Seq inside a compound becomes a Lanes too',
-    g.components.bs.type == 'Lanes' && g.components.bs.data.lanes.length == 2)
-  check('...its clips the song long', g.components.bs.data.lanes
-    .every(l => l.clips[0].len == 8))
-  same('...and its wires follow', g.connections.map(c =>
-    `${c.srcID}.${c.srcPort}->${c.dstID}.${c.dstPort}`), ['bs.note1->env.gate'])
-
-  // A song with no end: the Beat Seq never stopped, so neither do its lanes --
-  // not the 32 bars a song with no length is otherwise laid out as
-  const open = {components: {bs: {type: 'BeatSeq', data: {lanes: 2,
-    div: '1/16', bank: 0, banks: [{seqs: [{steps: 4}, {steps: 8}]}]}}},
-    connections: []}
-  upgradeProject(open, 32)
-  check('in a song with no end, far longer than any song',
-    open.components.bs.data.lanes.every(l => 32 < l.clips[0].len))
 }
 
 
@@ -977,8 +807,8 @@ console.log('\nthe piano roll whose loop was two inputs')
   const c = roll()
   upgradeConfig(c)
   same('each pattern loops over what it was long, from the top',
-    c.data.patterns.map(p => p.play), [{from: 0, bars: 2}, {from: 0, bars: 3}])
-  check('...with no `len` left', c.data.patterns.every(p => !('len' in p)))
+    c.data.banks.map(p => p.play), [{from: 0, bars: 2}, {from: 0, bars: 3}])
+  check('...with no `len` left', c.data.banks.every(p => !('len' in p)))
   check('...and no start or end', !c.inputs.start && !c.inputs.end &&
     !!c.inputs.gate)
 
@@ -990,7 +820,7 @@ console.log('\nthe piano roll whose loop was two inputs')
   const p = {timeSig: '3/4', components: {pr: roll()}, connections: []}
   upgradeProject(p, 16)
   same('...and in 3/4 a bar is three beats',
-    p.components.pr.data.patterns.map(p => p.play.bars), [8 / 3, 4])
+    p.components.pr.data.banks.map(p => p.play.bars), [8 / 3, 4])
 }
 
 
@@ -1038,20 +868,14 @@ console.log('\nthe one file that became banks')
 
   // A file, as every Wavetable saved before banks holds one
   same('a file is the one bank, on show',
-    wt({src: 'lib:/wt/saw.wav', name: 'saw', frameSize: 2048, table: null,
-      frames: null, frame: 0}).data,
-    {frame: 0, bank: 0, banks: [{src: 'lib:/wt/saw.wav', name: 'saw',
-      frameSize: 2048}]})
+    wt({src: 'lib:/wt/saw.wav', name: 'saw', frames: null, frame: 0}).data,
+    {frame: 0, bank: 0, banks: [{src: 'lib:/wt/saw.wav', name: 'saw'}]})
 
   // ...and a table held inline, either form, kept as it was
   const doc = [{kind: 'equation', src: 'x'}]
   same('a document held inline stays inline, in its bank',
     wt({src: null, name: 'mine', frames: doc}).data,
     {bank: 0, banks: [{src: null, name: 'mine', frames: doc}]})
-  same('...as does a base64 table',
-    wt({src: null, table: 'AAAA', frameSize: 256}).data,
-    {bank: 0, banks: [{src: null, frameSize: 256, table: 'AAAA'}]})
-
   // A linked instance stores its element's bag without saying whose it is, so
   // an old one is merged onto the entry's upgraded leaf before anything can
   // tell (see Libraries.pushData) -- and its own table wins

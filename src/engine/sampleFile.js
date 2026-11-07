@@ -1,6 +1,9 @@
-import registry, {parse, format, isSampleDoc, stemName, joinPath, idRef}
+import registry, {parse, format, isSampleDoc, stemName, baseName, joinPath}
   from './MediaRegistry.js'
+import {relinkFields} from './relink.js'
+import {carry}        from './carry.js'
 import {parseSamp, sampFile, isSamp} from './sampleDoc.js'
+import {setOf, itemsIn} from './setFile.js'
 import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 
 
@@ -10,14 +13,15 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 // one reader a format).  Apart from engine/sampleDoc.js, which is the DSP's:
 // the worker imports that, and has no library to read from.
 //
-// A file is one document -- over a file, or over audio it carries -- or a SET
-// of items:
+// A file is a set of items (see setFile.js):
 //
-//   {samp: 3, items: [{name, src}               a reference: audio, or a
-//                                               .skwerl-samp
+//   {samp: 4, items: [{name, src, item?}        a reference: audio, or an
+//                                               item of a .skwerl-samp
 //                     {name, audio}             a file's own bytes, carried
-//                     {samp: 2, src, ...}       a document over a file
-//                     {samp: 2, audio, ...}]}   ...or over audio it carries
+//                     {src, regions, ...}       a document over a file
+//                     {audio, regions, ...}]}   ...or over audio it carries
+//
+// ...and, written before that, one document `{samp: 2, ...}` on its own.
 //
 // `audio` is `{ext, data}`: the file's bytes as they were, base64, and the
 // extension that says how to read them.  Read, carried audio goes into the
@@ -28,21 +32,19 @@ import {bytesToBase64, base64ToBytes} from '../algo/util.js'
 const DEPTH = 4
 
 
-// A file's items as written, a reference by path to the user's own read as
-// its id (see MediaRegistry.idRef).  Throws on what is not a sample document.
+// A file's items as written.  Throws on what is not a sample document.
 export function sampsOf(text) {
   const file = typeof text == 'string' ? JSON.parse(text) : text
-  if (!Array.isArray(file?.items)) return [docOf(file)]
 
-  return file.items.map(it => isSamp(it) ? docOf(it)
-    : {name: it?.name ?? null,
-      ...(it?.audio ? {audio: it.audio} : {src: idRef(it?.src)})})
+  return itemsIn(file, f => [docOf(f)]).map(it => isSamp(it) ? docOf(it)
+    : {name: it?.name ?? null, ...it?.audio ? {audio: it.audio}
+      : {src: it?.src, ...0 < it?.item ? {item: it.item} : {}}})
 }
 
 
 const docOf = d => {
   const doc = parseSamp(d)
-  return {...doc, src: idRef(doc.src), ...(d.audio ? {audio: d.audio} : {})}
+  return {...doc, ...(d.audio ? {audio: d.audio} : {})}
 }
 
 
@@ -60,7 +62,8 @@ export async function readSamps(uri, depth = DEPTH) {
     if (isSamp(it) || !isSampleDoc(parse(it.src ?? '')?.path)) return it
     if (!depth) throw new Error(`${stem}: references too deep`)
 
-    const [doc] = await readSamps(it.src, depth - 1)
+    const doc = (await readSamps(it.src, depth - 1))[it.item | 0]
+    if (!doc) throw new Error(`${stemName(it.src)} has no item ${it.item | 0}`)
     return {...doc, name: it.name || doc.name}
   }))
 }
@@ -89,20 +92,57 @@ async function land({ext, data}, stem, name) {
 const same = (a, b) => a.length == b.length && a.every((v, i) => v == b[i])
 
 
-// --- Writing --------------------------------------------------------------
-// Items as a file's contents, for mediaSave.SampleDoc: ONE document over a
-// file as the plain document it is, so every file written before sets stays
-// what it was, and anything else as a set
-export function sampsFile(items) {
-  if (items.length == 1 && isSamp(items[0])) return docFile(items[0])
+// What OPENING `uri` means on anything that holds a sample, as the fields to
+// commit.  A SAMPLE DOCUMENT is not audio: it names the audio and says which
+// stretches of it to play, so opening one takes the whole of that -- the file it
+// names, its regions, its loop -- and it is what Save wrote (see
+// sampleDoc.js, mediaSave.SAVABLE.SampleDoc).  Anything else IS the
+// audio.
+//
+// One answer for every way a sample arrives.  A document dropped on a lane went
+// in as `src: <the .skwerl-samp>` -- audio that is not audio -- and the fetch
+// reported the document itself as a missing file (Joseph, 2026-09-23).
+//
+// A file may hold several (see engine/sampleFile.js): `sampleItems` is every
+// one, each the fields it opens as -- a document's, or a file's it names --
+// and what holds one takes the first.
+export async function sampleItems(uri, name) {
+  const path = parse(uri)?.path
+  uri = await carry(uri)
 
-  return {samp: 3, items: items.map(it => isSamp(it) ? docFile(it)
-    : {name: it.name ?? null, ...(it.audio ? {audio: it.audio} : {src: it.src})})}
+  if (!isSampleDoc(path)) return [relinkFields(parse(uri)?.kind, uri,
+    name || baseName(path ?? ''))]
+
+  const items = await readSamps(uri)
+  const stem  = stemName(name || path || '')
+
+  return Promise.all(items.map(async (it, i) => {
+    const named = it.name || (items.length < 2 ? stem : `${stem} ${i + 1}`)
+
+    const src = await carry(it.src)
+    return isSamp(it) ? {src, name: named, regions: it.regions, play: it.play,
+      slip: it.slip, seq: it.seq, edits: null, params: null}
+      : relinkFields(parse(it.src)?.kind, src, named)
+  }))
 }
 
 
-const docFile = d =>
-  ({...sampFile(d), ...(d.audio ? {audio: d.audio, src: null} : {})})
+export const sampleFields = async (uri, name) =>
+  (await sampleItems(uri, name))[0]
+
+
+// --- Writing --------------------------------------------------------------
+// Items as a file, for mediaSave.SampleDoc: a set however many there are
+export const sampsFile = items => setOf('samp', 4, items.map(it =>
+  isSamp(it) ? docFile(it) : {name: it.name ?? null, ...it.audio
+    ? {audio: it.audio} : {src: it.src, ...0 < it.item ? {item: it.item} : {}}}))
+
+
+// A document as an item: no tag of its own, the set's is
+const docFile = d => {
+  const {samp, ...doc} = sampFile(d)
+  return {...doc, ...d.audio ? {audio: d.audio, src: null} : {}}
+}
 
 
 // An item standing alone: the audio it names carried in it, and a document it
@@ -110,9 +150,10 @@ const docFile = d =>
 export async function carrySamp(it, depth = DEPTH) {
   if (it.audio || !it.src) return it
 
-  if (isSampleDoc(parse(it.src).path)) {
+  if (isSampleDoc(parse(it.src)?.path)) {
     if (!depth) throw new Error(`${stemName(it.src)}: references too deep`)
-    const [doc] = sampsOf(await registry.text(it.src))
+    const doc = sampsOf(await registry.text(it.src))[it.item | 0]
+    if (!doc) throw new Error(`${stemName(it.src)} has no item ${it.item | 0}`)
     return carrySamp({...doc, name: it.name || doc.name}, depth - 1)
   }
 

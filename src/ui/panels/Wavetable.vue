@@ -9,10 +9,11 @@ import tableBank     from '../tableBank.js'
 import BanksDialog   from '../../components/BanksDialog.vue'
 import FrameEditor   from '../FrameEditor.vue'
 import PanelView     from '../PanelView.vue'
-import WaveDocEditor from '../../components/WaveDocEditor.vue'
 import MediaGallery  from '../../components/MediaGallery.vue'
-import {relinkFields, bagPatch} from '../../engine/relink.js'
-import {carry} from '../../engine/carry.js'
+import registry, {parse, baseName} from '../../engine/MediaRegistry.js'
+import {saveMediaTo} from '../../engine/mediaSave.js'
+import {readWavetable, tableDoc} from '../../engine/wavetableFile.js'
+import {defaultFrames, SIZE} from '../../algo/WaveTable.js'
 
 const VOICE  = ['index', 'unison', 'detune', 'width', 'phspread']
 const SHAPE  = ['spread']
@@ -26,14 +27,12 @@ const SWITCH = ['bipolar', 'smooth']
 // same editor a Harmonic Distortion opens (see ui/FrameEditor.vue and
 // docs/Wavetable_Editor.md).
 //
-// A Wavetable holds a REFERENCE to its table and nothing else (see
-// docs/Wavetable_Refs.md).  So the panel shows what is playing and changes none
-// of it, and the pencil opens a SESSION on the file: the document loaded into
-// an editor of its own, its own undo, heard live on this oscillator, and saved
-// to the file -- which every oscillator playing it then hears.  Nothing of the
-// table enters the project or its undo; opening a file does, as the one step it
-// always was, and so does a Save As, which points this oscillator at the file
-// it wrote.
+// A Wavetable holds its table: a bank is the project's own copy of it, a
+// document's frames or a .wav table's audio (see ui/tableBank.js).  The pencil
+// edits the bank on show in place, as a Harmonic Distortion's are -- project
+// edits, heard as they are made, a visit in the project's history -- and a
+// .wav table becomes the frames it holds as it is.  Save puts the table in
+// your library, and the bank remembers it came from there (`from`).
 //
 // Everything reads and writes the element's BAG with its port, never
 // `comp.data` outright: on a compound's face that is the leaf behind the
@@ -44,7 +43,7 @@ const SWITCH = ['bipolar', 'smooth']
 // show.
 export default {
   name:       'WavetablePanel',
-  components: {PanelCtrl, PanelFile, BankTools, FrameEditor, PanelView, WaveDocEditor,
+  components: {PanelCtrl, PanelFile, BankTools, FrameEditor, PanelView,
     MediaGallery, BanksDialog},
   mixins:     [panelHost, editHost, tableAudition, tableBank],
 
@@ -56,11 +55,11 @@ export default {
   panelIcon:  'fa-area-chart',
 
 
-  // `editing`: the session is open (see WaveDocEditor)
+  // `editing`: the pencil is down
   data() {return {browsing: null, editing: false}},
 
 
-  // Another component in the panel: a session on this one's table ends with it
+  // Another component in the panel: editing ends with the one it was on
   watch: {id() {this.editing = false}},
 
 
@@ -78,8 +77,7 @@ export default {
     // show's table
     at()     {return ['data']},
 
-    // Where a session hears its edits, and the browser what it is choosing
-    // between: this oscillator, by the element's name
+    // Where the browser is heard: this oscillator, by the element's name
     auditionAt() {return {id: this.id, port: this.port}},
 
     // ...and what is on show outside one: the table as the face draws it, which
@@ -103,29 +101,55 @@ export default {
 
 
     // Opening a file means PLAY that file, which is what it means on the view's
-    // own folder icon too.  Undoable, because it is a real change to the patch.
-    // An inline table an older project held goes with it: a reference is the
-    // one way a table is held now.  A set, or several picked, go after the
-    // last bank instead (see banks.openBanks).
+    // own folder icon too: the bank on show a copy of it, undoably.  A set, or
+    // several picked, go after the last bank instead (see banks.openBanks).
     onPick(files) {
       this.browsing = null
       const f = files?.[0]
       if (f) this.openBanks(files.map(f => f.uri), () => {
         this.keepAudition()
-        this.pointAt(f.uri, 'load wavetable', f.name)
+        return this.loadTable(f.uri, this.onShow)
       })
     },
 
 
-    // ...and a session saved As, which is this bank's table from now on.  Its
-    // name with it, which the file's path gives where the library's does not
-    // (see engine/relink.js, which the face's own load goes through too).
-    async pointAt(uri, desc, name) {
-      const {patch, inverse} = bagPatch(this.bank,
-        ['data', 'banks', this.onShow],
-        relinkFields('wavetable', await carry(uri), name))
+    // The pencil: a .wav table -- or the built-in one -- is the frames it
+    // holds before it is edited, as one step
+    async setEditing(on) {
+      if (on && !this.bank.frames) {
+        const [it] = this.bank.src ? await readWavetable(this.bank.src) : [null]
+        const at   = [...this.listAt, this.onShow]
+        this.banksEdit([['set', at, {name: this.bank.name,
+          frames: tableDoc(it ?? this.blankTable()).frames}]],
+          [['set', at, this.bank]], 'edit wavetable')
+      }
 
-      this.hostEdit(patch, inverse, desc)
+      this.editing = on
+    },
+
+
+    blankTable() {return {data: defaultFrames(), size: SIZE}},
+
+
+    // Into your library, and the bank remembers it came from there
+    async onSave(dest) {
+      this.browsing = null
+      const b = this.bank
+
+      try {
+        const uri = await saveMediaTo({type: 'WaveDoc', data: {items: [b.frames
+          ? {name: b.name, frames: b.frames} : {name: b.name, src: b.src}]}},
+          dest)
+        this.$root.message(`Saved ${baseName(parse(uri).path)}`)
+
+        const rec = dest.format?.id != 'wav' && await registry.item(uri)
+        if (rec?.head) {
+          const at = [...this.listAt, this.onShow, 'from']
+          this.banksEdit([['set', at, {id: rec.id, version: rec.head}]],
+            [['set', at, b.from]], 'save wavetable')
+        }
+
+      } catch (e) {this.$root.message(`Could not save: ${e.message}`)}
     },
 
   },
@@ -135,22 +159,19 @@ export default {
 
 <template lang="pug">
 .wt-panel
-  //- Editing: a session on the file, heard here and saved there
-  WaveDocEditor(v-if="editing", :bag="bank", :audition="auditionAt",
-    @saved="pointAt($event, 'save wavetable')", @done="editing = false",
-    @msg="$root.message($event)")
-
-  //- ...and otherwise the table as it plays, with the pencil to start one.
-  //- Open leads the bar, as it does on every panel toolbar; Save is the
-  //- session's (see ui/PanelFile.vue).
-  FrameEditor(v-else, :editing="false", @update:editing="editing = $event")
+  //- The table as it plays, and the pencil to edit it.  Open leads the bar,
+  //- as it does on every panel toolbar (see ui/PanelFile.vue).
+  FrameEditor(:editing="editing", @update:editing="setEditing")
     template(#file)
-      PanelFile(openTitle="Open a wavetable or document", :save="false",
-        @open="browsing = 'open'")
+      PanelFile(openTitle="Open a wavetable or document",
+        @open="browsing = 'open'", @save="browsing = 'save'")
 
     //- The banks, and which is on show: what Open opens into and the pencil
-    //- edits
+    //- edits -- and, editing, the way back
     template(#tools)
+      button(v-if="editing", v-help="'tool.back'", title="Done editing",
+        @click="editing = false")
+        i.fa.fa-chevron-left
       BankTools(:count="banks.length", :shown="onShow",
         :help="'ui/WavetablePanel:part.banks'", @bank="setBank", @add="addBank",
         @del="delBank", @clear="clearBanks", @manage="managing = true")
@@ -167,7 +188,8 @@ export default {
       PanelCtrl.wt-sw(v-for="p of switches", :key="p", :port="p")
 
   MediaGallery(v-if="browsing", :mode="browsing", place="wavetable",
-    :name="name", @pick="onPick", @audition="onAudition", @close="onClose")
+    :name="name", @pick="onPick", @save="onSave", @audition="onAudition",
+    @close="onClose")
   BanksDialog(v-if="managing", :host="this", @close="managing = false")
 </template>
 

@@ -6,57 +6,57 @@ import readAudio from '../algo/audioFile.js'
 // patch, and routing it through the worklet graph would mean building a
 // component to hold it first.
 //
-// One thing plays at a time -- a preview, not a mixer -- and the decoded buffer
-// is kept for the session, since a long clip costs seconds to decode and a
-// preview gets clicked repeatedly.
+// One thing plays at a time -- a preview, not a mixer -- and the last file
+// played is kept, since a long clip costs seconds to decode and a preview gets
+// clicked repeatedly.
+//
+// Decoded audio is not kept here: everything that takes it copies it into a
+// window of its own straight away (see algo/SampleWindow.of), and what is
+// shared is shared there (see MediaResolve's `decoded`).  A cache here was a
+// second copy of every file ever opened, for the life of the page.
 
 let ctx
 let voice = null            // {uri, node, started, onStop}
 let token = 0               // strands a decode a newer click has overtaken
+let last  = null            // {uri, buf}: what was played last
 
-const buffers = new Map()   // uri -> Promise<AudioBuffer>
+const decoding = new Map()  // uri@rate -> Promise<{channels, rate, sec}>
 
 
 export const context = () => ctx ??= new AudioContext()
 
 
-// A wav or a flac decodes without the audio stack, which keeps its declared
-// rate rather than resampling to the context's (see algo/audioFile.js)
-async function decode(uri, bytes = null, file = null) {
-  bytes ??= await registry.bytes(uri)
-  file  ??= readAudio(bytes)
-  const c = context()
+// The file as an AudioBuffer, for playing it here: its samples at the
+// context's rate (see samples), the last one kept
+export async function load(uri) {
+  if (last?.uri == uri) return last.buf
 
-  if (!file) return c.decodeAudioData(bytes)
+  const c   = context()
+  const got = await samples(uri, c.sampleRate)
+  const buf = c.createBuffer(got.channels.length, got.channels[0].length,
+    got.rate)
+  got.channels.forEach((ch, i) => buf.copyToChannel(ch, i))
 
-  const buf = c.createBuffer(file.channels.length, file.channels[0].length,
-    file.rate)
-
-  file.channels.forEach((ch, i) => buf.copyToChannel(ch, i))
-
+  last = {uri, buf}
   return buf
 }
 
 
-export function load(uri) {
-  let hit = buffers.get(uri)
-
-  if (!hit) buffers.set(uri, hit = decode(uri)
-    .catch(e => {buffers.delete(uri); throw e}))
-
-  return hit
+export function forget(uri) {
+  for (const key of decoding.keys())
+    if (key.startsWith(`${uri}@`)) decoding.delete(key)
+  if (last?.uri == uri) last = null
 }
 
 
-export function forget(uri) {buffers.delete(uri)}
-
-
-// A written item is no longer the audio this decoded, and the cache is for the
-// life of the page -- so saving over a sample would go on playing what it used
-// to be, everywhere but the editor it was saved from.  The same hook the
-// previews use (see mediaPreview).
-registry.onChange((source, kind, path) =>
-  kind ? forget(format(source, kind, path)) : buffers.clear())
+// A written item is no longer the audio this decoded -- so saving over a
+// sample would go on playing what it used to be, everywhere but the editor it
+// was saved from.  The same hook the previews use (see mediaPreview).
+registry.onChange((source, kind, path) => {
+  if (kind) return forget(format(source, kind, path))
+  decoding.clear()
+  last = null
+})
 
 
 // Play from the start.  The context is resumed before anything is awaited, so
@@ -131,18 +131,36 @@ export const isPlaying = uri => !!voice && (!uri || voice.uri == uri)
 // Channel data at a given rate, for loading into a component.  A file recorded
 // at 48k dropped into a 44.1k engine has to be resampled or it plays sharp.
 //
-// `keep` false is decoded for the caller alone and not held: a half hour clip
-// opened once to edit is 700MB the session cache would keep for as long as the
-// page lives.  A wav or a flac at the rate wanted is then its own channels,
-// with no AudioBuffer made to copy them through.
-export async function samples(uri, rate, keep = true) {
-  const bytes = keep ? null : await registry.bytes(uri)
-  const file  = bytes && readAudio(bytes)
+// Once however many ask while it is decoding, and then not kept (see above).
+// A file at another rate is resampled and the copy at its own let go.
+export function samples(uri, rate) {
+  const key = `${uri}@${rate}`
+  let got   = decoding.get(key)
+
+  if (!got) decoding.set(key, got = decode(uri, rate).finally(() =>
+    decoding.get(key) == got && decoding.delete(key)))
+
+  return got
+}
+
+
+// A wav or a flac decodes without the audio stack, and at its own rate needs
+// nothing more (see algo/audioFile.js); anything else is decoded by the
+// browser, at the context's rate, and either is resampled to `rate`
+async function decode(uri, rate) {
+  const bytes = await registry.bytes(uri)
+  const file  = readAudio(bytes)
 
   if (file?.rate == rate)
     return {channels: file.channels, rate, sec: file.channels[0].length / rate}
 
-  let buf = await (keep ? load(uri) : decode(uri, bytes, file))
+  const c = context()
+  let buf
+  if (file) {
+    buf = c.createBuffer(file.channels.length, file.channels[0].length,
+      file.rate)
+    file.channels.forEach((ch, i) => buf.copyToChannel(ch, i))
+  } else buf = await c.decodeAudioData(bytes)
 
   if (buf.sampleRate != rate) {
     const off = new OfflineAudioContext(buf.numberOfChannels,

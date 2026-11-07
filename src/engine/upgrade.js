@@ -30,15 +30,15 @@ import {fixLaneBars, LANE_BARS} from './transport.js'
 import {clampClip, idClips} from './clips.js'
 import {kindOf, CURVE} from './kinds/index.js'
 import {groupOrder}  from './laneGroups.js'
-import {BLANK_STEPS, nearestDiv, stepBeats, isSteps, stepsToEvents}
+import {nearestDiv, stepBeats, isSteps, stepsToEvents}
   from './seqSteps.js'
 import {docPoints}   from './frameDoc.js'
 import {pointsOf, scaleTimes} from '../algo/CurveShape.js'
 import {portSpec, OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {layoutOf} from './layout.js'
-import {barBeats, beatsFor} from './MusicalTime.js'
-import {fixRefs}  from './mediaRefs.js'
+import {barBeats} from './MusicalTime.js'
+import {initPreset} from '../algo/SyxFile.js'
 
 
 // A retired component class, and what a project holding one gets instead:
@@ -496,16 +496,15 @@ function fixEQProc(config) {
 //
 // By class: the keys of the old bag, and the ones only it has -- which is how
 // the old shape is recognized on the component's own data.  A Wavetable's is
-// `src`, or a base64 `table` or a frame document's `frames` held inline, with
-// `name` and `frameSize` beside it; a sample's is a sample document (see
+// `src`, or a frame document's `frames` held inline, with `name` beside it; a
+// sample's is a sample document (see
 // ui/kinds/sample/sampleBag.sampleFields); a Harmonic Distortion's is a frame
 // document held inline, with the frame being edited and the editor's settings.
 const SAMPLE_BAG = ['src', 'name', 'regions', 'play', 'slip', 'seq', 'edits',
   'params']
 
 const BANK_BAGS = {
-  Wavetable:         [['src', 'name', 'frameSize', 'table', 'frames'],
-    ['src', 'table', 'frames']],
+  Wavetable:         [['src', 'name', 'frames'], ['src', 'frames']],
   Sampler:           [SAMPLE_BAG, ['src']],
   ConvolutionReverb: [SAMPLE_BAG, ['src']],
   Distortion:        [['name', 'frames', 'frame', 'eq', 'basis'], ['frames']],
@@ -525,6 +524,18 @@ export function fixBanks(config) {
   d.bank  ??= 0
   d.banks ??= []
   d.banks[d.bank] = bank
+}
+
+
+// A PM-6 bank IS its preset now, copied in as a project loads (see
+// carry.carryIn); one that named no file played INIT VOICE, and is that
+function fixPm6Banks(config) {
+  if (config?.type != 'PM6') return
+  const banks = config.data?.banks ?? []
+
+  for (const [i, b] of banks.entries())
+    if (b && !b.ops && !b.src) banks[i] = {...initPreset(), name: b.name ??
+      'INIT'}
 }
 
 
@@ -815,106 +826,6 @@ function fixSeqClips(config, beats = 4) {
 }
 
 
-// A Beat Seq was a stack of lanes, `{lanes, labels, div, bank, banks}` with a
-// bank holding one sequence per lane, `{seqs}`, and before that one lane,
-// `{patterns, pattern, div}`.  Either way the step size was the component's.
-// It is one lane now, its patterns each carrying their own step size (see
-// docs/BeatSeq_Clips.md), and what marks the old shape is the step size on the
-// component -- or a pattern of steps without one, or the banks.  A pattern of
-// events has none and is the newest shape of all (see fixSeqEvents).
-const oldSeq = d => !!d && (Array.isArray(d.banks) || d.div != undefined ||
-  !!d.patterns?.some(p => isSteps(p) && !p.div))
-
-
-// ...as {banks, bank, lanes, div}, whichever of the two it was.  No step size
-// at all is what a Beat Seq played without one: a 16th.
-function seqStack(d) {
-  const stack = Array.isArray(d.banks)
-  const banks = stack ? d.banks : (d.patterns ?? []).map(p => ({seqs: [p]}))
-  const bank  = Math.round((stack ? d.bank : d.pattern) || 0)
-
-  return {
-    banks: banks.length ? banks : [{seqs: []}],
-    bank:  Math.max(0, Math.min(banks.length - 1, bank)),
-    lanes: stack ? Math.max(1, Math.round(d.lanes ?? 1)) : 1,
-    div:   beatsFor(d.div) ? d.div : '1/16',
-  }
-}
-
-
-// One old lane's sequence with the component's step size in it, where it has
-// none of its own.  A lane never written to had no bag, and played a blank
-// pattern.
-const seqIn = (s, div) => s ? {steps: s.steps ?? 16, div: s.div ?? div,
-  vels: s.vels ?? [], lens: s.lens ?? []} : {...BLANK_STEPS(), div}
-
-
-// What a saved Beat Seq's WIRES become, read before its data is upgraded.  One
-// lane's `note0` is its `note` -- as are the gate and velocity outputs it had
-// before lanes -- and `rate` went with the knob.  One that becomes a Lanes
-// keeps `note#`, which is the same name on a lane of the same slot, and loses
-// every input: a Lanes has none.
-function seqMoves(config) {
-  const d = config?.type == 'BeatSeq' && config.data
-  if (!oldSeq(d)) return null
-
-  return seqStack(d).lanes < 2
-    ? {outputs: {note0: 'note', gate: 'note', vel: 'note'}, drop: ['rate']}
-    : {drop: ['gate', 'phase', 'play', 'rate']}
-}
-
-
-// A saved Beat Seq in the one-lane shape, or -- where it had more lanes than
-// one -- the Lanes it becomes, in place.
-//
-// One lane keeps its banks: each bank's first sequence is a pattern, and the
-// bank on show is the pattern on show.  Its label goes, having no lane to name.
-//
-// More than one is a Lanes with a lane per lane, each named by its label and
-// holding ONE seq clip that spans the song -- a Beat Seq looped for ever, so
-// that is how it played.  Only the bank on show comes across.  Each lane is
-// one voice wide, as a Beat Seq was, because a lane of sequences is (see
-// Lanes.laneVoices).
-const OPEN_BARS = 1024
-
-function fixBeatSeq(config, song) {
-  const d = config?.type == 'BeatSeq' && config.data
-  if (!oldSeq(d)) return config
-
-  const {banks, bank, lanes, div} = seqStack(d)
-
-  if (lanes < 2) {
-    const keep = {...d}
-    for (const key of ['lanes', 'labels', 'div', 'bank', 'banks', 'patterns',
-      'pattern', 'laneH', 'numer', 'denom', 'mod'])
-      delete keep[key]
-
-    config.data = {...keep, pattern: bank,
-      patterns: banks.map(b => seqIn(b?.seqs?.[0], div))}
-    delete config.inputs?.rate      // its wires went with it (see seqMoves)
-
-    return config
-  }
-
-  // A song with no end -- or none to go by, a library entry -- gets a clip far
-  // longer than any song: the Beat Seq it replaces never stopped
-  const len = song?.open || !(0 < song?.bars) ? OPEN_BARS : Math.ceil(song.bars)
-  const out = retire(config, {type: 'Lanes', data: () => ({
-    lanes: Array.from({length: lanes}, (_, i) => ({
-      name:  d.labels?.[i] ?? '',
-      clips: [{kind: 'seq', at: 0, len,
-        seq: seqIn(banks[bank].seqs?.[i], div)}],
-    })),
-    order: Array.from({length: lanes}, (_, i) => i),
-    snap: true, laneH: 60,
-  })})
-
-  delete out.inputs      // a Lanes has none, and a Beat Seq's are not its
-
-  return out
-}
-
-
 // A sequence was a row of steps, {steps, div, vels, lens}: a Beat Seq's
 // patterns, and a seq clip's `seq`.  It is events now, a one-row piano roll's
 // pattern on the clip itself, as a note clip's is (see engine/kinds/SeqKind.js):
@@ -955,23 +866,6 @@ function fixSeqEvents(config, beats = 4) {
   if (d.prefs?.seq) delete d.prefs.seq.sweep
 }
 
-
-// A compound's face element on a Beat Seq the upgrade reshapes is REPORTED, not
-// rewritten: none is known, and what it should become depends on what it
-// showed.  Read before the compound's own graph is upgraded, as the old shape
-// is what says which leaves those are.
-function reportSeqFaces(config) {
-  const leaves = config?.data?.graph?.components ?? {}
-  const ids    = new Set(Object.keys(leaves).filter(id => seqMoves(leaves[id])))
-  if (!ids.size) return
-
-  for (const el of config.ui ?? [])
-    for (const ref of [el.ref ?? []].flat())
-      if (ids.has(ref?.id))
-        console.warn(`Upgrade: ${config.name || 'a compound'} shows Beat Seq ` +
-          `${ref.id} on its face (${el.ui ?? 'port'}), and a Beat Seq is one ` +
-          'lane now: check it')
-}
 
 
 // `order` and `lanes` back in step, on the way in.
@@ -1053,19 +947,15 @@ function fixEditorPrefs(config) {
 // stack.  Gives back what belongs in its place, which is the config itself
 // where there is nothing to do.
 export function upgradeConfig(config, song) {
-  // A reference by path to the user's own, which a move breaks, as its id
-  // (see docs/Storage.md).  Short-lived: Joseph's files are the only ones.
-  fixRefs(config)
   fixLayout(config)
-  reportSeqFaces(config)
   upgradeGraph(config?.data?.graph, song)
-  dropHistory(config)
   fixPitchShift(config)
   fixSamplerGrains(config)
   fixWidenerFreq(config)
   fixMIDIInChannel(config)
   fixEQProc(config)
   fixBanks(config)
+  fixPm6Banks(config)
   fixGrownFaces(config)
   fixFaceWrites(config)
   fixXYPad(config)
@@ -1081,11 +971,10 @@ export function upgradeConfig(config, song) {
   renamePorts(config)
 
   const spec = RETIRED[config?.type]
-  const out  = spec ? retire(config, spec) : fixBeatSeq(config, song)
+  const out  = spec ? retire(config, spec) : config
 
-  // After the Beat Seq's own: one of several lanes has just become a Lanes of
-  // seq clips, still in steps
   fixSeqEvents(out, song?.beats)
+  fixPatternBanks(out)
 
   // ...and every clip of a Lanes named, which none was before 2026-10-01 (see
   // clips.withIds).  Last, so a clip the upgrades above made is named too.
@@ -1096,24 +985,48 @@ export function upgradeConfig(config, song) {
 
 // The session's undo, as it comes back after an update: what a step would put
 // back is a config like any other, and one saved before a class was retired
-// would add a component that no longer exists (see engine/History.js)
+// would add a component that no longer exists (see engine/History.js).  An
+// edit names where it lands, which a rename moves (see fixPatternBanks).
 export function upgradeSteps(undo) {
   for (const e of undo?.entries ?? [])
     for (const cmd of [...e.undo, ...e.redo ?? []])
       if (cmd[0] == 'add-comp' && cmd[1]?.config)
         cmd[1].config = upgradeConfig(cmd[1].config)
       else if (cmd[0] == 'load') upgradeGraph(cmd[1])
+      else if (cmd[0] == 'edit')
+        for (const op of [...cmd[1]?.patch ?? [], ...cmd[1]?.inverse ?? []])
+          bankPath(op)
 
   return undo
 }
 
 
-// Undo stacks, where a file was saved with them: the project's, a compound's
-// for its sub-editor, a panel editor's session.  Undo is the session's now and
-// no file carries it (see docs/Undo_and_Versions.md), so what an old one holds
-// is dropped rather than upgraded -- it was most of the file.
-function dropHistory(config) {
-  if (config?.data) delete config.data.history
+// A Piano Roll's and a Beat Seq's patterns were `patterns` and `pattern`;
+// they are banks, `banks` and `bank`, as every other holder's (Joseph,
+// 2026-11-07, see ui/banks.js).  Last: every step before it reads the old
+// names.
+const BANK_KEYS = {patterns: 'banks', pattern: 'bank'}
+
+function fixPatternBanks(config) {
+  const d = ['PianoRoll', 'BeatSeq'].includes(config?.type) && config.data
+  if (!d || !Array.isArray(d.patterns)) return
+
+  d.banks = d.patterns
+  d.bank  = d.pattern ?? 0
+  delete d.patterns
+  delete d.pattern
+}
+
+
+// ...and an edit's op that lands there: `['set', ['data', 'patterns', ...]]`,
+// or the whole of `data` set
+function bankPath(op) {
+  const path = op?.[1]
+  if (path?.[0] != 'data') return
+
+  if (BANK_KEYS[path[1]]) path[1] = BANK_KEYS[path[1]]
+  else if (path.length == 1 && Array.isArray(op[2]?.patterns))
+    fixPatternBanks({type: 'PianoRoll', data: op[2]})
 }
 
 
@@ -1122,8 +1035,6 @@ function dropHistory(config) {
 // renamed to follow.  A wire naming a port that went nowhere is left alone and
 // simply fails to connect (see ComponentGraph.addConnection).
 //
-// A Beat Seq in an old shape moves its ports the same way, retired or not, and
-// may DROP a wire outright (see seqMoves).
 export function upgradeGraph(graph, song) {
   if (!graph) return
 
@@ -1134,15 +1045,11 @@ export function upgradeGraph(graph, song) {
     const ports = portMoves(config)
     if (ports) moved.set(id, ports)
 
-    // Before the upgrade, which is what takes the old shape away
-    const seq = seqMoves(config)
-    if (seq) retired.set(id, seq)
-
     const next = upgradeConfig(config, song)
     if (next == config) continue
 
     graph.components[id] = next
-    retired.set(id, seq ?? RETIRED[config.type])
+    retired.set(id, RETIRED[config.type])
   }
 
   if (!retired.size && !moved.size) return

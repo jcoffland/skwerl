@@ -4,7 +4,8 @@ import MediaGallery from '../../../components/MediaGallery.vue'
 import editorKeys   from '../../editorKeys.js'
 import docEditor    from '../../docEditor.js'
 import mediaHolder  from '../../mediaHolder.js'
-import sampleBag, {sampleFields} from './sampleBag.js'
+import sampleBag from './sampleBag.js'
+import {sampleFields} from '../../../engine/sampleFile.js'
 import {elValue, elPort} from '../../../components/uiElement.js'
 import {barsOf}     from '../../../engine/clips.js'
 import {barBeats}   from '../../../engine/MusicalTime.js'
@@ -181,7 +182,7 @@ export default {
   //- the repeat lines out on the lane are one thing in both directions
   SampleEditor(v-if="editing", :audio="editing", :values="clip?.params",
     :loopRange="loopRange", :bag="clip", report, back, @back="$emit('close')",
-    @edit="onEdit", @params="onParams", @doc="onDoc", @live="onDocLive",
+    @doc="onDoc", @live="onDocLive",
     @browse="browsing = $event || 'open'", @msg="$root.message($event)")
 
   .sce-empty(v-else) {{empty}}

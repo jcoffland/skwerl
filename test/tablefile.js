@@ -56,10 +56,14 @@ check('...and not one refused', threw)
 
 
 // --- Sets -------------------------------------------------------------------
-// One document is written as the plain document it always was
-const plain = JSON.parse(wavetableFile([{name: 'X', frames: doc.frames}]))
-check('one document: the plain document', plain.wt == 1 && !plain.items &&
-  plain.frames.length == 2)
+// A set however many there are, one included (see engine/setFile.js) -- and a
+// plain document written before that still reads as one
+const one = JSON.parse(wavetableFile([{name: 'X', frames: doc.frames}]))
+check('one document: a set of one', one.wt == 3 && one.items.length == 1 &&
+  one.items[0].frames.length == 2)
+same('...and an old plain one reads as its item', itemsOf('s/Old.skwerl-wt',
+  bytes(JSON.stringify({wt: 1, frames: doc.frames}))).map(it => it.name),
+  ['Old'])
 
 // Anything else is a set: a document, a .wav's own bytes, a reference
 const wavBytes = wavFromDoc(doc, 512)
@@ -76,28 +80,32 @@ const [, carried] = wavetableOf('s/Set.skwerl-wt', bytes(set))
 check('a carried .wav reads as the file would', carried.size == 512 &&
   carried.data.length == 1024 &&
   carried.data.every((v, i) => v == w.data[i]))
-check('...and goes out as it came in', JSON.parse(set).items[1].wav ==
-  bytesToBase64(new Uint8Array(buf(wavBytes))))
+same('...and goes out as audio, as a sample set carries it',
+  JSON.parse(set).items[1].audio, {ext: '.wav',
+    data: bytesToBase64(new Uint8Array(buf(wavBytes)))})
 
 const unnamed = itemsOf('s/Kit.skwerl-wt',
   bytes(JSON.stringify({wt: 2, items: [{frames: doc.frames}, {src: 'x'}]})))
 same('an item with no name is named for the file', unnamed.map(it => it.name),
   ['Kit 1', 'Kit 2'])
 
-// Samples: one document plain, carrying its audio or not; a set otherwise
+// Samples: a set however many there are, a document carrying its audio or not
 const audio = {ext: '.wav', data: 'UklGRg=='}
-same('one sample document: plain', sampsFile([samp]), samp)
+const {samp: _, ...item} = samp
+same('one sample document: a set of one', sampsFile([samp]),
+  {samp: 4, items: [item]})
 const own = sampsFile([{...samp, audio}])
-check('...carrying its audio, still plain', own.samp == 2 && own.audio ==
-  audio && own.src === null)
-same('...and read back with it', sampsOf(JSON.stringify(own))[0].audio, audio)
+same('...carrying its audio', own.items[0],
+  {...item, src: null, audio})
+same('...and read back with it', sampsOf(own)[0].audio, audio)
 
-const sset = sampsFile([samp, {name: 'Kick', src: 'disk:sample/k.wav'},
-  {name: 'Hat', audio}])
-check('several: a set', sset.samp == 3 && sset.items.length == 3)
-same('...read back as written', sampsOf(JSON.stringify(sset)).map(it =>
-  [it.name, it.src ?? null, !!it.audio, !!it.regions]),
-[['X', 'disk:sample/x.wav', false, true], ['Kick', 'disk:sample/k.wav', false,
-  false], ['Hat', null, true, false]])
+const sset = sampsFile([samp, {name: 'Kick', src: 'disk:sample/k.skwerl-samp',
+  item: 2}, {name: 'Hat', audio}])
+check('several: a set', sset.items.length == 3)
+same('...read back as written, a reference into another set by its item',
+  sampsOf(sset).map(it => [it.name, it.src ?? null, it.item ?? 0, !!it.audio,
+    !!it.regions]),
+[['X', 'disk:sample/x.wav', 0, false, true], ['Kick',
+  'disk:sample/k.skwerl-samp', 2, false, false], ['Hat', null, 0, true, false]])
 
 done('tablefile')

@@ -4,6 +4,7 @@
 // sequence.  See docs/NES_Instrument.md.
 
 import {CPU} from './apu.js'
+import {setFile, itemsIn} from '../engine/setFile.js'
 
 
 // The NTSC frame: 29780.5 CPU cycles, 60.0988Hz
@@ -198,11 +199,12 @@ export function presetOf(doc) {
 }
 
 
-// Every preset a file holds: one, or a list of them as `presets`.  One with
-// no name is named `name`, the file's, and numbered where there are several.
+// Every preset a file holds, a set (see engine/setFile.js) -- or, written
+// before that, one preset or a list of them as `presets`.  One with no name is
+// named `name`, the file's, and numbered where there are several.
 export function presetsOf(doc, name = null) {
-  const list = Array.isArray(doc?.presets)
-    ? doc.presets.map(presetOf) : [presetOf(doc)]
+  const list = itemsIn(doc, d => Array.isArray(d?.presets) ? d.presets : [d])
+    .map(presetOf)
   if (!list.length) list.push(presetOf({}))
 
   return list.map((p, i) => p.name || !name ? p
@@ -210,13 +212,8 @@ export function presetsOf(doc, name = null) {
 }
 
 
-// A preset as a file, or a list of them as one file of banks -- one of one
-// as the preset alone
-export function nesFile(p) {
-  if (p.length == 1) p = p[0]
-  const doc = Array.isArray(p) ? {presets: p.map(presetOf)} : presetOf(p)
-  return JSON.stringify({nes: 2, ...doc}, null, 2) + '\n'
-}
+// A preset as a file, or a list of them as one file of banks: a set either way
+export const nesFile = p => setFile('nes', 3, [].concat(p).map(presetOf))
 
 
 // One sequence's place, per voice.  `pos` is the next step to play, -1 once

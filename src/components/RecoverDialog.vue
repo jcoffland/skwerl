@@ -1,12 +1,13 @@
 <script>
 import Dialog   from './Dialog.vue'
 import registry from '../engine/MediaRegistry.js'
-import {taken}  from '../engine/scratch.js'
+import {taken, accountScratch, copyScratch} from '../engine/scratch.js'
 
 
 // What was being worked on that no tab has open (see docs/Storage.md,
 // Scratch): a tab closed on unsaved work, a project left in another browser
-// window.  Picked, it is opened as it was, undo and all; kept 30 days.
+// window -- and, signed in, the account's from another browser, copied here
+// when picked.  Picked, it is opened as it was, undo and all; kept 30 days.
 export default {
   name: 'RecoverDialog',
   components: {Dialog},
@@ -29,17 +30,22 @@ export default {
 
 
     async load(except) {
-      const tabs = await taken()
-      this.list  = (await registry.store('user').scratches())
-        .filter(s => s.id != except && !tabs.has(s.id))
+      const [tabs, here, there] = await Promise.all([taken(),
+        registry.store('user').scratches(), accountScratch()])
+      this.list = [...here.filter(s => s.id != except && !tabs.has(s.id)),
+        ...there].sort((a, b) => b.touched - a.touched)
     },
 
 
     when: t => new Date(t).toLocaleString(),
 
 
-    pick(s) {
-      this.picked = s.id
+    async pick(s) {
+      try {this.picked = s.account ? await copyScratch(s.id) : s.id}
+      catch (e) {
+        return this.$root.alert({title: 'Recover',
+          message: `Could not fetch “${s.name}”: ${e.message}`})
+      }
       this.$refs.dialog.close()
     },
 
@@ -64,11 +70,13 @@ Dialog.recover-dialog(ref="dialog", v-help, icon="life-ring", title="Recover")
     tbody
       tr(v-for="s in list", :key="s.id")
         td.rd-name
-          a(@click="pick(s)") {{s.name}}
+          a(@click="pick(s)") {{s.name || 'Untitled'}}
           span(v-if="s.modified")  (unsaved)
+          span(v-if="s.account")  (from another browser)
         td {{when(s.touched)}}
         td
-          button(title="Delete this work", @click="drop(s)")
+          button(v-if="!s.account", title="Delete this work",
+            @click="drop(s)")
             .fa.fa-trash
 
   p(v-else) Loading…

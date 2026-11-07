@@ -72,7 +72,7 @@ async function loudLoad(graph) {
 {
   const graph = linked()
   for (const config of Object.values(graph.components))
-    check(`expandRefs resolves ${config.type}`, expandRefs(config) !== false)
+    check(`expandRefs resolves ${config.type}`, !expandRefs(config).length)
 
   const {e, said} = await loudLoad(graph)
   check('an expanded reference loads clean', !said.length, said[0] || '')
@@ -95,7 +95,7 @@ async function loudLoad(graph) {
   const graph = linked()
   graph.components.comp.data.graph.components.inner.ref.name = 'Nope'
   check('a missing library component is refused',
-    expandRefs(graph.components.comp) === false)
+    expandRefs(graph.components.comp).length == 1)
 }
 
 done('render')

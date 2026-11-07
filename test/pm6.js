@@ -29,10 +29,9 @@ function preset(fn) {
   return v
 }
 
-// A PM-6's data with a bank per preset, each file resolved as MediaResolve
-// hands it over, the first bank on show
-const doc = presets => ({banks: presets.map(() => ({src: 'x'})), bank: 0,
-  _banks: presets.map(p => ({_presets: [p]}))})
+// A PM-6's data with a bank per preset -- a bank IS its preset -- the first
+// on show
+const doc = presets => ({banks: presets, bank: 0})
 
 // Every operator at the given levels, OP1 first
 const levels = (v, ls) => ls.forEach((l, i) => v.ops[i].level = l)
@@ -416,8 +415,8 @@ console.log('a new document, after a note')
     gone < 1e-4, `${ringing.toFixed(3)} ${dying.toFixed(3)} ${gone}`)
   check('...and is not live after', !ctx.voices[0].live)
 
-  // A HELD note keeps the preset it started with through a switch, and takes
-  // an EDIT of it at once.  Told apart by pitch, on plain sines so a zero
+  // A HELD note keeps the BANK it started with through a switch, and takes an
+  // edit of that bank at once.  Told apart by pitch, on plain sines so a zero
   // crossing is a cycle: `up` is an octave higher.
   const sine = preset()
   const up   = preset(v => v.ops[0].coarse = 2)
@@ -430,20 +429,18 @@ console.log('a new document, after a note')
     return n * RATE / (20 * BLOCK)
   }
   run(50, 0)
-  pm.onEdit({data: doc([sine])})
+  pm.onEdit({data: doc([sine, up])})
   run(50, 1)
-  pm.onEdit({data: doc([up])})
+  pm.onEdit({data: {...doc([sine, up]), bank: 1}})
   const kept = hz()
-  pm.onEdit({data: {...doc([up]), _edit: 1}})
+  pm.onEdit({data: {...doc([up, up]), bank: 1}})
   const edited = hz()
-  check('a held note keeps its preset through a switch',
+  check('a held note keeps its bank through a switch',
     Math.abs(kept - 440) < 20, kept.toFixed(0))
   check('...and takes an edit of it', Math.abs(edited - 880) < 40,
     edited.toFixed(0))
 
-  // A stamp counts once: the same one again, with another preset, is a switch
-  pm.onEdit({data: {...doc([sine]), _edit: 1}})
-  check('...once per stamp', Math.abs(hz() - 880) < 40)
+  pm.onEdit({data: {...doc([sine, sine]), bank: 1}})
   run(50, 0)
   run(2, 1)
   check('the switch plays from the next note', Math.abs(hz() - 440) < 20)
@@ -458,15 +455,9 @@ console.log('a bank')
   check('the preset on show', pitch(play([a, b]).x) == 440)
   check('the bank input picks', pitch(play([a, b], {pick: 0.75}).x) == 880)
 
-  // A bank plays the preset it names in its file -- one of a DX7 dump's 32
-  const file = {banks: [{src: 'x', preset: 1}], bank: 0,
-    _banks: [{_presets: [a, b]}]}
-  check('a bank plays the preset it names', pitch(play([], {data: file}).x) ==
-    880)
-
-  // ...and an audition plays on the bank on show, its first preset
-  check('an audition plays on the bank on show',
-    pitch(play([], {data: {...doc([a]), _presets: [b, a]}}).x) == 880)
+  // A bank that holds no preset plays INIT VOICE rather than nothing
+  check('a bank of nothing plays', play([], {data: {banks: [{name: 'x'}],
+    bank: 0}}).x.some(v => v != 0))
 }
 
 done('pm6')

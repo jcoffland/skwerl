@@ -34,7 +34,6 @@ const {configFor} = await import(w('engine/faces.js'))
 const {hoistConfig} = await import(w('engine/CompoundMap.js'))
 const {OWNED}       = await import(w('engine/portConfig.js'))
 const {default: Patch} = await import(w('engine/Patch.js'))
-const {refConfig}      = await import(w('engine/Libraries.js'))
 const {default: editHost} = await import(w('ui/editHost.js'))
 
 const json = v => JSON.stringify(v)
@@ -1194,25 +1193,6 @@ const underscored = v => /"_/.test(json(v))
   await h.undo([''])
   check('put back, the hoist gives it its face again', canon(g) == was)
 }
-
-{
-  // A linked one is its reference and what the instance set on it
-  const g = graph()
-  const h = g.sink
-  const ref = {type: 'compound', ref: {lib: 'mine', name: 'Box'}, name: 'Box 2',
-    layout: {x: 1, y: 2, width: 4, height: 3},
-    inputs: {freq: {type: 'signal', min: 20, max: 20000, value: 300}},
-    outputs: {audio: {type: 'audio'}}, state: {}, ui: [{input: 'freq',
-      ui: 'knob', units: 'px', l: 0, t: 0, w: 40, h: 40}]}
-  g.command('add-comp', {id: 'r', config: ref})
-  g.sink.clear()
-  const full = JSON.parse(json(g.graph.components.r))
-  g.command('del-comp', 'r')
-
-  same('a linked compound keeps its reference and what it set',
-    h.entries.at(-1).undo[0][1].config, JSON.parse(json(refConfig(full))))
-}
-
 
 // ---- what the mirror records ------------------------------------------------
 // The caller's inverse, leaned both ways: a whole lane list remembered as the

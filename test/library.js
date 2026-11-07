@@ -90,10 +90,21 @@ console.log('\na document')
 
   const id = moved.id
   await s.remove('project', 'b/Lift.skwerl')
-  check('a remove leaves a tombstone',
-    !await s.get('project', 'b/Lift.skwerl') &&
-    s.locate(id)?.gone == 'b/Lift.skwerl')
+  check('a remove of what the account never had leaves nothing',
+    !await s.get('project', 'b/Lift.skwerl') && !s.locate(id) &&
+    !(await s.dirty()).some(r => r.id == id))
   same('...and its saves go', (await s.saves(id)).length, 0)
+
+  // ...and of what it has, a tombstone until it hears
+  const other = await s.get('project', 'c/Other.skwerl')
+  await s.clean(other.id, other.dirty)
+  await s.remove('project', 'c/Other.skwerl')
+  const [dead] = (await s.dirty()).filter(r => r.id == other.id)
+  check('a remove of what the account has leaves a tombstone',
+    dead?.gone == 'c/Other.skwerl' && 0 < dead.deleted && !s.locate(other.id))
+  await s.clean(dead.id, dead.dirty)
+  check('...gone once it has heard',
+    !(await s.dirty()).some(r => r.id == other.id))
 }
 
 
@@ -225,39 +236,11 @@ console.log('\nwhat the account has heard')
   await sent()
   const [w] = await s.versions('project', 'S.skwerl')
   await s.dropVersion('project', 'S.skwerl', w.stamp)
-  const buried = (await s.saves(rec.id, null, true)).find(r => r.dropped)
+  const buried = (await s.saves(rec.id, null, true)).find(r => r.deleted)
   check('one sent leaves a tombstone, to be sent', !!buried?.push &&
     !(await s.versions('project', 'S.skwerl')).length)
   await sent()
   same('...gone once it has', (await s.saves(rec.id, null, true)).length, 1)
-
-  await s.put('project', 'S.skwerl', '{"a":4}')
-  const head = (await s.get('project', 'S.skwerl')).head
-  await s.rewrite(rec.id, j => j.replace('4', '44'))
-  same('rewritten, a version not sent keeps its id',
-    (await s.get('project', 'S.skwerl')).head, head)
-  await sent()
-  same('...one sent', await s.rewrite(rec.id, j => j.replace('44', '5')), 1)
-  const now = await s.get('project', 'S.skwerl')
-  check('one sent becomes a new version, the old one buried',
-    now.head != head && (await s.saves(rec.id, null, true))
-      .some(r => r.id == head && r.dropped))
-  same('...read as it is now', await s.load('project', 'S.skwerl'), '{"a":5}')
-}
-
-
-console.log('\na holder written over, repaired')
-{
-  const s = fresh()
-  await s.addVersion('library', 'Lib/Pad', 100, () => '{"type":"compound"}')
-  await s.put('library', 'Lib/Pad', '{"version":"1.0","components":{}}')
-  const rec = await s.get('library', 'Lib/Pad')
-  await s.unhead(rec.id, true)
-  const now = await s.get('library', 'Lib/Pad')
-  check('a holder again, listed nowhere', now.holder && !now.head &&
-    !(await s.list('library')).files.length)
-  same('...its versions as they were', (await s.versions('library', 'Lib/Pad'))
-    .map(v => v.stamp), [100])
 }
 
 

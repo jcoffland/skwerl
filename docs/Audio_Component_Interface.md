@@ -1056,9 +1056,9 @@ one.  A reference stores only what the instance owns:
 ```
 
 What goes in it is `CompoundMap.faceOwn` and nothing else -- the same rule that
-decides what a local compound's save keeps, so the two cannot drift.  `inner` is
-its predecessor: projects written before element data lived on the face carry a
-map by leaf path, and `applyInner` still reads one.
+decides what a local compound's save keeps, so the two cannot drift.  `inner`,
+its predecessor (a map by leaf path), is no longer read: none was left
+(2026-11-07).
 
 The face, its size and the internals all come from the entry.  A linked instance
 is a black box: the UI holds its face alone -- what the worker publishes on it

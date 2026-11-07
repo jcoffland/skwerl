@@ -1,6 +1,7 @@
 import {slotsFor} from '../../algo/noteSched.js'
 import {isSteps, stepsToEvents} from '../seqSteps.js'
 import {NoteKind} from './NoteKind.js'
+import {itemsIn} from '../setFile.js'
 
 // A sequence: what a Beat Seq holds -- a one-row piano roll's pattern.  Events
 // with a velocity, a length, a pressure, a chance and a range, and no pitch at
@@ -51,12 +52,12 @@ export class SeqKind extends NoteKind {
 
   // A `.skwerl-seq` file's sequences, each one whole and safe to play: events,
   // or a row of steps as a Beat Seq used to hold them, read as the events it
-  // plays (see engine/seqSteps.js).  A file of one bare sequence is what a
-  // file of one used to be.  `beats` is the song's bar, which a row of steps
-  // needs to say how many bars it loops over.
+  // plays (see engine/seqSteps.js).  A set (see engine/setFile.js) -- or,
+  // written before that, `{patterns}`, or one bare sequence.  `beats` is the
+  // song's bar, which a row of steps needs to say how many bars it loops over.
   static patternsOf(file, beats = 4) {
-    const list = Array.isArray(file?.patterns) ? file.patterns
-      : 0 < file?.steps || Array.isArray(file?.notes) ? [file] : []
+    const list = itemsIn(file, f => Array.isArray(f?.patterns) ? f.patterns
+      : 0 < f?.steps || Array.isArray(f?.notes) ? [f] : [])
 
     return list.map(p => SeqKind.clean(isSteps(p)
       ? stepsToEvents({div: file?.div, ...p}, beats) : p))

@@ -1,12 +1,9 @@
 // Six PM operators on the DX7's 32 algorithms, playing DX7 presets
-// (docs/PM6.md).  A preset is a document, not ports, held in BANKS as a
-// Wavetable holds its tables: `data.banks[i]` names a file by `src` and which
-// of its presets it plays by `preset`, and MediaResolve pushes each file's
-// presets as `_banks[i]._presets`.  A bank with no file plays INIT VOICE.
-// `data.bank` is the one on show, which plays unless the `bank` input picks
-// another per note.  `_presets` on the bag itself is an audition, or the
-// editor's edit, of the bank on show: its first preset plays there until the
-// next resolve clears it.
+// (docs/PM6.md).  A preset is a document, not ports, held in BANKS: each bank
+// IS a preset, the project's own copy (see engine/carry.js), as an NES
+// Instrument's are.  A bank that is not one plays INIT VOICE.  `data.bank` is
+// the one on show, which plays unless the `bank` input picks another per
+// note.
 //
 // The arithmetic is msfa's (algo/dx7.js).  As in msfa each operator renders a
 // run of samples before the next, in the DX7's order from OP6 down, so an
@@ -18,6 +15,9 @@
 import {FREQ, GATE, VEL} from '../engine/note.js'
 import {initPreset}      from '../algo/SyxFile.js'
 import {bankAt}          from '../algo/util.js'
+
+// What a bank that holds no preset plays
+const INIT = initPreset()
 import {N, ALGORITHMS, OUT_ADD, isCarrier, scaleOut, scaleVelocity, scaleRate,
   scaleLevel, opPitch, Env, PitchEnv, Lfo, PITCH_SENS, AMP_SENS, lfoDepth}
   from '../algo/dx7.js'
@@ -109,19 +109,16 @@ export default class PM6 {
       // with the input: a compound face resolves a ref against inputs first.
       state: {preset: {}},
 
-      data: {banks: [{src: null, name: 'INIT'}], bank: 0},
+      data: {banks: [initPreset()], bank: 0},
     }
   }
 
 
-  // A HELD note keeps the preset it started with: another one takes over at
-  // the next note, since switching under a sounding note is a lurch into a
-  // different sound halfway through it.  Unless the change is an EDIT of the
-  // preset it plays, which the editor marks with a fresh `_edit` stamp so a
-  // held key hears it (see components/Pm6Editor.hear): then it moves onto the
-  // edited preset at once -- pitches, algorithm, feedback and depths -- and
-  // its EGs carry on where they are.  A stamp counts once: the config is not
-  // written here, since it rides back to the UI whole (the add-comp echo).
+  // A HELD note keeps the BANK it started with: another one takes over at the
+  // next note, since switching under a sounding note is a lurch into a
+  // different sound halfway through it.  An edit of the preset it plays it
+  // hears at once -- pitches, algorithm, feedback and depths -- and its EGs
+  // carry on where they are.
   //
   // A released note takes neither.  Its EGs hold the old document's levels, and
   // its modulators need not be done when its carriers are -- one holding a
@@ -132,21 +129,17 @@ export default class PM6 {
   onEdit(config) {
     const data   = config.data || {}
     const banks  = data.banks?.length ? data.banks : [{}]
-    const edit   = data._edit != null && data._edit !== this.edited
-    this.edited  = data._edit
 
-    // A preset per bank, the one it names in its file
-    this.presets = banks.map((b, i) =>
-      data._banks?.[i]?._presets?.[b.preset | 0] ?? initPreset())
+    // A preset per bank, the bank itself
+    this.presets = banks.map(b => b?.ops ? b : INIT)
     this.shown   = Math.min(banks.length - 1, Math.max(0, data.bank | 0))
-    if (data._presets?.length) this.presets[this.shown] = data._presets[0]
 
     for (let vo = 0; vo < this.plays.length; vo++) {
       if (this.fade[vo]) continue
 
       if (!this.sounding(vo)) this.plays[vo] = null
       else if (this.gate[vo] <= 0) this.fade[vo] = 1
-      else if (edit) {
+      else {
         this.plays[vo] = this.presets[Math.min(this.pIdx[vo],
           this.presets.length - 1)]
         this.prepare(vo)

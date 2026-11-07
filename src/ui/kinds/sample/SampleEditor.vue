@@ -35,7 +35,7 @@ import RegionEdit from './RegionEdit.vue'
 import feederURL from '../../../engine/PagedFeeder.js?worker&url'
 import RingBuffer from '../../../engine/RingBuffer.js'
 import {RING}     from '../../../engine/sampleBlock.js'
-import {DEFAULTS, paramsOf, trimParams, applyParams, renderParams,
+import {DEFAULTS, paramsOf, applyParams, renderParams,
   levelAt, isDefault, curveFor} from '../../../algo/sampleParams.js'
 import {sampOf, extentOf, fxOf, trimFx, isPlain, endOf, eraseIn, keepIn,
   splitAt, byId, copyIn, pasteIn, collapseIn, repeatIn, fxIn, docAt, readsAt,
@@ -46,7 +46,8 @@ import {sampOf, extentOf, fxOf, trimFx, isPlain, endOf, eraseIn, keepIn,
 import {sampsFile, carrySamp} from '../../../engine/sampleFile.js'
 import SampleSource, {regionsOf} from '../../../engine/SampleSource.js'
 import SampleWindow from '../../../algo/SampleWindow.js'
-import {EDIT_SECONDS} from '../../../engine/samplePages.js'
+import {EDIT_SECONDS, openPaged as pagedWindow, closeSample}
+  from '../../../engine/samplePages.js'
 import {freezeDoc}  from '../../../engine/freeze.js'
 import {onsetsIn}   from '../../../algo/onsets.js'
 import {SAMP} from '../../../engine/mediaFormats.js'
@@ -103,6 +104,15 @@ const PAGED_OFF = new Set(['cut', 'pitch', 'stretch'])
 const PAGED_SEL = selTables(SAMPLE_MODES.filter(m => !PAGED_OFF.has(m.id)),
   m => SAMPLE_MODES.indexOf(m) + 1)
 
+// ...and with a DOCUMENT over the pages a cut splits a region like any other:
+// only what renders stays off (see engine/sampleDoc.needsFreeze)
+const DOC_PAGED_OFF = new Set(['pitch', 'stretch'])
+const DOC_PAGED_SEL = selTables(
+  SAMPLE_MODES.filter(m => !DOC_PAGED_OFF.has(m.id)),
+  m => SAMPLE_MODES.indexOf(m) + 1)
+
+let feeds = 0     // a name for each editor's window over the pages
+
 // What was left set last time, or the default.  The one place this editor
 // reaches localStorage (see components/panelState.js, which does the same for
 // the bottom panel).
@@ -140,7 +150,9 @@ export default {
     // ...or audio already in hand, which the host owns: {name, chans, rate}.
     // A Sampler's buffer is its base with its edit list replayed onto it, so
     // the host is the one that can change it -- this reports what was done and
-    // waits to be handed the result (see SampleFace).
+    // waits to be handed the result (see SampleFace).  Or, from a host for a
+    // file too long for it to hold, that file: {name, uri, sec}, read here as
+    // a `clip` is (see sampleBag.sampleBuf).
     audio:  {type: Object, default: null},
     // What the host has those values set to, where it keeps them itself
     values: {type: Object, default: null},
@@ -183,7 +195,7 @@ export default {
   // the slip are the document's too, and an emit that named only the regions
   // dropped both -- which read as the play region refusing to be moved
   // (Joseph, 2026-09-22).
-  emits: ['msg', 'edit', 'params', 'browse', 'loop-range', 'doc', 'live',
+  emits: ['msg', 'browse', 'loop-range', 'doc', 'live',
     'back', 'root', 'saved', 'edit-part'],
 
 
@@ -284,7 +296,7 @@ export default {
     // to edit.  Built from the FILE's own length, which is the one thing a
     // document does not carry (see sampleDoc.sampOf).
     sampleDoc() {
-      return this.bag && !this.paged && this.fileLen
+      return this.bag && this.fileLen
         ? sampOf(this.bag, {secs: this.fileLen / this.rate, rate: this.rate,
           spb: this.spb})
         : null
@@ -298,7 +310,10 @@ export default {
     spb() {return spbOf(this.$root.bpm, this.beats)},
     bar() {return Math.max(1, this.spb * this.rate)},
 
-    fileLen() {return this.doc?.chans?.[0]?.length ?? 0},
+    fileLen() {
+      return this.paged ? this.paged.store.length
+        : this.doc?.chans?.[0]?.length ?? 0
+    },
 
     // The committed document as one value, which is what a rebuild keys off and
     // what a held commit retires on (see engine/sampleDoc.docKey, emitDoc)
@@ -331,7 +346,7 @@ export default {
     // ...and in frames, which is what a view and a reader both work in
     regions() {
       return this.liveDoc
-        ? regionsOf(this.liveDoc, this.rate, this.fileWin())
+        ? regionsOf(this.liveDoc, this.rate, this.levelWin())
         : null
     },
 
@@ -409,6 +424,8 @@ export default {
     // Fixed for the life of the document, so this one can be read off it
     rate()    {return this.doc?.rate ?? 48000},
     name()    {return this.audio?.name ?? this.clip?.name ?? 'sample'},
+    // The file this reads itself, where it is not handed the samples
+    file()    {return this.audio?.chans ? null : this.audio ?? this.clip},
 
     // A paged clip is edited by describing it, so cuts, trims and levels are
     // all there.  What is not is anything that has to RENDER samples -- a
@@ -545,7 +562,14 @@ export default {
 
     // The tool dropdown, and what it says it is.  A tool that cannot run here
     // is not in it (see PAGED_OFF); the rest keep their digits.
-    toolSel() {return this.paged ? PAGED_SEL : SAMPLE_SEL},
+    toolSel() {
+      return !this.paged ? SAMPLE_SEL : this.sampleDoc ? DOC_PAGED_SEL
+        : PAGED_SEL
+    },
+    // ...and what is not in it
+    toolsOff() {
+      return !this.paged ? null : this.sampleDoc ? DOC_PAGED_OFF : PAGED_OFF
+    },
 
     toolTip() {
       const t = SAMPLE_MODES.find(m => m.id == this.tool)
@@ -794,6 +818,7 @@ export default {
   beforeUnmount() {
     this.stopAudition()
     this.stop()
+    if (this.pageFeed) closeSample(this.pageFeed)
     this.feed?.postMessage({close: true})
     this.feed?.terminate()
     this.ctx?.close()
@@ -862,7 +887,7 @@ export default {
       // Handed over already decoded, by a host that owns it.  There is no clip
       // to read behind it -- a Sampler's buffer is not a file (see SampleFace)
       // -- so this is the whole of the load.
-      if (this.audio) {
+      if (this.audio?.chans) {
         // Raw: it is the host's reactive state, and a proxy over the window
         // is one the feed cannot be posted (see openFeed)
         const {chans, rate, win} = toRaw(this.audio)
@@ -882,12 +907,12 @@ export default {
       this.busy = 'Reading'
 
       try {
-        const blob = await blobOf(this.clip.uri)
+        const blob = await blobOf(this.file.uri)
 
         // Asked of the file rather than of the library: a recording knows how
         // long it is and a sample file does not say, and the difference
         // between those two matters here more than anywhere else
-        if (EDIT_SECONDS < await this.seconds(this.clip.uri))
+        if (EDIT_SECONDS < await this.seconds(this.file.uri))
           return this.openPaged()
 
         this.busy = 'Decoding'
@@ -919,7 +944,7 @@ export default {
     // Sampler decides the same question with).  A container nothing here can
     // read answers zero, and falls back to what was recorded.
     async seconds(uri) {
-      return await clipSeconds(uri) || this.clip?.sec || 0
+      return await clipSeconds(uri) || this.file?.sec || 0
     },
 
 
@@ -927,7 +952,7 @@ export default {
     // hours to decode and gigabytes to write -- so it is only done once and
     // the next open of the same clip finds it already there.
     async openPaged() {
-      const uri = this.clip.uri
+      const uri = this.file.uri
 
       try {
         const {store} = await cacheOf(uri)
@@ -942,7 +967,7 @@ export default {
 
         this.caching = 0
         this.paged   = markRaw({key, store: held})
-        if (PAGED_OFF.has(this.tool)) this.tool = 'pointer'
+        if (this.toolsOff.has(this.tool)) this.tool = 'pointer'
         this.doc     = markRaw(doc)
         this.source  = markRaw(source)
 
@@ -980,19 +1005,30 @@ export default {
     // file's window -- which is the same memory the editor holds, so opening one
     // copies nothing (see sampleBag.sampleBuf).  Again whenever that window is
     // replaced, which is a new file under the same document.
-    openFeed() {
+    //
+    // A document over a paged clip is read through a window over its pages,
+    // kept filled as the reads miss -- the one a Sampler plays a long sample
+    // through (see samplePages.openPaged) -- so its regions are heard exactly
+    // as a short one's are.
+    async openFeed() {
       if (!this.feed) return
 
-      if (this.paged)
+      const doc = this.sampleDoc
+      if (this.paged && !doc)
         return this.feed.postMessage({open: {key: this.paged.key,
           ring: this.ring, pieces: this.doc.plain}})
 
-      const doc = this.sampleDoc
-      const win = this.fileWin()
+      if (this.paged) {
+        this.pageFeed ??= `editor-${++feeds}`
+        this.pageWin  ??= markRaw(await pagedWindow(this.file.uri,
+          this.pageFeed))
+      }
+
+      const win = this.paged ? this.pageWin : this.fileWin()?.desc
       if (!doc || !win) return
 
-      this.feed.postMessage({open: {win: win.desc, rate: this.rate,
-        ring: this.ring, doc: plain(doc), frozen: this.frozenOf(doc)}})
+      this.feed.postMessage({open: {win, rate: this.rate, ring: this.ring,
+        doc: plain(doc), frozen: this.frozenOf(doc)}})
     },
 
 
@@ -1000,7 +1036,7 @@ export default {
     // sounding goes on and the edit is heard as soon as what is queued is
     // through (see DocFeed)
     sendDoc(doc = this.sampleDoc) {
-      if (!this.feed || !doc || this.paged) return
+      if (!this.feed || !doc || this.paged && !this.pageWin) return
 
       // Plain: the document is read off the host's reactive bag, and a Proxy
       // cannot be cloned (see engine/guardProxy.js).  A page of numbers.
@@ -1010,7 +1046,9 @@ export default {
 
     // The regions a document wants rendered for a vocoder, which the feed and
     // a measurement both read (see engine/freeze.js)
-    frozenOf(doc) {return freezeDoc(doc, this.doc.chans, this.rate)},
+    frozenOf(doc) {
+      return this.paged ? null : freezeDoc(doc, this.doc.chans, this.rate)
+    },
 
 
     // A document over these samples, keeping where the view and the markers
@@ -1239,6 +1277,18 @@ export default {
     // and what the feed plays a document out of.  Held against the channels it
     // was built over, since building one copies them -- which a host that hands
     // its own over saves (see load).  Shared, so the feed reads it as it is.
+    // What a region's level is measured against: the file's window, or a
+    // paged clip's envelope, which is what its normalize reads anyway (see
+    // PagedDoc.level, SampleSource.level)
+    levelWin() {
+      if (!this.paged) return this.fileWin()
+
+      const level = this.doc.level(this.source?.levels)
+      return {chans: 1,
+        peak: (ch, from, n) => pieceEdit.peakOf(this.doc, from, n, level)}
+    },
+
+
     fileWin() {
       const chans = this.doc?.chans
       if (!chans?.length || this.paged) return null
@@ -1397,8 +1447,9 @@ export default {
 
 
     // Every action names what it DID -- `fade, 4800 long, at 100` -- and not
-    // the samples it produced.  That is what a Sampler keeps and replays onto
-    // its base (see sampleEdit.compile), and it is what the undo entry says here.
+    // the samples it produced, which is what the undo entry says.  Only a file
+    // edited here on its own comes this way: with a document every action is
+    // a change to its regions (see reverse, del).
     run(desc) {
       // Only the stretch changes the length, so undoing it is all it takes to
       // get from what is on screen back to where the base keeps its samples
@@ -1406,8 +1457,6 @@ export default {
       const {start, end} = this.range
       const full = {at: Math.round(start * to),
         len: Math.round((end - start) * to), ...desc}
-
-      if (this.report) return this.$emit('edit', full)
 
       // Same descriptions, two documents: one rewrites samples, the other
       // rewrites the list of extents over them (see pieceEdit.js)
@@ -1776,7 +1825,7 @@ export default {
 
       if (0 <= i && i < SAMPLE_MODES.length && !ctrlKey(e) && !typing(e.target)) {
         e.preventDefault()
-        if (this.paged && PAGED_OFF.has(SAMPLE_MODES[i].id)) return
+        if (this.toolsOff?.has(SAMPLE_MODES[i].id)) return
         this.tool = SAMPLE_MODES[i].id
         this.pending = this.dragFrom = null
         this.note = ''
@@ -1955,8 +2004,6 @@ export default {
       // purpose (see sampleParams.levelAt) -- and at this moment those are the
       // same values, so leaving it alone is what makes the commit silent.
       // Snapping it to unity was a step in the signal, on every release.
-      if (this.report) return this.$emit('params', trimParams(next))
-
       this.doc.do({op: 'params', params: next}, desc)
       this.refresh()
 
@@ -2947,7 +2994,7 @@ export default {
       const store = this.doc.store
       const src   = this.paged
         ? streamPieces(store.bits < 32 ? await openSource(await blobOf(
-          this.clip.uri)) : null, store, this.doc, from, to)
+          this.file.uri)) : null, store, this.doc, from, to)
         : this.sampleDoc ? this.docStream(from, to)
         : streamChans(this.out, from, to)
 
@@ -2986,6 +3033,14 @@ export default {
     async saveTo(dest, from, to) {
       this.browsing = null
       if (to <= from) return this.$emit('msg', 'Nothing to save')
+
+      // Its regions would have to be read over pages that arrive as they are
+      // asked for, which only an offline render waits on (see RenderWorker):
+      // written from here it would be the plain file, regions and all ignored
+      if (this.paged && this.sampleDoc)
+        return this.$root.alert({title: 'Save audio',
+          message: 'A sample this long is written with its edits by a song ' +
+            'render, not from here yet.'})
 
       const prog = this.$refs.progress
       const fmt  = dest.format
@@ -3054,7 +3109,7 @@ export default {
       try {
         const doc = sampFile(this.sampleDoc)
         const uri = await saveMediaTo({type: 'SampleDoc',
-          data: this.carry ? sampsFile([await carrySamp(doc)]) : doc}, dest)
+          data: sampsFile([this.carry ? await carrySamp(doc) : doc])}, dest)
         this.$emit('saved', uri)
 
         return this.settleSave(uri)
@@ -3329,7 +3384,7 @@ export default {
     :menu="regionMenu()", @select="onMenuPick")
 
   RegionEdit(v-if="editOn", ref="edit", :regions="editing()",
-    @apply="onRegionEdit")
+    :render="canRender", @apply="onRegionEdit")
 
   //- The one save dialog, with a control of this editor's own in its footer:
   //- how much of the clip to write.  The footer draws it and this owns what it

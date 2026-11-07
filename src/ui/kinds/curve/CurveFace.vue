@@ -182,13 +182,14 @@ export default {
     // What a library curve replaces (see mediaHolder): the shape, and nothing
     // else -- the timing is the patch's, not the file's.
     //
-    // Its FRAMES where the file has them, so a curve authored as an expression
-    // arrives as one and can go on being edited as one; its polyline otherwise,
-    // which is what an older file and a foreign writer carry (see
-    // frameDoc.docFile, which writes both for exactly that reason).
+    // Its FRAMES where the file has them -- a curve file, or a wavetable set's
+    // first item -- so a curve authored as an expression arrives as one and can
+    // go on being edited as one; its polyline otherwise, which is what an older
+    // file and a foreign writer carry.
     async mediaData(uri) {
       try {
-        const {frames, points} = await registry.json(uri)
+        const file = await registry.json(uri)
+        const {frames, points} = file.items?.[0] ?? file
         if (frames?.length) return {frames}
 
         return points?.length ? {frames: this.shapeOf(points)} : null

@@ -26,6 +26,12 @@ import SampleWindow from '../algo/SampleWindow.js'
 // four of them, these and the one playing -- 170ms at 48k
 const AHEAD = 3
 
+// ...and how far ahead a window over PAGES is asked to be filled: a second, as
+// a Sampler asks (see Sampler.LEAD).  A long clip is read through the window
+// its regions play over, and the page worker fills only what is wanted (see
+// samplePages.openPaged, SampleWindow.want).
+const LEAD = 1
+
 export default class DocFeed extends RingFeed {
   // `win` a window descriptor, `doc` the document as the editor holds it
   constructor(win, rate, ring, doc, frozen = null) {
@@ -62,6 +68,7 @@ export default class DocFeed extends RingFeed {
 
   read(pos, take) {
     const ch = this.chans
+    if (!this.win.held) this.src.want(pos, pos + take + LEAD * this.rate)
 
     for (let i = 0; i < take; i++)
       for (let c = 0; c < ch; c++)

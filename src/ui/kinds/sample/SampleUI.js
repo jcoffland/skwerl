@@ -1,11 +1,10 @@
-import {shallowReactive} from 'vue'
 import {KINDS} from '../../../engine/kinds/index.js'
-import preview from '../../../engine/mediaPreview.js'
+import preview, {previewNow} from '../../../engine/mediaPreview.js'
 import {sentPeaks, sentSamples} from '../../../engine/MediaResolve.js'
 import {sampOf, playOf, spbOf, sampFile} from '../../../engine/sampleDoc.js'
 import {regionsOf} from '../../../engine/SampleSource.js'
 import {fadeGain} from '../../../algo/sampleParams.js'
-import {sampleFields} from './sampleBag.js'
+import {sampleFields, sampsFile} from '../../../engine/sampleFile.js'
 import {barsOf} from '../../../engine/clips.js'
 import {ClipUI}    from '../ClipUI.js'
 import T from '../../theme.js'
@@ -16,28 +15,11 @@ import T from '../../theme.js'
 // fetched for something that is not in the config yet.
 //
 // The library already builds a picture for every kind it has, memoized for the
-// session and cached in the store, so nothing new is decoded here at all (see
-// engine/mediaPreview.js).
-//
-// Reactive because a painter is not.  The first read misses, starts the fetch
-// and draws nothing; the write brings back every view holding that uri, through
-// whatever computed built its lanes.  Shallow on purpose -- the peaks are a
-// typed array and a deep proxy over one would be read a pixel at a time.
-//
-// A failure is remembered rather than retried, as a missing file is everywhere
-// else; a reload tries again (see MediaResolve.load).
-const shown = shallowReactive(new Map())      // uri -> preview, or null
-
-export function clipArt(uri) {
-  if (!uri) return null
-  if (shown.has(uri)) return shown.get(uri)
-
-  shown.set(uri, null)
-  preview(uri).then(p => shown.set(uri, p ?? null))
-    .catch(e => console.log(`Cannot show ${uri}: ${e.message}`))
-
-  return null
-}
+// session and cached in the store, so nothing new is decoded here at all --
+// and asked synchronously, reactive because a painter is not: the first read
+// misses and draws nothing, and the preview landing brings back every view
+// holding that uri (see engine/mediaPreview.previewNow).
+export const clipArt = previewNow
 
 
 // The waveform of the audio this clip plays
@@ -272,7 +254,7 @@ export class SampleUI extends ClipUI {
   static save   = 'SampleDoc'   // the document, never the audio -- see Bounce
 
   // The document as its file: trimmed, and nothing about the clip it sits on
-  static saveData(clip) {return sampFile(clip)}
+  static saveData(clip) {return sampsFile([sampFile(clip)])}
 
   // THE AUDIO ITSELF, where this clip is in the config: the envelope of the
   // very arrays that went to the DSP, edits and values and all (see

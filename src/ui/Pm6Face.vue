@@ -69,7 +69,7 @@ export default {
     load(uris, name) {
       this.browsing = false
       this.keepAudition()
-      this.loadFiles(uris, name)
+      this.loadFiles(uris)
     },
   },
 }

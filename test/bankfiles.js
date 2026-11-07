@@ -110,8 +110,8 @@ console.log('NES Instrument')
   check('...the same presets', nesFile(back) == nesFile(list))
 
   const one = await h.readBanks([await saved(h, [lead], 'nes/One')])
-  check('one, as the plain preset', one.length == 1 &&
-    !JSON.parse(await registry.text('user:nes/nes/One.skwerl-nes')).presets)
+  check('one, as a set of one', one.length == 1 && JSON.parse(
+    await registry.text('user:nes/nes/One.skwerl-nes')).items.length == 1)
 }
 
 
@@ -125,7 +125,7 @@ console.log('Piano Roll')
     {name: 'Down', notes: [{t: 0, dur: 1, vel: 0.75, note: 67},
       {t: 4, dur: 2, vel: 0.25, note: 55}], play: {from: 0, bars: 2}}]
   const h = hostOf(NoteEditor, {comp: {type: 'PianoRoll',
-    data: {patterns: pats, pattern: 0}}, ui: {}})
+    data: {banks: pats, bank: 0}}, ui: {}})
 
   const back = await h.readBanks([await saved(h, pats, 'midi/Two')])
   check('a track a pattern', back.length == 2)
@@ -147,7 +147,7 @@ console.log('Beat Seq')
     {name: 'Hat', notes: [{t: 0.5, dur: 0.25, vel: 0.8, chance: 0.5}],
       play: {from: 0, bars: 1}}]
   const h = hostOf(SeqEditor, {comp: {type: 'BeatSeq',
-    data: {patterns: pats, pattern: 0}}, ui: {}})
+    data: {banks: pats, bank: 0}}, ui: {}})
 
   const back = await h.readBanks([await saved(h, pats, 'seq/Kit')])
   same('every sequence, named and as written', back, pats)
@@ -171,7 +171,7 @@ console.log('Distortion')
 }
 
 
-// --- Wavetable: references ---------------------------------------------------
+// --- Wavetable: copies, of a document or a .wav's audio ----------------------
 console.log('Wavetable')
 {
   const tableBank = await load('ui/tableBank.js')
@@ -188,21 +188,20 @@ console.log('Wavetable')
     .map(it => Object.keys(it).sort().join('+')), ['name+src', 'name+src',
     'frames+name'])
   const back = await h.readBanks([refs])
-  same('...read back carried: audio by hash, a document copied, the default ' +
-    'the copy of the set`s', back.map(b => [sort(b.src), b.name,
-      b.item ?? null]), [['blob', 'Saw', null], ['doc', 'Shape', null],
-      ['doc', 'default', 2]])
+  same('...read back as copies: audio by hash, a document`s frames',
+    back.map(b => [sort(b.src), b.name, !!b.frames]), [['blob', 'Saw', false],
+      [null, 'Shape', true], [null, 'default', true]])
   same('...the audio the file`s', back[0].src, `blob:${await blobHash(
     await registry.raw(wav))}`)
 
   const carried = await saved(h, list, 'Carried', {carry: true})
   same('carried: what they refer to, in the file', JSON.parse(
     await registry.text(carried)).items.map(it => Object.keys(it).sort()
-    .join('+')), ['name+wav', 'frames+name', 'frames+name'])
-  same('...read back as its audio and items of the copy of it',
+    .join('+')), ['audio+name', 'frames+name', 'frames+name'])
+  same('...read back as its audio and copies of its documents',
     (await h.readBanks([carried])).map(b => [sort(b.src), b.name,
-      b.item ?? null]), [['blob', 'Saw', null], ['doc', 'Shape', 1],
-      ['doc', 'default', 2]])
+      !!b.frames]), [['blob', 'Saw', false], [null, 'Shape', true],
+      [null, 'default', true]])
 
   const was = [...await readWavetable(wav), ...await readWavetable(wt)]
   const now = (await readWavetable(carried)).slice(0, 2)
@@ -249,7 +248,7 @@ console.log('Sampler')
 }
 
 
-// --- PM-6: references, saved as the presets themselves ----------------------
+// --- PM-6: copies of presets, saved as the presets themselves ---------------
 console.log('PM-6')
 {
   const pm6Bank = await load('ui/pm6Bank.js')
@@ -259,17 +258,17 @@ console.log('PM-6')
   const h    = banked(pm6Bank, [])
   const list = [...await h.readBanks([file]), {src: null, name: 'INIT'}]
 
-  same('a file of several: a bank a preset of one copy, named as it is',
-    list.slice(0, 3).map(b => [sort(b.src), b.src == list[0].src, b.name,
-      b.preset]), presets.map((p, preset) => ['doc', true, p.name, preset]))
+  same('a file of several: a bank a copy of each preset, named as it is',
+    list.slice(0, 3).map(b => [b.name, b.algorithm, 'src' in b]),
+    presets.map(p => [p.name, p.algorithm, false]))
 
   const out = await saved(h, [list[2], list[0], list[3]], 'Mine')
   same('saved as the presets themselves', (await readPresets(out))
     .map(p => [p.name, p.algorithm]),
   [['PAD', 5], ['BRASS', 3], ['INIT VOICE', initPreset().algorithm]])
-  same('...read back as banks of a copy of it',
-    (await h.readBanks([out])).map(b => [sort(b.src), b.name, b.preset]),
-    [['doc', 'PAD', 0], ['doc', 'BRASS', 1], ['doc', 'INIT VOICE', 2]])
+  same('...read back as copies of them',
+    (await h.readBanks([out])).map(b => [b.name, b.algorithm]),
+    [['PAD', 5], ['BRASS', 3], ['INIT VOICE', initPreset().algorithm]])
 }
 
 

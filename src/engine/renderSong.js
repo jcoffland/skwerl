@@ -47,7 +47,7 @@ function prepare(project) {
     connections: project.connections})
 
   for (const config of Object.values(graph.components || {}))
-    if (!expandRefs(config))
+    if (expandRefs(config).length)
       throw new Error('Missing library component')
 
   return graph

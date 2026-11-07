@@ -74,6 +74,9 @@ export default {
     // The regions being edited, and their ids.  A list, because the dialog acts
     // on the selection like everything else does.
     regions: {type: Array, default: () => []},
+    // Whether what renders is on offer: not for a clip on disk, where there is
+    // nowhere for hours of new samples to go (see engine/sampleDoc.needsFreeze)
+    render:  {type: Boolean, default: true},
   },
 
   emits: ['apply'],
@@ -86,7 +89,9 @@ export default {
 
 
   computed: {
-    ALGOS()   {return ALGOS},
+    ALGOS()   {
+      return this.render ? ALGOS : ALGOS.filter(a => a.id == 'resample')
+    },
 
     one()  {return this.regions.length == 1},
     many() {return 1 < this.regions.length},

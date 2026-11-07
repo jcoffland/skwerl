@@ -1,3 +1,4 @@
+import {shallowReactive} from 'vue'
 import registry, {parse, format, isWaveDoc, isSampleDoc} from './MediaRegistry.js'
 import {unpackProject, unpackLibrary} from './projectFile.js'
 import {context} from './mediaAudio.js'
@@ -31,7 +32,12 @@ const TCOL = 128   // ...and samples per frame
 // this whenever a preview's contents change and stale ones are rebuilt.
 const VERSION = 9
 
-const memo = new Map()   // uri -> Promise<preview>
+// uri -> {got: Promise<preview>, now: the preview once it is here, failed}.
+// Reactive, for a painter asking synchronously (see previewNow): an entry is
+// REPLACED as it lands, which is what brings back every view holding that uri.
+// Shallow on purpose -- the peaks are a typed array and a deep proxy over one
+// would be read a pixel at a time.
+const memo = shallowReactive(new Map())
 
 
 // Peak envelope of mono-summed audio, as interleaved min/max pairs
@@ -321,12 +327,29 @@ async function make(uri, kind, path, item = 0) {
 // store keeps the file's own preview only.
 export default function preview(uri, item = 0) {
   const key = item ? `${uri}@${item}` : uri
-  let hit = memo.get(key)
-  if (hit) return hit
+  const hit = memo.get(key)
+  if (hit && !hit.failed) return hit.got
 
-  memo.set(key, hit = build(uri, item).catch(e => {memo.delete(key); throw e}))
+  const got = build(uri, item)
+  const was = () => memo.get(key)?.got == got
+  memo.set(key, {got, now: null})
+  got.then(now => was() && memo.set(key, {got, now: now ?? null}),
+    () => was() && memo.set(key, {got, now: null, failed: true}))
 
-  return hit
+  return got
+}
+
+
+// ...as it stands, for a painter: null until it is here, the fetch started
+// on the first ask.  A failure stays null until something asks for it again
+// through `preview`, so a missing file is not fetched on every repaint.
+export function previewNow(uri) {
+  if (!uri) return null
+  const hit = memo.get(uri)
+  if (hit) return hit.now
+
+  preview(uri).catch(e => console.log(`Cannot show ${uri}: ${e.message}`))
+  return null
 }
 
 

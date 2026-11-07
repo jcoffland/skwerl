@@ -815,8 +815,7 @@ export default {
     clipText() {
       const clip = extract(this.graph, this.selection)
       try {
-        writeTables(clip, {blob: hash => carried.blobs.info.get(hash),
-          doc: id => carried.docs.entry(id)})
+        writeTables(clip, {blob: hash => carried.blobs.info.get(hash)})
       } catch (e) {}
 
       return JSON.stringify(clip, null, 2)

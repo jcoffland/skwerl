@@ -106,9 +106,10 @@ export default {
     // Whether its frames are being EDITED -- the frame view and its tools -- or
     // the whole document is on show, which is all it does otherwise.  The
     // pencil says which.  A host that has something to start and end with it
-    // (the Wavetable panel's session on a file, see panels/Wavetable.vue) holds
-    // it here and is asked by `update:editing`; left null the pencil is this
-    // editor's own switch, and nothing hangs on it.
+    // (the Wavetable panel, which turns a .wav table into frames first, see
+    // panels/Wavetable.vue) holds it here and is asked by `update:editing`;
+    // left null the pencil is this editor's own switch, and nothing hangs on
+    // it.
     editing: {type: Boolean, default: null},
   },
 

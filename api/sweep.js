@@ -1,7 +1,8 @@
 #!/usr/bin/env node
-// The server's housekeeping (see docs/Storage.md, The server): documents'
-// versions thinned, scratch nobody has touched for 30 days dropped, and bytes
-// nothing holds any more taken out of the store.  What holds what is rows
+// The server's housekeeping (see docs/Storage.md, The server): scratch nobody
+// has touched for 30 days dropped, and bytes nothing holds any more taken out
+// of the store.  Which versions a document keeps is the app's to say: it
+// deletes the rest itself.  What holds what is rows
 // written with what lists it and deleted with it (see library.sql, holds), so
 // it is exact as it changes; what that frees is let go here, later, and not
 // by the request that freed it: S3 is no part of the database's transaction,
@@ -10,16 +11,12 @@
 // statement that looks again, and then its object -- and an upload, and an
 // upload's own hold, once older than that.
 //
-//   node api/sweep.js [grace seconds, default a day] [--check]
-//     [--only <email pattern>]
+//   node api/sweep.js [grace seconds, default a day] [--only <email pattern>]
 //
-// `--check` derives the hold rows from the JSON again and adds any missing,
-// which a correct server never needs.  `--only` thins and expires scratch for
-// the accounts whose email is LIKE the pattern and no others -- what a test
-// does, so it touches no one's library but its own.  Run from a timer (see
-// api/README.md).  Running it twice does no harm.
+// `--only` expires scratch for the accounts whose email is LIKE the pattern
+// and no others -- what a test does, so it touches no one's library but its
+// own.  Run from a timer (see api/README.md).  Running it twice does no harm.
 import {sql, rows, sign} from './tools.mjs'
-import {thin} from '../src/engine/versions.js'
 
 const args  = process.argv.slice(2)
 const only  = args.includes('--only') ? args[args.indexOf('--only') + 1] : null
@@ -27,47 +24,10 @@ const grace = +(args.find((a, i) => !a.startsWith('--') &&
   args[i - 1] != '--only') ?? 86400)
 const past  = `NOW() - INTERVAL ${grace} SECOND`
 
-// Whose libraries this may change
+// Whose scratch this may expire
 const whose = only == null ? 'TRUE' : `uid IN (SELECT id FROM users
   WHERE email LIKE '${only.replace(/'/g, "''")}')`
-let blobs = 0, uploads = 0, versions = 0
-
-// Each source's rows, from its JSON
-const derive = (into, from, src, uid, join = '') => `INSERT IGNORE INTO ${into}
-  SELECT s.${src}, ${uid}, t.hash FROM ${from} s ${join}
-  CROSS JOIN JSON_TABLE(IFNULL(JSON_KEYS(s.json, '$.blobs'), '[]'), '$[*]'
-    COLUMNS (hash VARCHAR(80) PATH '$')) t
-  WHERE t.hash IN (SELECT hash FROM blobs); SELECT ROW_COUNT()`
-
-if (args.includes('--check')) {
-  const added = [
-    derive('version_blobs', 'versions', 'id', 'l.uid',
-      'JOIN library l ON l.id = s.entry'),
-    derive('scratch_blobs', 'scratch', 'id', 's.uid'),
-    derive('share_blobs', 'shares', 'code', 's.uid'),
-  ].reduce((n, q) => n + +sql(q), 0)
-
-  if (added) console.error(`check: ${added} holds were missing`)
-}
-
-// Versions thinned (see src/engine/versions.js), a document at a time
-const keep = +sql(`SELECT ConfigGetFunc('keep', 10)`)
-const many = new Map
-for (const [entry, id, saved] of rows(`SELECT entry, id, saved FROM versions
-    WHERE entry IN (SELECT entry FROM versions GROUP BY entry
-      HAVING ${keep} < COUNT(*))
-    AND entry IN (SELECT id FROM library WHERE ${whose})`))
-  many.set(entry, [...many.get(entry) ?? [], {id, saved: +saved}])
-
-for (const [entry, vs] of many)
-  try {
-    const kept = new Set(thin(vs.map(v => v.saved), keep))
-    const drop = vs.filter(v => !kept.has(v.saved)).map(v => v.id)
-    if (!drop.length) continue
-    sql(`CALL VersionsDrop('${entry}', '${JSON.stringify(drop)}')`)
-    versions += drop.length
-
-  } catch (e) {console.error(`versions of ${entry}: ${e.message}`)}
+let blobs = 0, uploads = 0
 
 sql(`DELETE FROM scratch WHERE touched <= NOW() - INTERVAL 30 DAY
   AND ${whose}`)
@@ -100,4 +60,4 @@ for (const [id, key] of rows(`SELECT id, s3key FROM uploads
 
   } catch (e) {console.error(`upload ${id}: ${e.message}`)}
 
-console.log(`sweep: ${versions} versions, ${blobs} blobs, ${uploads} uploads`)
+console.log(`sweep: ${blobs} blobs, ${uploads} uploads`)

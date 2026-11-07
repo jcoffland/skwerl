@@ -98,8 +98,8 @@ user source).  It is still read at the dotted path, so what is above holds.
 
 A saved file holds the document and nothing else.  Nothing puts undo into a
 config any more (part 3), and what an old file carries is dropped as it is
-loaded: `upgrade.js` deletes `project.history` and every `config.data.history`
-(`dropHistory`), which is also what takes it out of a library entry.
+loaded: `upgrade.js` deletes `project.history`.  A `config.data.history` is no
+longer looked for: none was left (2026-11-07).
 
 The **session slot** keeps the history, beside the project and not inside it
 (`writeProject` stores `undo: this._hist`, `restoreProject` loads it after the

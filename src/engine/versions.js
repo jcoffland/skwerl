@@ -2,8 +2,8 @@
 // from the hour before the last save, then the newest of each hour for a day,
 // of each day for a month, and of each month after that (see docs/Storage.md,
 // Versions).  Measured back from the last save, not from now, so a document
-// left alone never thins.  The server's sweep runs this, and a browser signed
-// out.
+// left alone never thins.  The app's alone: what is thinned here goes from the
+// account as a deletion (see LibraryStore.bury).
 //
 // Bucketed by the calendar, not by age, so a version kept once stays kept as
 // it gets older: the newest of its hour is also the newest of its hour's day.

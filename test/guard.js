@@ -130,45 +130,4 @@ same('...nor is the undo stack',
 }
 
 
-// ---- ...and across a library boundary, where the bag is COPIED -------------
-//
-// A linked compound is a black box, so the hoist cannot publish the leaf's own
-// bag -- its caches must not cross -- and copies it instead (see faceData,
-// ownData).  A copy built by reading a reactive bag is the same leak by another
-// route, and the arrays are the same ones: a curve's points, a document's
-// frames.
-{
-  const {reactive}    = await import('vue')
-  const {hoistConfig} = await import(join(WORK, 'engine/CompoundMap.js'))
-
-  const live = reactive({
-    type: 'compound', inputs: {}, outputs: {}, state: {},
-    ui: [{state: 'shape', ui: 'curve', ref: {id: 'lib', port: 'curve'}}],
-    data: {graph: {components: {lib: {
-      type: 'compound', ref: {lib: 'mine', name: 'Env'},
-      inputs: {}, outputs: {}, state: {},
-      ui: [{state: 'curve', ui: 'curve', ref: {id: 'c', port: 'curve'}}],
-      data: {graph: {components: {c: {
-        type: 'Curve',
-        data: {points: [{x: 0, y: 1}], _levels: [1, 2, 3]},
-        state: {curve: {ui: 'curve', media: ['curve']}},
-      }}, connections: []}},
-    }}, connections: []}},
-  })
-
-  hoistConfig(live, 'env')
-
-  const at = proxyAt(toRaw(live), 'env')
-  check('the copy across a boundary is raw too', !at, at ?? '')
-
-  let threw = null
-  try {structuredClone(toRaw(live))} catch (e) {threw = e.message}
-  check('  so that clones as well', !threw, threw ?? '')
-
-  // ...and the caches stayed on the far side of it
-  check('  without the caches',
-    toRaw(live).pub.state.shape?.data?._levels === undefined)
-}
-
-
 done('guard')

@@ -93,22 +93,21 @@ export default {
     // the difference (see docs/Lanes.md, ui/panels/Lanes.vue).
     doc() {return elValue(this.comp, this.ui)},
 
-    // Whether it owns a list of patterns.  A clip IS a pattern, with no bank
-    // to switch to; everything that reads `patterns` is only reachable when
-    // this is true.  Without it the bank readout alone crashed the whole panel
+    // Whether it owns a list of patterns, its banks.  A clip IS a pattern, with
+    // no bank to switch to; everything that reads `banks` is only reachable
+    // when this is true.  Without it the bank readout alone crashed the whole panel
     // the moment a note clip was opened (Joseph, 2026-09-20).
-    banked() {return Array.isArray(this.doc?.patterns)},
+    banked() {return Array.isArray(this.doc?.banks)},
 
     // ...which are its banks (see ui/banks.js)
     bag()      {return this.doc},
     at()       {return elDataPath(this.comp, this.ui)},
-    bankKeys() {return ['patterns', 'pattern']},
 
     // Which bank is drawn: in the editor the one on show, on a face the one
     // PLAYING where `bank` is wired (see docs/Face_Banks.md)
     drawn() {
       const p = this.playBank
-      return this.editing || !this.doc?.patterns?.[p] ? this.doc?.pattern ?? 0
+      return this.editing || !this.doc?.banks?.[p] ? this.doc?.bank ?? 0
         : p
     },
 
@@ -116,13 +115,13 @@ export default {
     // bank where there are banks, the one it was opened on where not
     patPath() {
       const at = elDataPath(this.comp, this.ui)
-      return this.banked ? [...at, 'patterns', this.drawn] : at
+      return this.banked ? [...at, 'banks', this.drawn] : at
     },
 
 
     pattern() {
       const d = this.doc
-      return (this.banked ? d.patterns[this.drawn] : d) ??
+      return (this.banked ? d.banks[this.drawn] : d) ??
         {notes: [], play: {from: 0, bars: 4}}
     },
 

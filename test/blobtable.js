@@ -1,23 +1,19 @@
-// What a document carries (engine/blobTable.js): blob and doc tables written
-// from the named fields and through the copies carried, read back checked,
-// copied out under new ids, and inline audio made blobs.
+// What a document carries (engine/blobTable.js): its blob table written from
+// every reference in it, wherever it is; read back checked, the entries a
+// part takes with it, and inline audio made blobs.
 //
 //   node test/blobtable.js
-import {blobRef, docRef, hashOf, docOf, reach, writeTables, readTable, reid,
-  carryOut} from '../src/engine/blobTable.js'
+import {blobRef, hashOf, reach, writeTables, readTable, tableFor, carryOut}
+  from '../src/engine/blobTable.js'
 import {check, same, done} from './lib/check.js'
 
 const h = c => c.repeat(64)
 const A = h('a'), B = h('b'), C = h('c'), D = h('d'), E = h('e')
 const info = hash => ({kind: 'sample', name: `${hash[0]}.wav`})
 
-// A sample document carried, over E
-const SD = {kind: 'sample', name: 'Kit.skwerl-samp', doc: {samp: 2,
-  src: blobRef(E)}}
-
 // A project using A on a Sampler, B on a bank, C on a lane's clip, D through
-// a compound's element, and E through the sample document a bank carries --
-// and a reference that is neither
+// a compound's element, and E under a sample document a bank holds a copy of
+// -- and a reference that is neither
 const project = () => ({
   components: {
     s: {type: 'Sampler', data: {src: blobRef(A)}},
@@ -25,39 +21,44 @@ const project = () => ({
       {src: 'disk:wavetable/x.wav'}]}},
     l: {type: 'Lanes', data: {lanes: [{clips: [{src: blobRef(C)}]}]}},
     c: {type: 'Compound', data: {graph: {components: {
-      in: {type: 'Sampler', data: {banks: [{src: docRef('sample', 'sd')}]}},
+      in: {type: 'Sampler', data: {banks: [{src: blobRef(E), regions: []}]}},
       el: {type: 'Pad', state: {p: {data: {src: blobRef(D)}}}},
     }}}},
   },
 })
-const carried = id => id == 'sd' ? SD : null
 
 
 console.log('references')
-same('blob:<hash> and doc:<kind>/<id> both ways', [hashOf(blobRef(A)),
-  docOf(docRef('sample', 'x'))], [A, 'x'])
-same('...and nothing else is one', [hashOf('disk:sample/a.wav'), docOf(null),
-  docOf('doc:sample/x/y')], [null, null, null])
+same('blob:<hash> both ways', hashOf(blobRef(A)), A)
+same('...and nothing else is one', [hashOf('disk:sample/a.wav'), hashOf(null),
+  hashOf('blob:abc')], [null, null, null])
 
-const r = reach(project(), carried)
-same('every named field, compounds, and through what is carried',
-  [[...r.blobs].sort(), [...r.docs]], [[A, B, C, D, E], ['sd']])
+{
+  // Found by walking, not by a list of places: one kept where nothing named,
+  // and one an undo patch holds as a bare value
+  const doc = {components: {x: {type: 'New', data: {deep: {list: [
+    {media: blobRef(A)}]}}}}, undo: [['set', ['data', 'src'], blobRef(B)]],
+    frames: [{kind: 'equation', src: 'tanh(x) / 2'}],
+    blobs: {[C]: info(C)}, _cache: blobRef(D)}
+  same('a reference anywhere is found -- not an equation, the tables, nor ' +
+    'bookkeeping', [...reach(doc)].sort(), [A, B])
+}
+
+same('every field, compounds, and copies held', [...reach(project())].sort(),
+  [A, B, C, D, E])
 same('a set`s items', [...reach({items: [{src: blobRef(A)},
-  {name: 'x', src: blobRef(B)}]}).blobs], [A, B])
-same('a lanes file`s clips', [...reach({lanes: [{clips: [{src:
-  blobRef(D)}]}]}).blobs], [D])
+  {name: 'x', src: blobRef(B)}]})], [A, B])
 same('a component on its own, as a library entry`s version is', [...reach(
   {type: 'compound', data: {graph: {components: {w: {type: 'Wavetable',
-    data: {banks: [{src: blobRef(B)}]}}}}}}).blobs], [B])
+    data: {banks: [{src: blobRef(B)}]}}}}}})], [B])
 
 
 console.log('\nwritten')
 {
-  const p = writeTables(project(), {blob: info, doc: carried})
+  const p = writeTables(project(), {blob: info})
   same('one blob table, at the top', Object.keys(p.blobs).sort(),
     [A, B, C, D, E])
   same('...an entry from what it is asked', p.blobs[A], info(A))
-  same('...and the documents it carries', p.docs, {sd: SD})
 
   p.blobs[A] = {kind: 'sample', name: 'kept.wav'}
   delete p.components.l
@@ -65,12 +66,6 @@ console.log('\nwritten')
   same('written again: an entry kept as it is, nothing asked',
     p.blobs[A].name, 'kept.wav')
   check('...what is no longer used dropped', !(C in p.blobs))
-  same('...and a carried copy read from its own table', p.docs.sd, SD)
-
-  const edited = {...SD, doc: {samp: 2, src: blobRef(A)}}
-  writeTables(p, {doc: id => id == 'sd' ? edited : null})
-  check('a copy edited is written as it is now, and what it reaches',
-    p.docs.sd == edited && !(E in p.blobs))
 
   let threw = null
   try {writeTables(project())} catch (e) {threw = e.message}
@@ -82,31 +77,23 @@ console.log('\nwritten')
 
 console.log('\nread')
 {
-  const p = writeTables(project(), {blob: info, doc: carried})
-  check('whole tables read', readTable(p) == p)
+  const p = writeTables(project(), {blob: info})
+  check('a whole table reads', readTable(p) == p)
 
   delete p.blobs[E]
   let threw = null
   try {readTable(p)} catch (e) {threw = e.message}
-  same('a reference with no entry is refused, through a copy too', threw,
+  same('a reference with no entry is refused, in a copy too', threw,
     `Nothing carried for blob:${E}`)
 }
 
 
 console.log('\ncopied out')
 {
-  const lib  = writeTables(project(), {blob: info, doc: carried})
+  const lib  = writeTables(project(), {blob: info})
   const part = {components: {c: structuredClone(lib.components.c)}}
-  const out  = reid(part, {blob: hash => lib.blobs[hash],
-    doc: id => lib.docs[id]}, () => 'new')
-
-  same('a copy`s documents under new ids', Object.keys(out.docs), ['new'])
-  same('...its references rewritten', part.components.c.data.graph
-    .components.in.data.banks[0].src, docRef('sample', 'new'))
-  same('...and the blobs it reaches, through them', Object.keys(out.blobs)
-    .sort(), [D, E])
-  same('...the original untouched', lib.components.c.data.graph.components
-    .in.data.banks[0].src, docRef('sample', 'sd'))
+  same('a part takes the entries of what it reaches', Object.keys(
+    tableFor(part, hash => lib.blobs[hash])).sort(), [D, E])
 }
 
 

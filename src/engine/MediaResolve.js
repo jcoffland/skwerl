@@ -12,9 +12,7 @@ import {droppedEdits, sampOf, freezing} from './sampleDoc.js'
 import {freezeDoc, forgetFrozen} from './freeze.js'
 import ComponentRegistry from './ComponentRegistry.js'
 import {peaks} from './mediaPreview.js'
-import {readPresets} from './pm6File.js'
 import {mediaFailed, clearHolder, noticed} from './projectErrors.js'
-import {elRef}     from './Compound.js'
 import {pubState}  from './CompoundMap.js'
 
 // A project references a media table by path rather than embedding it, and the
@@ -31,68 +29,11 @@ import {pubState}  from './CompoundMap.js'
 // config, so a copy of a component (a new id) resolves for itself and nothing
 // about the samples has to survive a save.
 
-// `src` is a media URI; a bare path is read as a built-in wavetable, which is
-// how every project written before the library existed stores one.
-const loaded   = new Map()     // component id -> the table the worker has
-const inflight = new Set()
-
-// Media INSIDE a linked compound, harvested where the tree is whole.
-//
-// A media reference is an instance setting like any other: it is stored on the
-// instance beside the knob positions and pushed down on expand, exactly as a
-// port value is (see Libraries.refConfig, which says so).  What is different is
-// that a value IS the setting while a `src` is a pointer somebody has to
-// dereference -- and dereferencing happens up here, because a fetch and a
-// band-limited pyramid on the audio thread is a dropout.
-//
-// This walk runs over the UI's graph, and a linked compound crosses to the UI as
-// its face alone (see CompoundMap.faceOnly).  So a table held deeper than that
-// face -- a leaf inside a compound nested in a linked one -- was never fetched,
-// and the component played its default instead: the same patch sounded one way
-// linked and another imported, with every visible setting identical.
-//
-// App.command expands every reference before sending the graph on, so the whole
-// tree exists there for one moment.  This is that moment kept: what it finds is
-// requested by every later walk, so those holders stay live and the sweep at the
-// end of a full resolve does not evict them.  renderSong needs none of it -- it
-// expands the project before resolving, which is why an offline render always
-// got this right.
-const deep = new Map()         // top-level component id -> [{path, data}]
-
-
-// The leaves a compound's own face publishes a bag for.  Crossing into a linked
-// compound the UI can still SEE, those are already reached by the walk -- only
-// what its face does not publish is stranded.
-const faceLeaves = cfg => new Set((cfg.ui || [])
-  .filter(u => u.state).map(u => elRef(u)?.id).filter(Boolean))
-
-
-// Everything under `config` that the walk below cannot reach, by the path it
-// answers to.  Leaves only: below a ref boundary a nested face is a
-// republication of the leaf's own bag, and the leaf is what the worker keys.
-export function harvestMedia(id, config) {
-  const out = []
-
-  const walk = (cfg, path, inRef) => {
-    const kids = cfg.data?.graph?.components
-    if (!kids) {
-      if (inRef && wanted(cfg.data)) out.push({path, data: cfg.data})
-      return
-    }
-
-    const skip = !inRef && cfg.ref ? faceLeaves(cfg) : null
-
-    for (const [k, inner] of Object.entries(kids))
-      if (!skip?.has(k))
-        walk(inner, path ? `${path}/${k}` : k, inRef || !!cfg.ref)
-  }
-
-  walk(config, '', false)
-
-  if (out.length) deep.set(id, out)
-  else deep.delete(id)
-}
-
+// `src` is a media URI.  PENDING while it is being fetched, per worker: the
+// worker an offline render fills is another, and one load in flight for the
+// engine's must not stop the render's (see renderSong.collectMedia).
+const loaded  = new Map()      // component id -> the table the worker has
+const PENDING = Symbol('pending')
 
 // The worker tore its graph down and built it again, so everything it was
 // holding went with it -- `held` is now a claim about a worker that no longer
@@ -116,7 +57,7 @@ export function forgetHeld() {loaded.clear()}
 // costs no resolve.
 export function forgetUri(uri) {
   const of = want => partsOf(want)
-    .some(w => w == uri || !!w?.startsWith(`${uri}#`))
+    .some(w => w == uri || typeof w == 'string' && w.startsWith(`${uri}#`))
   let hit  = false
 
   for (const want of decoded.keys()) if (of(want)) hit = decoded.delete(want)
@@ -126,18 +67,9 @@ export function forgetUri(uri) {
 }
 
 
-// ...and ONE component, by id: what it was sent is forgotten, so the next
-// resolve sends it again -- the file it points at, over whatever an edit
-// session was auditioning on it (see components/WaveDocEditor.vue)
-export function forgetComp(cid) {
-  for (const key of loaded.keys())
-    if (key == cid || key.startsWith(`${cid}.`)) loaded.delete(key)
-}
-
-
-// ...or held as needing to be sent again whatever its config wants -- nothing
-// included, which forgetting it would read as already sent: a take recorded
-// into a Sampler and not kept, put back to what the Sampler had
+// ONE component held as needing to be sent again whatever its config wants --
+// nothing included, which forgetting it would read as already sent: a take
+// recorded into a Sampler and not kept, put back to what the Sampler had
 const STALE = Symbol('stale')
 
 export function staleComp(cid) {
@@ -147,23 +79,18 @@ export function staleComp(cid) {
 }
 
 
-// A component that went away, or the whole graph replaced.  A new project has
-// no use for the last one's renders either (see engine/freeze.js).
-export function dropMedia(id) {
-  if (id == undefined) {
-    deep.clear()
-    forgetFrozen()
-
-  } else deep.delete(id)
-}
+// The whole graph replaced: a new project has no use for the last one's
+// renders (see engine/freeze.js)
+export function dropMedia() {forgetFrozen()}
 
 
 // One fetch and one pyramid however many components ask for the same thing.
 // `want` is already the identity of what a holder wants -- the uri with its
 // edits, or a document's fingerprint -- so it is the key.
 //
-// Only the table branches.  A SAMPLE is cached a layer down already, by uri (see
-// mediaAudio), and the one branch that must never be shared is the paged window:
+// Only the table branches.  A SAMPLE is a window per holder, decoded once for
+// all that ask at the same time, as a resolve does (see mediaAudio.samples) --
+// and the one branch that must never be shared is the paged window:
 // `openPaged` registers a filler against the component that asked, so that one
 // is per holder by construction (see samplePages).  Deciding from `data` rather
 // than from what came back, since which branch a sample takes is only known
@@ -171,7 +98,7 @@ export function dropMedia(id) {
 const decoded = new Map()      // want -> Promise<values>
 
 const cacheable = data => !!data?.frames?.length || !data?.src ||
-  ['wavetable', 'pm6'].includes(parse(data.src).kind)
+  parse(data.src)?.kind == 'wavetable'
 
 // ...and the samples themselves, where the holder was handed some.  For the one
 // side that needs the audio rather than a note of which sample it was: a
@@ -250,14 +177,13 @@ const wanted = data => {
   if (typeof data?.src == 'string' && data.src)
     return data.src + (0 < data.item ? `@${data.item}` : '') +
       freezing(data).map(f => `#${f.key}`).join('')
-  if (data?.table) return `embedded:${data.table.length}:${data.table.slice(0, 32)}`
   return null
 }
 
 
 // ...and the keys a banked one is made of, each decoded and cached on its own
 const BANKS   = 'banks:'
-const partsOf = want => want?.startsWith(BANKS)
+const partsOf = want => typeof want == 'string' && want.startsWith(BANKS)
   ? JSON.parse(want.slice(BANKS.length)) : [want]
 
 
@@ -307,11 +233,11 @@ export default async function resolveMedia(graph, engine, path = '',
 
     const want = wanted(data)
     for (const w of partsOf(want)) if (w) wants.add(w)
-    if (want == (held.get(key) ?? null) || inflight.has(key)) return
+    if (want == (held.get(key) ?? null) || held.get(key) == PENDING) return
 
-    inflight.add(key)
+    held.set(key, PENDING)
     jobs.push(load(data, key, want, engine, cid, port, held, [at])
-      .finally(() => inflight.delete(key)))
+      .finally(() => held.get(key) == PENDING && held.delete(key)))
   }
 
 
@@ -354,12 +280,6 @@ export default async function resolveMedia(graph, engine, path = '',
         request(cid, undefined, b.data, b.at, () => graph.components?.[id])
 
       walk(comp.data?.graph, cid)
-
-      // ...and whatever is buried where this walk cannot follow, which is
-      // inside a linked compound (see harvestMedia).  Addressed by the leaf's
-      // own path, which is what the worker keys its components by.
-      for (const h of deep.get(cid) || [])
-        request(`${cid}/${h.path}`, undefined, h.data)
     }
   }
 
@@ -369,16 +289,16 @@ export default async function resolveMedia(graph, engine, path = '',
   for (const [key, {cid, want, data, ats}] of nest) {
     live.add(key)
     if (want) wants.add(want)
-    if (want == (held.get(key) ?? null) || inflight.has(key)) continue
+    if (want == (held.get(key) ?? null) || held.get(key) == PENDING) continue
 
-    inflight.add(key)
+    held.set(key, PENDING)
     jobs.push(load(data, key, want, engine, cid, undefined, held, ats)
-      .finally(() => inflight.delete(key)))
+      .finally(() => held.get(key) == PENDING && held.delete(key)))
   }
 
   // Holders that went away, and whatever was being kept filled for them
   if (!path) for (const key of held.keys())
-    if (!live.has(key) && !inflight.has(key)) {
+    if (!live.has(key) && held.get(key) != PENDING) {
       held.delete(key)
       sent.delete(key)
       drawn.delete(key)
@@ -402,7 +322,7 @@ export default async function resolveMedia(graph, engine, path = '',
 // replaces.  Bar `_banks`: a banked holder is sent its banks every time, and an
 // audition is heard on the bank on show rather than in place of them all.
 const CLEAR = {_levels: null, _size: null, _window: null, _frozen: null,
-  _take: null, _frame: null, _presets: null}
+  _take: null, _frame: null}
 
 
 // ONE frame of a document rebuilt, as the op to send with the edit that changed
@@ -438,12 +358,8 @@ async function decode(data, engine, cid, feed = cid) {
   // on the audio thread is a dropout.
   if (data.frames?.length) return docLevels(data)
 
-  if (!data.src) {
-    const table = WaveTable.fromBase64(data.table, data.frameSize || 2048)
-    return {_levels: table.levels, _size: table.size}
-  }
-
-  if (parse(data.src).kind == 'wavetable') {
+  const kind = parse(data.src)?.kind
+  if (kind == 'wavetable') {
     // Either format, as samples: a frame document's shapes are DESCRIPTIONS,
     // so they are rendered where a .wav is decoded -- which is the whole of
     // what an oscillator needs to accept one (see engine/wavetableFile.js)
@@ -454,10 +370,6 @@ async function decode(data, engine, cid, feed = cid) {
 
     return {_levels: table.levels, _size: table.size}
   }
-
-  // A PM-6 bank: its preset documents, from either format
-  if (parse(data.src).kind == 'pm6')
-    return {_presets: await readPresets(data.src)}
 
   const rate = engine?.ctx?.sampleRate ?? 44100
 
@@ -503,8 +415,7 @@ export function docLevels(data) {
 
 // ...shared where it can be (see `decoded`).  The arrays cross to the worker by
 // postMessage, which COPIES them, so handing the same pyramid to two components
-// is a reference here and two tables there -- exactly what the sample cache a
-// layer down already does (see mediaAudio).
+// is a reference here and two tables there.
 const decodeOnce = (data, engine, cid, want, feed) => {
   if (!cacheable(data)) return decode(data, engine, cid, feed)
 

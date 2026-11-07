@@ -1,49 +1,53 @@
 {
-  "nes": 2,
-  "name": "Button1 (Hectic)",
-  "layers": [
+  "nes": 3,
+  "items": [
     {
-      "target": "pulse",
-      "vol": {
-        "steps": [
-          12,
-          12,
-          12,
-          12,
-          12,
-          0
-        ],
-        "loop": -1,
-        "release": -1
-      },
-      "arp": {
-        "steps": [
-          0,
-          7,
-          12,
-          0
-        ],
-        "loop": -1,
-        "release": -1,
-        "mode": "absolute"
-      },
-      "pitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "relative"
-      },
-      "hipitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "duty": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "fx": []
+      "name": "Button1 (Hectic)",
+      "layers": [
+        {
+          "target": "pulse",
+          "vol": {
+            "steps": [
+              12,
+              12,
+              12,
+              12,
+              12,
+              0
+            ],
+            "loop": -1,
+            "release": -1
+          },
+          "arp": {
+            "steps": [
+              0,
+              7,
+              12,
+              0
+            ],
+            "loop": -1,
+            "release": -1,
+            "mode": "absolute"
+          },
+          "pitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "relative"
+          },
+          "hipitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "duty": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "fx": []
+        }
+      ]
     }
   ]
 }

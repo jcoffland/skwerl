@@ -1,36 +1,31 @@
 // Component libraries: named collections of compound components.  A project
-// using one holds a COPY of it, which records where it came from -- `from`,
-// the entry and a hash of what it was -- so a library changing never changes
-// a song under its author; Upgrade brings the entry as it is now (see
+// using one -- and an entry using another -- holds a COPY of it, which records
+// where it came from as a carried document does: `from: {id, version}`, the
+// entry's id and a hash of what it was.  So a library changing never changes a
+// song under its author; Upgrade brings the entry as it is now (see
 // docs/Storage.md, Copies and Upgrade).
 //
-// A reference, `{type: 'compound', ref}`, is what is placed, and what an old
-// project holds: expandRefs() turns it into the copy, writing the instance's
-// face values down to the inner ports, and the documents the entry carries
-// come with it under ids of their own (see blobTable.reid).
-//
-// An instance refers to its entry as `{lib, name, id}`.  The id is the entry's
-// own, kept in the library file and by every publish into its slot, so an
-// instance finds it whatever the library or the entry is called now -- a
-// library renamed on import (see ownName) no longer strands what used it.
-// Found, the reference is brought up to date with the names (see expandRefs),
-// so everything that reads `ref.lib` and `ref.name` reads what is there now.
+// A reference, `{type: 'compound', ref: {lib, name, id}}`, is a request for a
+// copy and never kept: what the palette places, what Upgrade asks for, and
+// what a file from before copies holds.  expandRefs() turns it into the copy,
+// writing the instance's face values down to the inner ports; the audio it
+// uses comes with it in the table (see blobTable.js).  The id finds the entry
+// whatever its library or it is called now; the names are for a reference
+// written before there were ids.
 
 import registry, {parse, format} from './MediaRegistry.js'
 import media    from './MediaLibrary.js'
 import {elRefs, elRef, elBinds, normalizeCompound} from './Compound.js'
-import {faceStrip, faceOwn, hoistConfig, mapFor} from './CompoundMap.js'
+import {faceOwn, faceStrip, hoistConfig, mapFor} from './CompoundMap.js'
 import {upgradeConfig, fixBanks} from './upgrade.js'
 import {SOURCES, OWNED} from './portConfig.js'
 import {layoutOf}      from './layout.js'
 import {unpackLibrary} from './projectFile.js'
-import {installAssets, installBlobs} from './mediaCarry.js'
-import {learn, blobs, docs} from './Carried.js'
-import {writeTables, reid}  from './blobTable.js'
-
-
-const clean = o => JSON.parse(JSON.stringify(o,
-  (k, v) => k.startsWith('_') || k == 'pub' ? undefined : v))
+import {installBlobs} from './mediaCarry.js'
+import {learn, blobs}      from './Carried.js'
+import {writeTables, tableFor} from './blobTable.js'
+import {namesBy}            from './helpRef.js'
+import {saved, savedJSON, withClass} from './saved.js'
 
 
 // What an INSTANCE of a library entry keeps of its own; everything else comes
@@ -78,12 +73,6 @@ const stripMappings = config => {
 }
 
 
-// Two references to one entry: the same id, or, where either was written
-// before there were ids, the same names
-export const sameRef = (a, b) => a?.id && b?.id ? a.id == b.id
-  : a?.lib == b?.lib && a?.name == b?.name
-
-
 class Libraries {
   constructor() {
     this.libs = {}
@@ -114,8 +103,7 @@ class Libraries {
 
     learn(lib)
     this.libs[lib.library] = {name: lib.library, builtin, file,
-      components: lib.components || {}, blobs: lib.blobs ?? {},
-      docs: lib.docs ?? {}}
+      components: lib.components || {}, blobs: lib.blobs ?? {}}
 
     // An entry from before there were ids is given one, and the file written
     // with it -- where it can be: a library that cannot be written would mint
@@ -178,7 +166,7 @@ class Libraries {
 
     for (const lib of Object.values(this.libs))
       for (const [name, config] of Object.entries(lib.components)) {
-        const entry = clean(config)
+        const entry = withClass(saved(config))
         normalizeCompound(entry)
         out.push({...hoistConfig(entry),
           ref: {lib: lib.name, name, id: config.id}})
@@ -276,7 +264,7 @@ class Libraries {
     if (!this.writable(lib))
       throw new Error(`Library "${lib}" is read-only`)
 
-    const entry = clean(faceStrip(config))
+    const entry = saved(config)
     entry.name  = name
 
     // Instance state, not the component's.  `writes` is here because a LINKED
@@ -298,11 +286,6 @@ class Libraries {
       entry.layout = {width: box.width, height: box.height}
     else delete entry.layout
     stripMappings(entry)
-
-    // What it carries, the library's own copies: the project's would go on
-    // being edited there
-    learn(reid({components: {entry}}, {blob: hash => blobs.info.get(hash),
-      doc: id => docs.entry(id)}))
 
     return this.putEntry(lib, name, entry, undo)
   }
@@ -369,9 +352,10 @@ class Libraries {
   //
   // What it carries is learned as it is read, and not kept on the entry
   async versionOf(lib, name, version) {
-    const {blobs: b, docs: d, ...entry} = clean(JSON.parse(
+    const {blobs: b, ...entry} = saved(JSON.parse(
       await registry.store().load(KIND, version.path)))
-    learn({blobs: b, docs: d})
+    learn({blobs: b})
+    withClass(entry)
     normalizeCompound(entry)
     return {...hoistConfig(entry), ref: this.refOf({lib, name})}
   }
@@ -408,11 +392,10 @@ class Libraries {
   toJSON(name) {
     const lib = this.libs[name]
     const out = writeTables({library: lib.name, version: '1.0',
-      components: lib.components, blobs: lib.blobs, docs: lib.docs},
-      {blob: hash => blobs.info.get(hash), doc: id => docs.entry(id)})
+      components: lib.components, blobs: lib.blobs},
+      {blob: hash => blobs.info.get(hash)})
 
     lib.blobs = out.blobs ?? {}
-    lib.docs  = out.docs ?? {}
     return out
   }
 
@@ -420,7 +403,7 @@ class Libraries {
   // What an entry is now, as a copy of it records it
   entryHash(ref) {
     const entry = this.get(ref)
-    return entry ? String(hashOf(JSON.stringify(clean(entry)))) : null
+    return entry ? String(hashOf(savedJSON(entry))) : null
   }
 
 
@@ -470,20 +453,49 @@ class Libraries {
   }
 
 
-  // One of the user's own, from where it is kept: at startup, or carried in
-  // by what was opened (see mediaCarry.installAssets).  A name it had to give
-  // up is written back, so the next load does not have to decide again.
+  // Entries that use other entries hold copies of them, as a project does
+  // (Joseph, 2026-11-07).  One written while they were links is made so once
+  // every library is here -- what it uses first, so the copy is of that as it
+  // will stay -- and its library kept.
+  async settle() {
+    const done = new Set, changed = new Set
+
+    const settle = (lib, name) => {
+      const entry = this.libs[lib]?.components[name]
+      if (!entry || done.has(entry)) return
+      done.add(entry)
+
+      const refs = refsIn(entry)
+      if (!refs.length) return
+
+      for (const ref of refs) {
+        const at = this.refOf(ref)
+        settle(at?.lib, at?.name)
+      }
+      expandRefs(entry)
+      changed.add(lib)
+    }
+
+    for (const [lib, {components}] of Object.entries(this.libs))
+      for (const name of Object.keys(components)) settle(lib, name)
+
+    for (const lib of changed) await this.store(lib)
+  }
+
+
+  // One of the user's own, from where it is kept, at startup.  A name it had
+  // to give up is written back, so the next load does not have to decide
+  // again.
   //
   // Anything else kept under the kind -- a holder of an entry's versions, as
   // a pull can bring one back -- is not loaded, and never written over
   async load(file) {
-    const {lib, assets, blobs} =
+    const {lib, blobs} =
       await unpackLibrary(await registry.store().load(KIND, file))
     if (!lib?.library || !lib.components)
       return console.log(`${file}: not a component library`)
 
     await installBlobs(blobs)
-    await installAssets(assets)
     const was = lib.library
     lib.library = this.ownName(was, file)
     this.add(lib, false, file)
@@ -498,6 +510,15 @@ class Libraries {
 
 
 const libraries = new Libraries
+namesBy(id => libraries.ids.get(id))
+
+
+// The references inside a compound, not inside what they refer to
+const refsIn = (config, out = []) => {
+  for (const inner of Object.values(config.data?.graph?.components ?? {}))
+    inner.ref ? out.push(inner.ref) : refsIn(inner, out)
+  return out
+}
 
 
 // Write an instance's face value and control mappings DOWN to the inner port
@@ -576,51 +597,44 @@ const pushWrites = (graph, ref, writes) => {
 }
 
 
-// Put that state back on the freshly expanded internals
-function applyInner(graph, state) {
-  for (const [key, {inputs, data}] of Object.entries(state || {})) {
-    let comp = null
-    let g    = graph
-
-    for (const part of key.split('/')) {
-      comp = g?.components?.[part]
-      g    = comp?.data?.graph
-    }
-
-    if (!comp) continue
-
-    for (const [port, v] of Object.entries(inputs || {}))
-      copyOwned(v, (comp.inputs ??= {})[port] ??= {})
-
-    if (data) comp.data = {...comp.data, ...data}
-    fixBanks(comp)
-  }
-}
+// A copy's source as written before it was `{id, version}`: found by its
+// names where it had no id
+const fromOf = f => f.lib == undefined ? f
+  : {id: f.id ?? libraries.refOf(f)?.id, version: f.hash ?? null}
 
 
-// Expand `config` in place if it's a library reference -- into a copy of the
+// An empty compound in place of a reference whose entry is nowhere, named for
+// what it was, so it is seen and removed (Joseph, 2026-11-07)
+const missingCompound = c => ({type: 'compound',
+  name: `Missing: ${c.ref.lib}/${c.ref.name}`,
+  ...c.layout ? {layout: {x: c.layout.x, y: c.layout.y}} : {},
+  data: {graph: {components: {}, connections: []}}})
+
+
+// Expand `config` in place if it is a library reference -- into a copy of the
 // entry, `from` it at what it is now -- then recurse into any nested
-// compound.  Returns false if a reference could not be resolved.
-export function expandRefs(config) {
-  let ok = true
+// compound.  Returns the references that could not be found, by name.
+export function expandRefs(config, missing = []) {
+  if (config.from) config.from = fromOf(config.from)
 
-  if (config.ref && !config.data) {
+  if (config.ref) {
     // Under the names it has now, which a rename may have changed
     config.ref = libraries.refOf(config.ref)
     const entry = libraries.get(config.ref)
 
-    // Nothing to expand into: the library it names is not loaded.  Said on the
-    // config rather than by the return alone, so what shows the component can
-    // say which reference is dangling instead of drawing an empty box -- and
-    // the reference itself is kept, so loading the library brings it back.
-    if (!entry) {config._missing = true; return false}
+    if (!entry) {
+      missing.push(`${config.ref.lib}/${config.ref.name}`)
+      const empty = missingCompound(config)
+      for (const key of Object.keys(config)) delete config[key]
+      return Object.assign(config, empty), missing
+    }
 
     // Everything the instance owns, by the one rule that says what that is --
     // asked BEFORE the entry replaces the config, since that is what wipes it
     // (see CompoundMap.faceOwn)
     const own  = faceOwn(config)
-    const full = clean(entry)
-    full.from  = {...config.ref, hash: libraries.entryHash(config.ref)}
+    const full = withClass(saved(entry))
+    full.from  = {id: entry.id, version: libraries.entryHash(config.ref)}
     delete full.id
 
     // An entry written before every face element had a name of its own carries
@@ -665,30 +679,27 @@ export function expandRefs(config) {
     // CompoundMap.hoistFace, where `data` comes back and `writes` does not).
     if (Object.keys(own.writes).length) full.writes = own.writes
 
-    // Projects written before element data lived on the face
-    applyInner(full.data?.graph, config.inner)
-
-    // ...and what it carries, its own from here on
+    // ...and the audio it uses, known here from now on
     const lib = libraries.libs[config.ref.lib]
-    learn(reid({components: {full}}, {blob: hash => lib?.blobs?.[hash],
-      doc: id => docs.entry(id) ?? lib?.docs?.[id]}))
+    learn({blobs: tableFor({components: {full}}, hash => lib?.blobs?.[hash])})
 
     for (const key of Object.keys(config)) delete config[key]
     Object.assign(config, full)
   }
 
   for (const inner of Object.values(config.data?.graph?.components || {}))
-    if (!expandRefs(inner)) ok = false
+    expandRefs(inner, missing)
 
-  return ok
+  return missing
 }
 
 
-// Shrink a linked compound back to what the project stores: its reference plus
-// the instance's own state.  Everything the library defines -- the face, its
-// size, the internals -- comes from the entry; what the interface can change is
-// exactly what faceOwn names, which is the same list a local compound's save
-// keeps and the same list an expansion puts back.
+// A copy shrunk to a request for the entry again: its reference plus the
+// instance's own state, which is what Upgrade asks expandRefs for.  Everything
+// the library defines -- the face, its size, the internals -- comes from the
+// entry; what the interface can change is exactly what faceOwn names, which is
+// the same list a local compound's save keeps and the same list an expansion
+// puts back.
 export function refConfig(config) {
   const out = {type: config.type, ref: config.ref}
 
@@ -728,33 +739,32 @@ export const replaceCommands = (graph, id, config, desc, pre = []) => {
   const cmds = [['begin-block', desc], ...pre, ['del-comp', id],
     ['add-comp', {id, config}]]
 
-  for (const con of cons) cmds.push(['add-con', clean(con)])
+  for (const con of cons) cmds.push(['add-con', saved(con)])
   cmds.push(['end-block'])
 
   return cmds
 }
 
 
-// A reference that could not resolve, made a copy now that it can
-export function importCommands(graph, id) {
-  const config = clean(graph.components[id])
-  if (!config.ref || !expandRefs(config)) return null
+// Whether Upgrade would change it: a copy of an entry that has changed since
+// A copy stamped before a save kept only a class component's own
+// (2026-11-08), by a hash of its entry as a save wrote it then: current with
+// it then is current with it now.  Upgrade code: goes once his projects are
+// saved again.
+const wasHash = entry => String(hashOf(JSON.stringify(entry, (k, v) =>
+  k.startsWith('_') || k == 'pub' ? undefined
+    : v?.type == 'compound' ? faceStrip(v) : v)))
 
-  return replaceCommands(graph, id, config, 'import component')
+export function restamp(config) {
+  const entry = config?.from?.version && libraries.get(config.from)
+  if (entry && config.from.version == wasHash(entry))
+    config.from.version = libraries.entryHash(config.from)
 }
 
 
-// What a copy came from, or what a reference that could not resolve names
-const sourceOf = comp => comp?.from ?? comp?.ref
-
-
-// Whether Upgrade would change it: a copy of an entry that has changed since,
-// or a reference whose library is here now
-export const upgradable = comp => {
-  const ref = sourceOf(comp)
-  return !!ref?.lib && !!libraries.get(ref) &&
-    (!!comp.ref || comp.from.hash != libraries.entryHash(ref))
-}
+export const upgradable = comp => !!comp?.from?.id &&
+  !!libraries.get(comp.from) &&
+  comp.from.version != libraries.entryHash(comp.from)
 
 
 // Copies brought up to their entries as they are now -- Upgrade, of the
@@ -769,7 +779,7 @@ export function upgradeCommands(graph, ids, desc = 'upgrade') {
     const comp = graph.components[id]
     if (!upgradable(comp)) continue
     cmds.push(...replaceCommands(graph, id,
-      refConfig({...comp, ref: sourceOf(comp)}), desc))
+      refConfig({...comp, ref: libraries.refOf(comp.from)}), desc))
   }
 
   return cmds.length ? [['begin-block', desc], ...cmds, ['end-block']] : cmds
@@ -779,8 +789,9 @@ export function upgradeCommands(graph, ids, desc = 'upgrade') {
 // ...every copy of one slot, but `except`: what an edit of the entry brings
 // the project it was made in
 export function relinkCommands(graph, ref, except) {
+  const entry = libraries.refOf(ref)?.id
   return upgradeCommands(graph, Object.keys(graph.components).filter(id =>
-    id != except && sameRef(sourceOf(graph.components[id]), ref)),
+    id != except && entry && graph.components[id].from?.id == entry),
     `update ${ref.name}`)
 }
 
@@ -788,8 +799,8 @@ export function relinkCommands(graph, ref, except) {
 // A compound just saved to a library slot, a copy of it from now on
 export function linkCommands(graph, id, ref) {
   ref = libraries.refOf(ref)
-  const config = clean(graph.components[id])
-  config.from  = {...ref, hash: libraries.entryHash(ref)}
+  const config = saved(graph.components[id])
+  config.from  = {id: ref.id, version: libraries.entryHash(ref)}
 
   return replaceCommands(graph, id, config, 'save to library')
 }

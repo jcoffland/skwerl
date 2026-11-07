@@ -1,0 +1,1209 @@
+<meta charset="utf-8">
+<title>Skwerl Data Atlas</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@75..125,500..800&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&display=swap">
+<style>
+:root {
+  --ground: #EDF0F3;
+  --panel: #F8FAFB;
+  --ink: #17212B;
+  --muted: #586472;
+  --line: #CDD5DD;
+  --accent: #0A7F96;
+  --plate: #FFFFFF;
+  --node: #EAF1F5;
+  --node-line: #6F8494;
+  --edge: #4E5E6C;
+  --cluster: #F4F7F9;
+  --cluster-line: #B3C1CC;
+  --diagram-ink: #17212B;
+  --note: #FBF1D3;
+  --dup: #A86F07;
+  --complex: #6950B8;
+  --coupling: #B4442E;
+  --vestigial: #5E7556;
+  --bug: #C0213F;
+  --chip-fg: #FFFFFF;
+  --code-bg: #E2E7EC;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --ground: #10161D;
+    --panel: #17202A;
+    --ink: #E1E8EE;
+    --muted: #93A1AF;
+    --line: #2A3643;
+    --accent: #4CC9DF;
+    --plate: #131B23;
+    --node: #1E2A36;
+    --node-line: #6A8297;
+    --edge: #A3B3C2;
+    --cluster: #17212B;
+    --cluster-line: #34434F;
+    --diagram-ink: #E6EDF3;
+    --note: #3B3322;
+    --dup: #E2A93A;
+    --complex: #A792F0;
+    --coupling: #F0806A;
+    --vestigial: #9DB892;
+    --bug: #FF6B86;
+    --chip-fg: #10161D;
+    --code-bg: #222D39;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --ground: #10161D;
+  --panel: #17202A;
+  --ink: #E1E8EE;
+  --muted: #93A1AF;
+  --line: #2A3643;
+  --accent: #4CC9DF;
+  --plate: #131B23;
+  --node: #1E2A36;
+  --node-line: #6A8297;
+  --edge: #A3B3C2;
+  --cluster: #17212B;
+  --cluster-line: #34434F;
+  --diagram-ink: #E6EDF3;
+  --note: #3B3322;
+  --dup: #E2A93A;
+  --complex: #A792F0;
+  --coupling: #F0806A;
+  --vestigial: #9DB892;
+  --bug: #FF6B86;
+  --chip-fg: #10161D;
+  --code-bg: #222D39;
+}
+
+* {box-sizing: border-box}
+body {
+  background: var(--ground);
+  color: var(--ink);
+  font: 15px/1.6 "IBM Plex Sans", system-ui, sans-serif;
+  margin: 0;
+}
+.wrap {
+  display: grid;
+  grid-template-columns: 210px minmax(0, 1fr);
+  gap: 40px;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 32px 24px 80px;
+}
+nav.toc {
+  position: sticky;
+  top: calc(env(safe-area-inset-top, 0px) + 24px);
+  align-self: start;
+  font-size: 13px;
+}
+nav.toc a {
+  display: block;
+  color: var(--muted);
+  text-decoration: none;
+  padding: 3px 0 3px 10px;
+  border-left: 2px solid var(--line);
+}
+nav.toc a:hover, nav.toc a:focus-visible {color: var(--accent); border-color: var(--accent)}
+nav.toc .grp {
+  margin: 14px 0 4px;
+  font: 600 11px/1 "Archivo", sans-serif;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--ink);
+}
+main {min-width: 0}
+h1, h2, h3 {font-family: "Archivo", "IBM Plex Sans", sans-serif; text-wrap: balance}
+h1 {
+  font-size: clamp(30px, 4.4vw, 46px);
+  font-stretch: 112%;
+  font-weight: 800;
+  line-height: 1.05;
+  margin: 0 0 12px;
+  letter-spacing: -.01em;
+}
+h1 small {
+  display: block;
+  font: 500 13px/1.4 "IBM Plex Mono", monospace;
+  color: var(--accent);
+  letter-spacing: .04em;
+  margin-bottom: 10px;
+}
+h2 {
+  font-size: 26px;
+  font-stretch: 105%;
+  font-weight: 750;
+  margin: 64px 0 8px;
+  padding-top: 18px;
+  border-top: 2px solid var(--ink);
+}
+h2 .layer {
+  font: 500 12px/1 "IBM Plex Mono", monospace;
+  color: var(--muted);
+  display: block;
+  margin-bottom: 8px;
+  letter-spacing: .05em;
+}
+h3 {font-size: 18px; font-weight: 700; margin: 36px 0 6px}
+p, li {max-width: 72ch}
+p.lede {font-size: 17px; color: var(--muted); max-width: 68ch}
+code, .mono {
+  font-family: "IBM Plex Mono", ui-monospace, monospace;
+  font-size: .88em;
+}
+code {background: var(--code-bg); padding: 1px 5px; border-radius: 3px}
+a {color: var(--accent)}
+
+.plate {
+  background: var(--plate);
+  color: var(--diagram-ink);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  padding: 18px;
+  margin: 14px 0 8px;
+  overflow-x: auto;
+}
+.plate pre.diagram {margin: 0; font-size: 12px; white-space: pre; color: var(--muted)}
+.plate pre.diagram[hidden] {display: none}
+.plate .drawn svg {display: block; margin: 0 auto; max-width: none}
+.caption {font-size: 13px; color: var(--muted); margin: 0 0 18px}
+
+.scroll {overflow-x: auto; margin: 14px 0}
+table {border-collapse: collapse; font-size: 13.5px; width: 100%}
+th, td {text-align: left; vertical-align: top; padding: 7px 10px; border-bottom: 1px solid var(--line)}
+th {
+  font: 600 11px/1.3 "Archivo", sans-serif;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  color: var(--muted);
+  border-bottom: 2px solid var(--ink);
+}
+td code {white-space: nowrap}
+
+.legend, .filters {display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0}
+.tag {
+  display: inline-block;
+  font: 600 10.5px/1 "Archivo", sans-serif;
+  letter-spacing: .07em;
+  text-transform: uppercase;
+  padding: 4px 7px 3px;
+  border-radius: 3px;
+  color: var(--chip-fg);
+  white-space: nowrap;
+}
+.tag.dup {background: var(--dup)}
+.tag.complex {background: var(--complex)}
+.tag.coupling {background: var(--coupling)}
+.tag.vestigial {background: var(--vestigial)}
+.tag.bug {background: var(--bug)}
+.tag.generic {background: var(--muted)}
+.tag.done {background: var(--accent)}
+ol.rank > li.done > b::after {content: ' — done'; color: var(--accent); font-weight: 600}
+.filters button {
+  font: 500 13px/1 "IBM Plex Sans", sans-serif;
+  background: var(--panel);
+  color: var(--ink);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 12px 6px 8px;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+.filters button[aria-pressed="false"] {opacity: .45}
+.filters button:focus-visible {outline: 2px solid var(--accent); outline-offset: 2px}
+.filters .dot {width: 10px; height: 10px; border-radius: 50%}
+
+ol.findings, ul.findings {list-style: none; padding: 0; margin: 12px 0}
+.findings li {
+  display: grid;
+  grid-template-columns: 96px minmax(0, 1fr);
+  gap: 4px 14px;
+  padding: 11px 0;
+  border-bottom: 1px solid var(--line);
+  max-width: none;
+}
+.findings li > .tag {justify-self: start; align-self: start; margin-top: 3px}
+.findings b {font-weight: 600}
+.findings .where {
+  grid-column: 2;
+  font: 12px/1.5 "IBM Plex Mono", monospace;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+}
+.findings .inferred {font-style: italic; color: var(--muted)}
+
+ol.rank {padding-left: 0; list-style: none; counter-reset: r; margin: 16px 0}
+ol.rank > li {
+  counter-increment: r;
+  display: grid;
+  grid-template-columns: 34px minmax(0, 1fr);
+  gap: 2px 12px;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--line);
+  max-width: none;
+}
+ol.rank > li::before {
+  content: counter(r);
+  font: 800 22px/1 "Archivo", sans-serif;
+  font-stretch: 112%;
+  color: var(--accent);
+  grid-row: span 2;
+}
+ol.rank .why {grid-column: 2; color: var(--muted); font-size: 14px}
+
+.summary {display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 1px; background: var(--line); border: 1px solid var(--line); margin: 20px 0}
+.summary div {background: var(--panel); padding: 12px 14px}
+.summary .n {font: 800 28px/1 "Archivo", sans-serif; font-stretch: 112%; font-variant-numeric: tabular-nums}
+.summary .l {font-size: 12.5px; color: var(--muted); margin-top: 4px}
+
+.callout {border-left: 3px solid var(--accent); padding: 4px 0 4px 14px; margin: 16px 0; color: var(--ink)}
+.callout.warn {border-color: var(--bug)}
+
+@media (max-width: 860px) {
+  .wrap {grid-template-columns: minmax(0, 1fr); gap: 0; padding: 20px 16px 60px}
+  nav.toc {position: static; display: flex; flex-wrap: wrap; gap: 4px 12px; margin-bottom: 8px}
+  nav.toc .grp {width: 100%}
+  nav.toc a {border: 0; padding: 2px 0}
+  .findings li {grid-template-columns: minmax(0, 1fr)}
+  .findings .where {grid-column: 1}
+}
+@media (prefers-reduced-motion: reduce) {* {scroll-behavior: auto !important}}
+html {scroll-behavior: smooth}
+</style>
+
+<div class="wrap">
+<nav class="toc" aria-label="Contents">
+  <div class="grp">Overview</div>
+  <a href="#done">What was done</a>
+  <a href="#next">What is left</a>
+  <a href="#map">The four layers</a>
+  <div class="grp">Saved formats</div>
+  <a href="#project">Project file</a>
+  <a href="#refs">References</a>
+  <a href="#containers">Multi-item files</a>
+  <a href="#scratch">Scratch</a>
+  <a href="#f-saved">Findings</a>
+  <div class="grp">In memory</div>
+  <a href="#registry">Registry + Carried</a>
+  <a href="#libraries">Libraries</a>
+  <a href="#undo">Undo</a>
+  <a href="#kinds">Clip kinds</a>
+  <a href="#caches">Caches</a>
+  <a href="#f-memory">Findings</a>
+  <div class="grp">Storage + server</div>
+  <a href="#idb">Browser store</a>
+  <a href="#sql">Server tables</a>
+  <a href="#sync">Sync</a>
+  <a href="#f-storage">Findings</a>
+  <div class="grp">Coupling</div>
+  <a href="#coupling">Server ↔ app</a>
+  <a href="#contract">A generic contract</a>
+  <div class="grp">Also</div>
+  <a href="#bugs">Bugs found</a>
+</nav>
+
+<main>
+<h1><small>docs/Data_Structures.html · 2026-11-08</small>Skwerl Data Atlas</h1>
+<p class="lede">What the app saves, holds in memory, stores in the browser and on the server, drawn so duplication and needless shapes stand out. Each finding names the file and line it rests on. Claims marked <span class="inferred">inferred</span> were not run, only read.</p>
+
+<div class="filters" role="group" aria-label="Finding kinds: click to hide or show">
+  <button type="button" data-tag="dup" aria-pressed="true"><span class="dot" style="background:var(--dup)"></span>Duplicate</button>
+  <button type="button" data-tag="complex" aria-pressed="true"><span class="dot" style="background:var(--complex)"></span>Over-complicated</button>
+  <button type="button" data-tag="coupling" aria-pressed="true"><span class="dot" style="background:var(--coupling)"></span>Coupling</button>
+  <button type="button" data-tag="vestigial" aria-pressed="true"><span class="dot" style="background:var(--vestigial)"></span>Vestigial</button>
+  <button type="button" data-tag="bug" aria-pressed="true"><span class="dot" style="background:var(--bug)"></span>Bug</button>
+</div>
+
+<div class="summary" aria-label="Counts">
+  <div><div class="n">2</div><div class="l">reference forms in a document (was 6)</div></div>
+  <div><div class="n">1</div><div class="l">shape of a library link (was 4)</div></div>
+  <div><div class="n">1</div><div class="l">multi-item file shape (was 7)</div></div>
+  <div><div class="n">1</div><div class="l">rule for what a save keeps (was 4)</div></div>
+  <div><div class="n">0</div><div class="l">places the server reaches into the app (was 3)</div></div>
+  <div><div class="n">29%</div><div class="l">off the saved projects, class data no longer written</div></div>
+  <div><div class="n">1</div><div class="l">open bug, inferred: a loop over a long sample</div></div>
+</div>
+
+<h2 id="done"><span class="layer">Overview</span>What was done</h2>
+<p>Two rounds, 2026-11-07 and -08, each ranked by the most removed for the least churn. One line each; <code>docs/Storage.md</code>'s log has the detail.</p>
+<ol class="rank">
+  <li class="done"><b>One reference model.</b> <span class="why">A document holds <code>blob:</code> references and copies, a copy saying <code>from {id, version}</code>; <code>ref</code> is a request for a copy, never saved. Was a link in 4 shapes, a uri in 6.</span></li>
+  <li class="done"><b>The server reads no document.</b> <span class="why">Each write lists the blobs it uses beside an opaque body; no server-chosen head; the client thins; <code>sweep.js</code> imports nothing of <code>src/</code>.</span></li>
+  <li class="done"><b>One reference walk.</b> <span class="why">Any exact <code>blob:</code> string, every value walked; the hand-kept holder lists, the scratch regex and <code>parts/</code> gone.</span></li>
+  <li class="done"><b>One set-file shape.</b> <span class="why"><code>{&lt;tag&gt;: n, items}</code> for wavetables, samples, PM-6, NES and seq; <code>banks</code>/<code>bank</code> on every bank holder. Was 7 shapes.</span></li>
+  <li class="done"><b>One tombstone rule.</b> <span class="why"><code>deleted</code>, only where the account has the row, gone once heard.</span></li>
+  <li class="done"><b>Copies inline on their holders.</b> <span class="why">A Wavetable bank is its frames, a PM-6 bank its preset; the ✎ editors edit the project; the <code>docs</code> table and <code>doc:</code> references gone.</span></li>
+  <li class="done"><b>One page cache.</b> <span class="why"><code>idbPages</code> owns <code>skwerl-pages</code>; ChunkStore gone; MediaResolve's loads tracked per worker, which fixed an offline render skipping a holder.</span></li>
+  <li class="done"><b>The bugs found while mapping.</b> <span class="why">A blob the account stopped holding is sent again; lane clips copy their blob table; <code>Connection.flip</code>, the Workspace preferences, <code>'unname'</code>, <code>restoring</code>.</span></li>
+  <li class="done"><b>One blob fetch, one share state.</b> <span class="why"><code>LibraryStore.fetch</code> over the account, then the link open; a remix leaves the link; a reload keeps it.</span></li>
+  <li class="done"><b>One rule for what a save keeps.</b> <span class="why"><code>engine/saved.js</code> for files, scratch and undo, library entries and their hash, the clipboard. Was 4 serializers.</span></li>
+  <li class="done"><b>Readers of old files dropped.</b> <span class="why">A bank's base64 <code>table</code>, <code>inner</code>, <code>data.history</code>, <code>inlineDocs</code>, the startup database deletes and the store's upgrades -- each after checking the account's data had none.</span></li>
+  <li class="done"><b>No decoded-audio cache.</b> <span class="why"><code>mediaAudio</code> decodes once per request in flight; everything copies into its own window anyway. One reactive preview map, which forgets a file written over.</span></li>
+  <li class="done"><b>The server contract finished.</b> <span class="why">The hash rule as shared vectors; <code>api/test.mjs</code> free of <code>src/</code>; Recover reads the account's scratch.</span></li>
+  <li class="done"><b>A save keeps a class component's own data only.</b> <span class="why">The rest was never read back. The account's projects 29% smaller; <code>withClass</code> where no worker lays the class on; <code>restamp</code> (temporary) for copies stamped before.</span></li>
+  <li class="done"><b>Long samples editable in a Sampler, a clip, a document.</b> <span class="why">A host hands a file it will not hold to the editor, which edits its document: decoded to 30 minutes, over pages past that, auditioned through a paged window.</span></li>
+</ol>
+
+<h2 id="next"><span class="layer">Overview</span>What is left, ranked</h2>
+<p>From the findings still open, 2026-11-08. Real bugs first, then what removes the most for the least churn.</p>
+<ol class="rank">
+  <li><b>A loop over a long sample turns into pages nobody asked for.</b>
+    <span class="why"><code>DocFeed</code> asks a second ahead of where it reads, so near a loop's end it asks for what lies past the end, while the feed jumps back to the start (<code>RingFeed</code>). Where the start's page has been evicted -- a loop longer than the window, or one whose end's look-ahead maps onto its slot -- each turn begins with a gap of silence. <span class="inferred">Inferred from the code.</span> Small: ask for the start too as the end comes near, as a Sampler does at a loop's turn.</span></li>
+  <li><b>Writing a long document's audio from its editor.</b>
+    <span class="why">Refused today, since its regions would be read over pages that arrive as asked. Reading each block's pages before the block, as <code>RenderWorker</code> does, would make Save audio and Export work there as for a short one. Medium.</span></li>
+  <li><b>Retire the piece list.</b>
+    <span class="why">The media tab's own wave editor still edits a long <em>plain</em> file as <code>PagedDoc</code>/<code>pieceEdit</code>: a second editing model with its own undo, feed and export. Opened as a document, as a host's long sample now is, it would take <code>PieceList</code>, <code>pieceEdit</code> and the pieces half of <code>PagedFeed</code> with it. Larger.</span></li>
+  <li><b>Drop the last temporary code.</b>
+    <span class="why"><code>Libraries.restamp</code> once the projects holding library copies are saved again; the old sample bag's reading once <code>tests/eq-test</code> and <code>tests/granular-test3</code> are saved or let go. Trivial, once those are done.</span></li>
+  <li><b>One name, one meaning.</b>
+    <span class="why"><code>hashOf</code> four ways, <code>KINDS</code> four ways, <code>docOf</code>, <code>docKey</code> and <code>baseName</code> two ways each. Renames only.</span></li>
+</ol>
+<p class="caption">Not ranked, on purpose: <code>play.from</code> in three units and curve <code>t</code> in two; names stored in eight places; version tags nothing switches on; text vs bytes for three kinds; <code>previews.hash</code> holding a version id; four id ↔ location indexes; three inline-audio encodings. Smells with no bug behind them.</p>
+
+<h2 id="map"><span class="layer">Overview</span>The four layers</h2>
+<p>What crosses each boundary. Everything below expands one box.</p>
+<div class="plate"><pre class="diagram">
+%%{init: {"flowchart": {"useMaxWidth": true}}}%%
+flowchart TB
+  subgraph FILES["Saved formats"]
+    direction LR
+    P["Project .skwerl"]
+    L["Library .skwerl-lib"]
+    D["Documents&lt;br/&gt;wt samp pm6 nes seq…"]
+    Z["Export zip&lt;br/&gt;project.json + blobs/"]
+  end
+  subgraph MEM["In memory"]
+    direction TB
+    G["graph + History"]
+    LB["Libraries"]
+    C["Carried: Blobs"]
+    R["MediaRegistry"]
+  end
+  subgraph IDB["Browser IndexedDB"]
+    direction LR
+    LS[("skwerl-library-‹uid›")]
+    CA[("skwerl-pages")]
+  end
+  subgraph SRV["Server"]
+    direction LR
+    DB[("MariaDB")]
+    S3[("S3 / R2")]
+  end
+  P <-- "load, save" --> G
+  L -- "load" --> LB
+  D -- "copyOf: copied in" --> G
+  Z -- "installBlobs" --> LS
+  G -- "autosave scratch" --> LS
+  R -- "user provider" --> LS
+  R -- "blob provider" --> C
+  R -. "decoded pages" .-> CA
+  LS -- "sync" --> DB
+  LS -- "blob bytes" --> S3
+</pre></div>
+
+<h2 id="project"><span class="layer">Saved formats</span>The project file</h2>
+<p>Written by <code>App.getProject</code> → <code>projectData</code> (adds tables) → <code>savedJSON</code> (<code>engine/saved.js</code>) → <code>packProject</code>; a zip only when an export carries <code>blobs/</code>.</p>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction LR
+  class Project {
+    +string project  ignored on open
+    +string version  always 1.0, never read
+    +string author
+    +number bpm
+    +string timeSig
+    +number headroom
+    +number softClip
+    +number length
+    +string lengthUnit  bars or time
+    +bool loop
+    +number loopStart
+    +number loopEnd
+    +Map components
+    +List connections
+    +BlobTable blobs
+  }
+  class Connection {
+    +string srcID
+    +string srcPort
+    +string dstID
+    +string dstPort
+  }
+  class ComponentConfig {
+    +string type  class or compound
+    +string name
+    +Layout layout
+    +Map inputs  InputPort, owned keys only saved
+    +Map outputs  a compound's only, saved
+    +Map state  a compound's only, saved
+    +Object data  class bag, or graph
+    +List ui  FaceElement, a compound's only saved
+    +Map writes  sibling writes via a face
+    +From from  id + version, a copy
+    +uuid id  library entries only
+    +Object pub  derived, stripped on save
+  }
+  class InputPort {
+    +string type
+    +any value
+    +any mod
+    +string modMode
+    +Mapping midi
+    +Mapping pad
+    +number min  class spec, not saved
+    +number max  class spec, not saved
+    +any default  class spec, not saved
+  }
+  class FaceElement {
+    +string ui  element kind
+    +string input_output_state
+    +Endpoint ref  inner id + port
+    +number l_t_r_b_w_h
+    +string label
+    +number hue
+  }
+  class BlobEntry {
+    +string kind
+    +string name  with extension
+    +Object meta
+  }
+  Project "1" *-- "many" ComponentConfig : components
+  Project "1" *-- "many" Connection : connections
+  Project "1" *-- "many" BlobEntry : blobs by sha256
+  ComponentConfig "1" *-- "many" InputPort : inputs
+  ComponentConfig "1" *-- "many" FaceElement : ui
+  ComponentConfig "1" *-- "many" ComponentConfig : data.graph
+</pre></div>
+<p class="caption">A compound's internals nest under <code>data.graph</code> and save through <code>faceStrip</code>; a library copy is a compound like any other, with <code>from</code>. A class component saves only what is its own (<code>saved.js</code>); its ports' spec, face and outputs come from its class as it loads.</p>
+
+<h3>Component data bags (the holders of references)</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Component</th><th>data</th><th>Selector</th><th>Item</th></tr></thead>
+  <tbody>
+  <tr><td>Wavetable</td><td><code>banks[]</code></td><td><code>bank</code></td><td>a copy <code>{name, frames, from?}</code>, or a .wav <code>{name, src: blob:}</code></td></tr>
+  <tr><td>Sampler, Convolution</td><td><code>banks[]</code></td><td><code>bank</code></td><td>a SampleDoc copy <code>{src: blob:, regions, …, from?}</code>, or <code>{src}</code></td></tr>
+  <tr><td>Distortion</td><td><code>banks[]</code></td><td><code>bank</code></td><td><code>{name, frames, frame, eq, basis}</code> inline</td></tr>
+  <tr><td>PM-6</td><td><code>banks[]</code></td><td><code>bank</code></td><td>the preset itself <code>{name, algorithm, ops[6], …, from?}</code></td></tr>
+  <tr><td>NES Instrument</td><td><code>banks[]</code></td><td><code>bank</code></td><td>a preset, inline</td></tr>
+  <tr><td>Piano Roll, Beat Seq</td><td><code>banks[]</code></td><td><code>bank</code></td><td><code>{notes[], play {from, bars}}</code></td></tr>
+  <tr><td>Lanes</td><td><code>lanes[]</code>, <code>order</code>, <code>groups</code>, <code>clipSeq</code></td><td>—</td><td>Lane <code>{clips[], name, color, group, voices}</code>; Clip <code>{id, at, len, off, kind, …payload}</code></td></tr>
+  <tr><td>Curve</td><td><code>frames</code>, <code>bars</code></td><td>—</td><td>—</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="refs"><span class="layer">Saved formats</span>References: what points at what</h2>
+<p>Every reference sits on a <code>src</code>. On the way in audio becomes <code>blob:</code> (<code>carry</code>), and a JSON document is copied into what uses it (<code>copyOf</code>). The app's own handle for a user item is <code>asset:</code>.</p>
+<div class="plate"><pre class="diagram">
+flowchart LR
+  subgraph APP["Only in the running app"]
+    U["user:‹kind›/‹path›"]
+    K["disk:‹kind›/‹path›"]
+    A["asset:‹kind›/‹id›  projectURI, scratch entry"]
+    R["ref {lib, name, id}  palette, Upgrade, old files"]
+  end
+  subgraph DOC["Inside a saved document"]
+    B["blob:‹sha256›"]
+    C["a document, copied in place  + from {id, version}"]
+  end
+  subgraph TAB["Tables at the top"]
+    BT["blobs[hash] {kind, name, meta}"]
+  end
+  U -- carry --> B
+  K -- carry --> B
+  A -- carry --> B
+  U -- "copyOf, JSON" --> C
+  A -- "copyOf, JSON" --> C
+  R -- expandRefs --> C
+  C -- Upgrade --> R
+  B --> BT
+</pre></div>
+<p class="caption">One identity for "copied from": <code>from {id, version}</code>, on a copied component and on a copied document alike. <code>version</code> is a hash of the entry for a library component and the head version id for a document. A <code>ref</code> whose entry is nowhere becomes an empty compound named <code>Missing: lib/name</code>.</p>
+
+<h2 id="containers"><span class="layer">Saved formats</span>Multi-item files, side by side</h2>
+<p>One shape for "a file holding several things" since 2026-11-07: <code>{&lt;tag&gt;: n, items}</code>, always a set. The table shows it; each reader still takes the older forms.</p>
+<div class="scroll"><table>
+  <thead><tr><th>File</th><th>Tag</th><th>List</th><th>Item by reference</th><th>Index into a file</th><th>Inline audio</th></tr></thead>
+  <tbody>
+  <tr><td><code>.skwerl-wt</code></td><td><code>wt: 3</code></td><td><code>items</code></td><td><code>{name, src, item?}</code></td><td><code>item</code></td><td><code>audio {ext, data}</code>; frame <code>raw</code> base64 Int16</td></tr>
+  <tr><td><code>.skwerl-samp</code></td><td><code>samp: 4</code></td><td><code>items</code></td><td><code>{name, src, item?}</code></td><td><code>item</code></td><td><code>audio {ext, data}</code></td></tr>
+  <tr><td><code>.skwerl-pm6</code></td><td><code>pm6: 2</code></td><td><code>items</code></td><td>—</td><td>bank <code>item</code></td><td>—</td></tr>
+  <tr><td><code>.skwerl-nes</code></td><td><code>nes: 3</code></td><td><code>items</code></td><td>—</td><td>—</td><td>DMC <code>bytes</code></td></tr>
+  <tr><td><code>.skwerl-seq</code></td><td><code>seq: 2</code></td><td><code>items</code></td><td>—</td><td>—</td><td>—</td></tr>
+  <tr><td><code>.skwerl-lanes</code></td><td>none</td><td><code>lanes</code></td><td>clip <code>src</code></td><td>—</td><td>—</td></tr>
+  <tr><td><code>.skwerl-lib</code></td><td><code>version: '1.0'</code></td><td><code>components {name: entry}</code></td><td>—</td><td>—</td><td>—</td></tr>
+  </tbody>
+</table></div>
+<p>Only <code>audio</code> (and an older set's <code>wav</code>) becomes a blob on load (<code>carryOut</code>); frame <code>raw</code> and DMC <code>bytes</code> stay inline. <code>.skwerl-curve</code> and <code>.skwerl-lanes</code> carry no version tag at all.</p>
+
+<h2 id="scratch"><span class="layer">Saved formats</span>Scratch: the autosave</h2>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction LR
+  class ScratchRow {
+    +uuid id
+    +string json
+    +List blobs  hashes
+    +ms touched
+    +int push
+    +string name
+    +uuid entry  from asset id
+    +bool modified
+    +string share
+  }
+  class ScratchJSON {
+    +BlobTable blobs  reach over all of it
+    +string name
+    +string uri
+    +Project project  has its own blobs
+    +bool modified
+    +Share share  code, by: the link it is from
+    +List stack  compound breadcrumb
+    +HistoryJSON undo
+  }
+  class HistoryJSON {
+    +List entries
+    +int nextN
+    +int nextStep
+    +List visits
+  }
+  ScratchRow *-- ScratchJSON : json
+  ScratchJSON *-- HistoryJSON : undo
+</pre></div>
+<p class="caption"><code>name</code> and <code>modified</code> are in both the row and its JSON; the blob table is in both the JSON top and its <code>project</code>. The top one covers the undo as well, which the project's does not; the server reads neither (item 2).</p>
+
+<h3 id="f-saved">Findings: saved formats</h3>
+<ul class="findings">
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Four library-link shapes</b> (now one: <code>from {id, version}</code>). <code>ref {lib, name}</code>, <code>ref {lib, name, id}</code>, <code>from {lib, name, id, hash}</code>, and a doc entry's <code>from {id, version}</code>; <code>sourceOf = from ?? ref</code> treats the first three as one.</div><div class="where">src/engine/Libraries.js:622, :691, :747 · src/engine/carry.js:46</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b><code>ref</code> meant two things</b> (a config's is no longer saved). A library link on a config, an inner endpoint <code>{id, port}</code> on a face element.</div><div class="where">src/engine/Libraries.js:691 · src/audio/Compound.js:44</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Seven multi-item shapes</b>: one set shape, <code>item</code> the one index, <code>banks/bank</code> the one selector.</div><div class="where">src/engine/wavetableFile.js:38 · src/engine/sampleFile.js:34 · src/ui/tableBank.js:54 · src/engine/pm6File.js:29</div></li>
+  <li data-tag="dup"><span class="tag dup">Duplicate</span><div><b>Three inline-audio encodings</b> (was five): <code>audio {ext, data}</code> in every set, frame <code>raw</code>, DMC <code>bytes</code>. Only the first becomes a blob.</div><div class="where">src/engine/blobTable.js:97</div></li>
+  <li data-tag="complex"><span class="tag complex">Over-complicated</span><div><b><code>play.from</code> in three units</b>: seconds in a sample doc, beats on a note clip, bars on a curve clip. Curve <code>t</code> is 0..1 in a file, bars on a clip.</div><div class="where">src/engine/sampleDoc.js:19 · src/engine/kinds/NoteKind.js:22 · src/engine/kinds/CurveKind.js:5</div></li>
+  <li data-tag="vestigial"><span class="tag vestigial">Vestigial</span><div><b>Version tags nobody switches on.</b> Project and library <code>version: '1.0'</code>; <code>samp</code> "nothing reads it"; each other kind its own key name; curve and lanes none.</div><div class="where">src/engine/upgrade.js:7 · src/engine/sampleDoc.js:304 · src/engine/setFile.js:4</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Four walkers over references</b>: one now, a walk of every value; <code>tableOf</code> reads the declared table, as holds are meant to.</div><div class="where">src/engine/blobTable.js:38 · src/App.vue:2466 · src/engine/projectParts.js:27 · src/engine/LibraryStore.js:84</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Four "what to drop on save" serializers</b>: one, <code>engine/saved.js</code>, over <code>faceStrip</code> (next step 3). <code>CompGraphHistory.kept</code> stays apart: it keeps less, what a deleted component's rebuild needs.</div><div class="where">src/engine/saved.js · src/engine/CompGraphHistory.js:20</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Class data saved on every instance</b>: a class component saves what is its own; <code>withClass</code> puts its class back where nothing else does (next step 7).</div><div class="where">src/engine/saved.js</div></li>
+  <li data-tag="dup"><span class="tag dup">Duplicate</span><div><b>Names stored in eight places</b>, and the project's own <code>project</code> field is ignored on open in favour of the file path.</div><div class="where">src/App.vue:1397</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Leftovers of older shapes</b>: <code>parts/</code> (item 3), <code>relinkFields</code>' empty <code>edits</code>/<code>params</code>, <code>data.history</code> in <code>Compound_Config.md</code>, the comments describing a bank as a reference -- all gone.</div><div class="where">src/engine/relink.js · src/audio/Wavetable.js:25</div></li>
+  <li data-tag="vestigial"><span class="tag vestigial">Vestigial</span><div><b>Text vs bytes inverted for three kinds.</b> Wavetable, PM-6 and NES JSON are kept as bytes so their binary imports don't become strings; the other JSON kinds are text.</div><div class="where">src/engine/mediaKinds.js:46</div></li>
+</ul>
+
+<h2 id="registry"><span class="layer">In memory</span>The registry and what documents carry</h2>
+<p>Everything above <code>MediaRegistry</code> works in uris. Providers are duck-typed; optional methods are called with <code>?.</code>.</p>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction TB
+  class Provider {
+    &lt;&lt;interface&gt;&gt;
+    +list(kind)
+    +get(kind, path)
+    +load(kind, path)
+    +preview(kind, path)
+    +put(kind, path, data)
+    +uriOf(kind, path)
+    +idOf(kind, path)
+    +locate(id)
+  }
+  class MediaRegistry {
+    +Map providers
+    +parse(uri)
+    +format(source, kind, path)
+    +raw(uri)
+    +text(uri)  learns tables
+    +write(kind, path, data)  adds tables
+  }
+  class MediaLibrary {
+    +source disk
+    +Promise blobs  hash to kind, path
+    +hashOf(kind, path)  linear scan
+  }
+  class LibraryStore {
+    +source user
+    +Map ids  id to kind, path
+    +Map paths  kind/path to id
+    +Map fetching
+    +Function remote  the account
+    +Object sharing  code, fetch: a link open
+    +fetch(hash)  remote, then the link
+    +bool synced
+  }
+  class Blobs {
+    +source blob
+    +Map info  hash to kind, name, meta
+    +learn(hash, entry)  first wins
+    +load()  here, or LibraryStore.fetched
+  }
+  MediaRegistry o-- MediaLibrary : disk
+  MediaRegistry o-- LibraryStore : user
+  MediaRegistry o-- Blobs : blob
+  MediaLibrary ..|> Provider
+  LibraryStore ..|> Provider
+  Blobs ..|> Provider
+  Blobs ..> LibraryStore : putBlob
+</pre></div>
+<p class="caption"><code>Blobs</code> has no delete: one global, append-only table of what each hash is, for the project, every library, opened versions and shares. The <code>doc</code> provider went with item 6.</p>
+
+<h2 id="libraries"><span class="layer">In memory</span>Libraries: one entry, three forms</h2>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction LR
+  class Libraries {
+    +Map libs  name to Lib
+    +Map ids  entry id to lib, name
+    +get(ref)
+    +refOf(ref)  same lookup as get
+    +entryHash(ref)  FNV
+    +toJSON(name)
+  }
+  class Lib {
+    +string name
+    +bool builtin
+    +string file
+    +Map components  name to Entry
+    +Object blobs  snapshot
+  }
+  class Entry {
+    +uuid id
+    +string name
+    +string type  compound
+    +Object data_graph
+    +List ui
+  }
+  class Holder {
+    +string path  lib/name
+    +null head
+    +versions
+  }
+  class UndoRecord {
+    +string path  lib/.name.undo
+    +ms saved
+    +string hash
+    +undo
+  }
+  class Copy {
+    +ComponentConfig body
+    +from id, version  FNV of the entry
+  }
+  Libraries *-- Lib
+  Lib *-- Entry
+  Entry .. Holder : versions by name path
+  Entry .. UndoRecord : by name path
+  Copy ..> Entry : from.id
+</pre></div>
+<p class="caption">Instances find an entry by id, but its versions and undo record are kept by <code>&lt;lib&gt;/&lt;name&gt;</code>. <span class="inferred">Inferred: renaming a library through <code>ownName</code> would orphan both.</span></p>
+
+<h2 id="undo"><span class="layer">In memory</span>Undo</h2>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction LR
+  class History {
+    +List entries
+    +Map visits
+    +List holds
+    +int nextN
+    +int nextStep  shared by holds, visits, steps
+    +push() undo() redo() goTo()
+    +toJSON()
+  }
+  class Entry {
+    +int n
+    +string desc
+    +List tags  c5, c5:data/lanes
+    +List undo  cmd, data
+    +List redo
+    +Visit visit
+  }
+  class Visit {
+    +id
+    +List scope  tag prefixes
+    +string label
+    +parent
+  }
+  class EditCommand {
+    +id
+    +string port
+    +List patch  set, ins, del
+    +List inverse
+  }
+  class ClassFaceStack {
+    +List undo
+    +List redo
+    +mark
+  }
+  class WaveDocEditorStack {
+    +List undos  media tab only
+    +List redos
+  }
+  class SampleDocEditorStack {
+    +List undos
+    +List redos
+  }
+  History *-- Entry
+  History *-- Visit
+  Entry ..> EditCommand : undo, redo
+</pre></div>
+<p class="caption">One history per document. The project (<code>_hist</code>) and a library entry being edited (<code>_libHist</code>) each have a <code>History</code>; editors of other documents -- the class-face draft, a file opened from the media tab -- keep their own, as designed. A project's undo is saved in its scratch, an entry's in a <code>.undo</code> record, a file editor's nowhere. The ✎ editors of a component (the Wavetable's frames, the PM-6 preset) edit the project's copy as a visit in its history (item 6).</p>
+
+<h2 id="kinds"><span class="layer">In memory</span>Clip kinds: three trees joined by a string</h2>
+<div class="plate"><pre class="diagram">
+classDiagram
+  direction TB
+  class ClipKind {
+    &lt;&lt;engine&gt;&gt;
+    +kind
+    +blank() load() valueAt() play()
+  }
+  class ClipUI {
+    &lt;&lt;ui&gt;&gt;
+    +kind
+    +editor
+    +drawn() stored() read()
+  }
+  class ItemEdit {
+    &lt;&lt;gestures&gt;&gt;
+    +Map picked
+    +drag
+  }
+  ClipKind <|-- CurveKind
+  ClipKind <|-- NoteKind
+  NoteKind <|-- SeqKind
+  ClipKind <|-- SampleKind
+  ClipUI <|-- CurveUI
+  ClipUI <|-- NoteUI
+  NoteUI <|-- SeqUI
+  ClipUI <|-- SampleUI
+  ItemEdit <|-- CurveEdit
+  ItemEdit <|-- NoteEdit
+  NoteEdit <|-- SeqEdit
+</pre></div>
+<p class="caption">Two registries (<code>KINDS</code>, <code>UIS</code>), joined by the <code>kind</code> name and a test. Seq extends Note in all three trees, and again in the Vue editor and face.</p>
+
+<h2 id="caches"><span class="layer">In memory</span>Caches of decoded and derived media</h2>
+<div class="scroll"><table>
+  <thead><tr><th>Cache</th><th>Key → value</th><th>Where</th></tr></thead>
+  <tbody>
+  <tr><td><code>mediaAudio.decoding</code>, <code>last</code></td><td>uri@rate → decode in flight; the last file auditioned</td><td class="mono">mediaAudio.js:21–23</td></tr>
+  <tr><td><code>MediaResolve.loaded / decoded / sent / drawn</code></td><td>cid / want → want or PENDING / STALE, values, arrays, peaks</td><td class="mono">MediaResolve.js:31–147</td></tr>
+  <tr><td><code>freeze.held</code></td><td>freeze key → window (16)</td><td class="mono">freeze.js:31</td></tr>
+  <tr><td><code>frameDoc</code> COMPILED / DECODED / KEYED</td><td>src / b64 / string → fn / Float32 / hash</td><td class="mono">frameDoc.js:66–128</td></tr>
+  <tr><td><code>mediaPreview.memo</code></td><td>uri → {got, now}: the preview, reactive for painters (<code>previewNow</code>)</td><td class="mono">mediaPreview.js:40</td></tr>
+  <tr><td><code>MediaLibrary.previews</code>, IDB <code>previews</code></td><td>kind/path, hash or head → preview</td><td class="mono">MediaLibrary.js:22 · LibraryStore.js:45</td></tr>
+  <tr><td><code>skwerl-pages</code>, <code>samplePeaks</code> LRU</td><td>cache key → int16 pages, page → peaks</td><td class="mono">SampleCache.js:32 · samplePeaks.js:124</td></tr>
+  </tbody>
+</table></div>
+
+<h3 id="f-memory">Findings: in memory</h3>
+<ul class="findings">
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Remote blob fetch wired twice</b>: one, <code>LibraryStore.fetch</code>, over the account and the link (next step 2).</div><div class="where">src/engine/LibraryStore.js:357 · src/engine/Carried.js:53</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Share state in three places</b>: the store's <code>sharing</code>, and App's <code>share</code> for the menu, entered and left together.</div><div class="where">src/engine/share.js:32 · src/App.vue:585</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>A reload forgot the link.</b> The scratch kept the code but reopening never read it back, so an unsaved remix came back as plain work. The scratch's JSON now holds <code>share {code, by}</code> and <code>openScratch</code> enters it again (<code>enterShare</code>).</div><div class="where">src/App.vue:2468 · src/engine/LibraryStore.js:778</div></li>
+  <li data-tag="dup"><span class="tag dup">Duplicate</span><div><b>Four id ↔ location indexes</b> (was five; <code>Docs.docs</code> gone): <code>LibraryStore.ids/paths</code>, <code>Libraries.ids</code>, <code>Blobs.info</code>, <code>MediaLibrary.hashes</code> (+ a linear reverse scan).</div><div class="where">src/engine/LibraryStore.js:137 · src/engine/Libraries.js:79 · src/engine/MediaLibrary.js:70</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>A library document held three ways</b>: an entry holds its copies inline, and the library's table is blobs only (items 1, 6).</div><div class="where">src/engine/Libraries.js:108</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>The editor sessions edited the project outside its history</b>: copies are inline, and the ✎ editors edit them as project edits (item 6).</div><div class="where">src/engine/carry.js · src/ui/panels/Wavetable.vue · src/components/Pm6Editor.vue</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Same file decoded twice, peaks four ways</b>: no decoded audio kept in <code>mediaAudio</code>; <code>SampleUI.shown</code> folded into <code>mediaPreview</code>. Three envelopes stay, each its own job: the stored preview, the view's zoom pyramid, and <code>drawn</code>, what reached the DSP (next step 5).</div><div class="where">src/engine/mediaAudio.js · src/engine/mediaPreview.js:40</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b><code>MediaResolve</code>: five module maps, five forget calls</b>: on reading, four maps with distinct jobs; <code>inflight</code> was shared across workers (the render bug) and is now <code>PENDING</code> in each worker's <code>held</code>; <code>forgetComp</code> was dead.</div><div class="where">src/engine/MediaResolve.js:31</div></li>
+  <li data-tag="dup"><span class="tag dup">Duplicate</span><div><b>One name, different things.</b> <code>hashOf</code> ×4 (ref→hash, bytes→SHA-256, FNV, path→hash), <code>KINDS</code> ×4 (clip, media, frame, server), <code>docOf</code> ×2, <code>docKey</code> ×2, <code>baseName</code> ×2.</div><div class="where">src/engine/blobTable.js:23 · src/engine/blobHash.js · src/engine/Libraries.js:61 · src/engine/MediaLibrary.js</div></li>
+  <li data-tag="bug"><span class="tag bug">Bug</span><div><b>A loop over a long sample turns into pages nobody asked for.</b> <code>DocFeed</code> asks a second ahead of where it reads; at a loop's end the feed jumps back to its start, which nothing asked for. <span class="inferred">Inferred.</span></div><div class="where">src/engine/DocFeed.js:69 · src/engine/RingFeed.js:70</div></li>
+  <li data-tag="complex"><span class="tag complex">Over-complicated</span><div><b>Two ways to edit a long file.</b> A host's long sample is a document over its pages; the media tab's editor on a long plain file is still a piece list, with its own undo, feed and export. A long document's audio cannot be written from its editor yet.</div><div class="where">src/engine/PagedDoc.js:14 · src/ui/kinds/sample/SampleEditor.vue:3033</div></li>
+  <li data-tag="vestigial"><span class="tag vestigial">Vestigial</span><div><b>Still read on every load</b>: the old sample bag (its <code>edits</code> dropped with a notice, its <code>params</code> converted). <code>inner</code>, <code>data.history</code>, a bank's <code>table</code> and the temporary code of items 5–7 are gone (next step 4).</div><div class="where">src/engine/sampleDoc.js:221</div></li>
+</ul>
+
+<h2 id="idb"><span class="layer">Storage + server</span>The browser store</h2>
+<p>One IndexedDB per account, <code>skwerl-library-&lt;uid&gt;</code> or <code>-local</code>, version 3. Bytes live in <code>chunks</code>; a document's JSON lives only in <code>versions</code>.</p>
+<div class="plate"><pre class="diagram">
+erDiagram
+  library {
+    uuid id PK
+    string kind UK "kind + path unique"
+    string path UK
+    sha256 hash FK "a blob entry"
+    uuid head FK "a document entry"
+    int size
+    ms mtime
+    json meta
+    bool holder "versions, no head"
+    int dirty
+    int rev "server rev"
+    bool up "the account has it"
+    string gone "tombstone: old path"
+    ms deleted "tombstone, until heard"
+  }
+  versions {
+    uuid id PK
+    uuid entry FK
+    ms saved
+    text json
+    json meta "lost on pull"
+    list blobs "keys of json.blobs"
+    int push
+    bool up "the account has it"
+    string share
+    ms deleted "tombstone, until heard"
+  }
+  scratch {
+    uuid id PK
+    text json
+    list blobs
+    ms touched
+    int push
+    bool up "the account has it"
+    string name
+    uuid entry
+    bool modified
+    string share
+    ms deleted "tombstone, until heard"
+  }
+  blobs {
+    sha256 hash PK
+    id data FK "null until fetched"
+    int size
+    int up "what this browser last heard the account holds"
+  }
+  chunks {
+    id data PK
+    int seq PK
+    bytes chunk
+  }
+  previews {
+    string hash PK "blob hash OR head version id"
+    bytes data
+  }
+  library ||--o{ versions : saves
+  library |o--o| versions : head
+  library }o--o| blobs : hash
+  versions }o--o{ blobs : lists
+  scratch }o--o{ blobs : lists
+  blobs ||--o{ chunks : bytes
+</pre></div>
+<p class="caption">Beside it: <code>skwerl-pages</code> (<code>caches</code>, <code>pages</code>, see <code>idbPages</code>) for decoded pages; localStorage <code>skwerl-rev-&lt;db&gt;</code> for the sync cursor; sessionStorage <code>skwerl-scratch</code> plus a Web Lock per scratch.</p>
+
+<h2 id="sql"><span class="layer">Storage + server</span>The server tables</h2>
+<p>JmpAPI owns <code>users</code>, <code>sessions</code>, <code>associations</code>, <code>groups</code>, <code>config</code>. Skwerl adds the rest; <code>holds</code> is a view over five sources.</p>
+<div class="plate"><pre class="diagram">
+erDiagram
+  users {
+    int id PK
+    string email UK
+    string name
+  }
+  library {
+    uuid id PK
+    int uid FK
+    string path "no unique on uid, kind, path"
+    string kind "a-z0-9, 16"
+    sha256 hash FK
+    json meta "the app's, opaque"
+    bool deleted
+    int rev
+  }
+  versions {
+    uuid id PK
+    uuid entry FK
+    ms saved
+    text json "opaque, never read"
+  }
+  blobs {
+    sha256 hash PK
+    int size
+    string s3key "u/uuid"
+    datetime unheld "GC clock"
+  }
+  scratch {
+    uuid id PK
+    int uid FK
+    uuid entry
+    string name "the app's, opaque"
+    text json
+    datetime touched
+  }
+  shares {
+    string code PK
+    int uid FK
+    string name
+    text json
+  }
+  uploads {
+    uuid id PK
+    int uid FK
+    sha256 hash
+    string pieces
+    string s3key
+  }
+  uploaded {
+    int uid PK
+    sha256 hash PK
+    datetime created "grace hold"
+  }
+  version_blobs {
+    uuid version PK
+    int uid FK
+    sha256 hash PK
+  }
+  scratch_blobs {
+    uuid scratch PK
+    int uid FK
+    sha256 hash PK
+  }
+  share_blobs {
+    string share PK
+    int uid FK
+    sha256 hash PK
+  }
+  revs {
+    int uid PK
+    int rev
+  }
+  users ||--o{ library : owns
+  library ||--o{ versions : saves
+  library }o--o| blobs : hash
+  versions ||--o{ version_blobs : lists
+  scratch ||--o{ scratch_blobs : lists
+  shares ||--o{ share_blobs : lists
+  users ||--o{ scratch : owns
+  users ||--o{ shares : owns
+  users ||--o{ uploads : owns
+  users ||--o{ uploaded : holds
+  users ||--|| revs : counter
+</pre></div>
+
+<h3>The same entity, two vocabularies</h3>
+<div class="scroll"><table>
+  <thead><tr><th>Concept</th><th>Browser</th><th>Server</th></tr></thead>
+  <tbody>
+  <tr><td>Deleted entry</td><td>row without <code>path</code>, <code>gone</code> = old path, <code>deleted</code> ms</td><td><code>path</code> kept, <code>deleted</code> bool</td></tr>
+  <tr><td>Holder of versions</td><td><code>holder: true</code>, <code>head: null</code></td><td><code>meta.holder</code>, opaque; no head kept</td></tr>
+  <tr><td>Version meta</td><td><code>versions.meta</code></td><td>no column — <code>{}</code> on pull</td></tr>
+  <tr><td>Size, mtime</td><td><code>library.size</code>, <code>mtime</code></td><td>none — pulled blob size 0</td></tr>
+  <tr><td>Scratch name, modified</td><td>row fields</td><td><code>name</code> sent, opaque, for Recover; <code>modified</code> not</td></tr>
+  <tr><td>Blobs a document holds</td><td><code>versions.blobs</code> from <code>json.blobs</code></td><td><code>version_blobs</code> from the list each write sends</td></tr>
+  <tr><td>Deleted version / scratch</td><td><code>deleted</code> row until heard</td><td>row deleted</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="sync"><span class="layer">Storage + server</span>Sync</h2>
+<div class="plate"><pre class="diagram">
+sequenceDiagram
+  participant S as LibraryStore
+  participant Y as Sync
+  participant A as JmpAPI
+  participant O as S3 or R2
+  Y->>S: dirty(), unsent(versions), unsent(scratch)
+  loop each blob not marked up
+    Y->>A: POST /api/blobs {hash, size, pieces}
+    A-->>Y: held, or upload id + one URL a piece
+    Y->>O: PUT piece, signed x-amz-content-sha256
+    Y->>A: POST /api/uploads/{u}/done
+    Y->>S: up(hash)
+  end
+  Y->>A: PUT /api/library/{id} {path, kind, hash, meta}
+  Y->>A: POST /api/library/{id}/versions {version, saved, json, blobs, share}
+  Note over Y,A: refused as not held: its blobs sent again, the write retried once
+  Note over A: BlobsListed checks the listed hashes, json unread
+  Y->>A: PUT or DELETE /api/scratch/{id} {entry, name, json, blobs, share}
+  Y->>A: GET /api/library?since=rev
+  A-->>Y: rev, entries, versions
+  Y->>A: GET /api/versions/{id} for each missing
+  Y->>S: merge(entry, saves)
+</pre></div>
+
+<h3 id="f-storage">Findings: storage + server</h3>
+<ul class="findings">
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Five tombstone or deferred-delete mechanisms</b>: one rule and one marker locally; the server's one convention stated; the grace clocks are byte GC, not tombstones.</div><div class="where">src/engine/LibraryStore.js:657, :263, :776 · api/library.sql:24, :309</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Two chunked IndexedDB designs</b>: ChunkStore is gone; the page cache is two stores owned by <code>idbPages</code>, apart from the account's library on purpose.</div><div class="where">src/engine/idbPages.js:15</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Three shapes of a stored document</b>: a replaced head is now buried like any dropped version, and a holder is plainly an entry without a head, which the server no longer contradicts.</div><div class="where">src/engine/LibraryStore.js:482, :886 · api/library.sql:265</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Thinning in two places with two settings</b>: now only the app thins, signed in or out; the server's <code>keep</code> row is gone.</div><div class="where">src/engine/versions.js:15 · api/sweep.js:22, :54 · api/library.sql:143</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Constants copied</b>: the app's piece and document regex are one each; the server's piece is its own, held to the app's by the vectors; the two 30-day expiries are two policies (next step 6).</div><div class="where">src/engine/blobHash.js:11 · src/engine/mediaPath.js:30 · api/sign.js:44 · api/hash-vectors.json</div></li>
+  <li data-tag="complex"><span class="tag complex">Over-complicated</span><div><b><code>previews.hash</code> holds a version id</b> for documents, a hash for blobs.</div><div class="where">src/engine/LibraryStore.js:48</div></li>
+  <li data-tag="done"><span class="tag done">Resolved</span><div><b>Server scratch was never read.</b> Recover now lists the account's that this browser has not got, by the name sync sends, and copies one in (next step 6). The sync cursor still sits in localStorage, everything else in IndexedDB.</div><div class="where">src/engine/scratch.js · src/components/RecoverDialog.vue</div></li>
+</ul>
+
+<h2 id="coupling"><span class="layer">Coupling</span>What the server knows about the app</h2>
+<div class="callout">There were three real couplings: <b>the server imported app code</b> (thinning), <b>parsed the app's document format</b> (<code>$.blobs</code>), and <b>decided heads</b>, which the app worked around with <code>holder</code>. All three are gone (item 2, 2026-11-07). What is left is a generic contract, naming, and the test.</div>
+<div class="scroll"><table>
+  <thead><tr><th></th><th>Where</th><th>What</th><th>Verdict</th></tr></thead>
+  <tbody>
+  <tr><td>S1</td><td class="mono">api/sweep.js:22</td><td><code>import {thin} from '../src/engine/versions.js'</code>. The server cannot deploy without <code>src/</code>; an app policy change changes the server.</td><td><span class="tag done">Gone</span></td></tr>
+  <tr><td>S2</td><td class="mono">api/library.sql:184 · api/sweep.js:38</td><td><code>JSON_KEYS(json, '$.blobs')</code> decides quota, holds and GC. Rename or nest the table and holds silently break. Now each write lists its hashes; the JSON is never opened.</td><td><span class="tag done">Gone</span></td></tr>
+  <tr><td>S5</td><td class="mono">api/library.sql:265, :286</td><td>The server sets <code>head</code> = newest <code>saved</code>, forcing the client's <code>holder</code> flag through <code>meta</code>. The column is dropped.</td><td><span class="tag done">Gone</span></td></tr>
+  <tr><td>S8</td><td class="mono">api/library.sql:143</td><td>Retention (<code>keep</code>): gone with the server's thinning.</td><td><span class="tag done">Gone</span></td></tr>
+  <tr><td>S9</td><td class="mono">api/sweep.js:32</td><td>The 30-day scratch expiry: the server's retention of its copies, a policy of its own beside the browser's.</td><td><span class="tag generic">Policy</span></td></tr>
+  <tr><td>S11</td><td class="mono">api/test.mjs</td><td>The server test imported <code>LibraryStore</code>, <code>Sync</code>, <code>blobHash</code>. Now nothing of <code>src/</code>; the sync part is <code>test/sync-server.mjs</code>.</td><td><span class="tag done">Gone</span></td></tr>
+  <tr><td>S3, S6</td><td class="mono">api/library.yaml:35</td><td><code>kind</code> <code>[a-z0-9]{1,16}</code> and <code>path</code> are opaque strings; path uniqueness only on the client.</td><td><span class="tag generic">Generic</span></td></tr>
+  <tr><td>S4</td><td class="mono">api/library.sql:252</td><td>"A document is an entry with no hash" — blobs and documents share one table.</td><td><span class="tag generic">Generic</span></td></tr>
+  <tr><td>S7</td><td class="mono">api/library.yaml:149, :171</td><td>Scratch and shares named as projects; behaviour is opaque JSON plus S2.</td><td><span class="tag generic">Naming</span></td></tr>
+  <tr><td>S10</td><td class="mono">api/sign.js:44, :205</td><td>Piece size and hash-of-hashes: a protocol, specified once as vectors (<code>api/hash-vectors.json</code>) both sides are tested against.</td><td><span class="tag generic">Protocol</span></td></tr>
+  </tbody>
+</table></div>
+<h3>…and what the app knows about the server</h3>
+<div class="scroll"><table>
+  <thead><tr><th></th><th>Where</th><th>What</th></tr></thead>
+  <tbody>
+  <tr><td>A1, A2</td><td class="mono">src/engine/server.js:11, :26</td><td>Strips JmpAPI's <code>DB:\d+:</code> error prefix; expects a write to answer <code>HTTP_OK</code>.</td></tr>
+  <tr><td>A3</td><td class="mono">src/engine/LibraryStore.js:848</td><td>MariaDB serialization: <code>deleted</code> as 0/1, <code>meta</code> as a JSON string, numbers as strings.</td></tr>
+  <tr><td>A4</td><td class="mono">src/engine/sync.js:121, :136 · LibraryStore.js:487</td><td>The share code rides on versions and scratch so the server can authorize hashes the client doesn't hold.</td></tr>
+  <tr><td>A5</td><td class="mono">src/engine/sync.js:102</td><td><code>holder</code> in <code>meta</code>: now simply app data the server does not read.</td></tr>
+  <tr><td>A6, A7</td><td class="mono">src/engine/LibraryStore.js:830 · sync.js:83, :146</td><td>A client cache of server holds (<code>up</code>), trusted until a write is refused as not held, then sent again; and the order blobs → entries → versions the server enforces.</td></tr>
+  <tr><td>A9</td><td class="mono">src/engine/sync.js:20</td><td>App policy in the sync layer: <code>recording</code> under <code>recent/</code> stays local.</td></tr>
+  </tbody>
+</table></div>
+
+<h2 id="contract"><span class="layer">Coupling</span>A generic contract</h2>
+<p>The server as a store of opaque, versioned objects with declared blob references; the app keeps every meaning. Built: item 2 and next step 6.</p>
+<div class="plate"><pre class="diagram">
+flowchart LR
+  subgraph APP["Music app owns"]
+    F["document format, blob tables"]
+    K["kinds, paths, folders"]
+    T["what a holder or a head is"]
+    W["which blobs a body references"]
+  end
+  subgraph WIRE["The contract"]
+    O["object {id, ns, key, meta, deleted, rev}"]
+    V["revision {id, object, saved, body, blobs[]}"]
+    SC["scratch {id, name, body, blobs[]}"]
+    SH["share {code, name, body, blobs[]}"]
+    BL["blob protocol: hash spec, pieces, presigned PUT"]
+  end
+  subgraph SERVER["Server owns"]
+    HO["holds = union of declared blobs[]"]
+    Q["quota"]
+    GC["blob GC"]
+    RT["retention: keep N, decimate, from config"]
+  end
+  W --> V
+  W --> SC
+  W --> SH
+  F --> V
+  K --> O
+  T --> O
+  V --> HO
+  SC --> HO
+  SH --> HO
+  HO --> Q
+  HO --> GC
+  V --> RT
+</pre></div>
+<ul>
+  <li><b>Declared blobs</b> (done, item 2): every write carries <code>blobs: [hash]</code> beside the body. The server checks holds against that list and never opens the body. S2 and <code>sweep --check</code>'s re-derivation go.</li>
+  <li><b>No server-chosen head</b> (done, item 2): the server stores none and the client takes the newest. <code>holder</code> stays, as app data in <code>meta</code>.</li>
+  <li><b>Retention by the client</b> (done, item 2): the client issues the deletes; the <code>src/</code> import is gone.</li>
+  <li><b>Hash spec documented once</b> (done, next step 6): implemented on each side, and tested against shared vectors rather than shared code.</li>
+  <li><b>Tests split</b> (done, next step 6): an HTTP contract test with no <code>src/</code> import, and an app-sync integration test that lives with the app.</li>
+</ul>
+
+<h2 id="bugs"><span class="layer">Also</span>Bugs found along the way</h2>
+<p>Found while mapping and fixed, 2026-11-07 and -08. The one still open is first in <a href="#next">What is left</a>.</p>
+<ul class="findings">
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>An old head came back after sync</b> (fixed with item 2: buried now). For a kind without history, <code>put</code> deletes the replaced head with <code>vers.delete</code> instead of burying it, so the server keeps it and the next pull fetches it again. Affects curve, seq, lanes, eq, spread, and hidden paths.</div><div class="where">src/engine/LibraryStore.js:482 · :871</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>The <code>up</code> flag went stale.</b> A hold goes with what held it, and a later save listing the blob was refused "not held" on every retry, since <code>upload</code> trusted <code>up</code>. Now a write refused that way sends its blobs again and is retried once (<code>Sync.holding</code>); reproduced and covered in <code>api/test.mjs</code>.</div><div class="where">src/engine/LibraryStore.js:851 · src/engine/sync.js:151</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>A lane clip pasted into another tab lost its blob entry.</b> The clip copy now writes the blob table and the paste learns it, as the grid's copy does.</div><div class="where">src/engine/Clipboard.js:66 · src/engine/blobTable.js:63</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>A palette drop stayed a black-box link until reload.</b> <code>expandRefs</code> skipped a <code>ref</code> that came with <code>data</code>, which is every palette entry. Found and fixed with item 1.</div><div class="where">src/engine/Libraries.js expandRefs</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b><code>Connection.flip</code> did nothing</b> (its second line read as an index into the first) and had no callers: deleted.</div><div class="where">src/engine/Connection.js:24</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>Workspace exported a preference nothing uses</b>, <code>recExportFormat</code>, for <code>renderFormat</code>, and missed thirteen others (help panel, wave editor snap and tool, view orders, media place, the tree split).</div><div class="where">src/engine/Workspace.js:51 · src/components/RenderDialog.vue:7</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>Small ones</b>: the project name started as <code>'unname'</code>; <code>restoring</code> was not declared in <code>data</code>.</div><div class="where">src/App.vue:141, :885, :2471</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>Long samples had no editor in a host</b> (this entry first said edits were written then lost; on checking, no host reached that path -- a host simply showed no editor past 5 minutes, since 2026-08-27). A host now hands a file it will not hold to the editor, which edits its document like a short one's: decoded to 30 minutes, over pages past that, auditioned through a window <code>DocFeed</code> now asks pages for. The dead <code>edits</code>/<code>params</code> path and <code>relinkFields</code>' empty keys are gone (2026-11-08).</div><div class="where">src/ui/kinds/sample/sampleBag.js · src/ui/kinds/sample/SampleEditor.vue · src/engine/DocFeed.js</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b>An offline render could skip a holder.</b> <code>MediaResolve</code>'s <code>inflight</code> was one set for every worker, so a key the engine was still loading was skipped by the render's own pass and never sent. Now <code>PENDING</code> in each worker's <code>held</code> (item 7).</div><div class="where">src/engine/MediaResolve.js:31</div></li>
+  <li data-tag="done"><span class="tag done">Fixed</span><div><b><code>forgetUri</code> threw after a take was not kept.</b> It called <code>startsWith</code> on <code>held</code>'s values, one of which can be the <code>STALE</code> symbol. Found with item 7.</div><div class="where">src/engine/MediaResolve.js:57, :185</div></li>
+</ul>
+</main>
+</div>
+
+<script>
+// Finding filters: a viewer convenience, remembered where storage allows
+const KEY  = 'atlas-hidden'
+let hidden = new Set
+try {hidden = new Set(JSON.parse(localStorage.getItem(KEY) ?? '[]'))} catch (e) {}
+
+function show() {
+  for (const li of document.querySelectorAll('.findings li[data-tag]'))
+    li.hidden = hidden.has(li.dataset.tag)
+  for (const b of document.querySelectorAll('.filters button'))
+    b.setAttribute('aria-pressed', String(!hidden.has(b.dataset.tag)))
+}
+
+for (const b of document.querySelectorAll('.filters button'))
+  b.addEventListener('click', () => {
+    const t = b.dataset.tag
+    hidden.has(t) ? hidden.delete(t) : hidden.add(t)
+    try {localStorage.setItem(KEY, JSON.stringify([...hidden]))} catch (e) {}
+    show()
+  })
+show()
+
+// Diagrams drawn here rather than by the host, in the page's own colours,
+// and again when the theme changes.  Until Mermaid loads, the source shows.
+const token = name => getComputedStyle(document.documentElement)
+  .getPropertyValue(name).trim()
+
+let drawing = 0
+
+async function draw() {
+  const n = ++drawing
+  const t = {
+    ink: token('--diagram-ink'), plate: token('--plate'), node: token('--node'),
+    line: token('--node-line'), edge: token('--edge'),
+    cluster: token('--cluster'), clusterLine: token('--cluster-line'),
+    note: token('--note'), accent: token('--accent')
+  }
+  const dark = getComputedStyle(document.documentElement).colorScheme == 'dark'
+  const wide = {useMaxWidth: false}
+
+  mermaid.initialize({startOnLoad: false, theme: 'base', securityLevel: 'strict',
+    flowchart: wide, class: wide, er: wide, sequence: wide,
+    themeVariables: {
+      darkMode: dark, fontFamily: '"IBM Plex Sans", system-ui, sans-serif',
+      fontSize: '14px', background: t.plate,
+      primaryColor: t.node, primaryTextColor: t.ink, primaryBorderColor: t.line,
+      secondaryColor: t.cluster, secondaryTextColor: t.ink,
+      secondaryBorderColor: t.clusterLine,
+      tertiaryColor: t.cluster, tertiaryTextColor: t.ink,
+      tertiaryBorderColor: t.clusterLine,
+      mainBkg: t.node, nodeBorder: t.line, nodeTextColor: t.ink,
+      textColor: t.ink, titleColor: t.ink, lineColor: t.edge,
+      clusterBkg: t.cluster, clusterBorder: t.clusterLine,
+      edgeLabelBackground: t.plate,
+      classText: t.ink,
+      attributeBackgroundColorOdd: t.plate,
+      attributeBackgroundColorEven: t.cluster,
+      actorBkg: t.node, actorBorder: t.line, actorTextColor: t.ink,
+      actorLineColor: t.edge, signalColor: t.edge, signalTextColor: t.ink,
+      labelBoxBkgColor: t.node, labelBoxBorderColor: t.line,
+      labelTextColor: t.ink, loopTextColor: t.ink,
+      noteBkgColor: t.note, noteBorderColor: t.line, noteTextColor: t.ink,
+      activationBkgColor: t.cluster, activationBorderColor: t.line
+    }})
+
+  const pres = [...document.querySelectorAll('pre.diagram')]
+  for (const [i, pre] of pres.entries()) {
+    let out = pre.nextElementSibling
+    if (!out?.classList.contains('drawn')) {
+      out = document.createElement('div')
+      out.className = 'drawn'
+      pre.after(out)
+    }
+
+    try {
+      const {svg} = await mermaid.render(`d${i}-${n}`, pre.textContent)
+      if (n != drawing) return
+      out.innerHTML = svg
+      pre.hidden = true
+    } catch (e) {
+      out.textContent = ''
+      pre.hidden = false
+      console.log(`Diagram ${i}: ${e.message ?? e}`)
+    }
+  }
+}
+
+const s = document.createElement('script')
+s.src = 'https://cdn.jsdelivr.net/npm/mermaid@11.4.1/dist/mermaid.min.js'
+s.onload = () => {
+  draw()
+  matchMedia('(prefers-color-scheme: dark)').addEventListener('change', draw)
+  new MutationObserver(draw).observe(document.documentElement,
+    {attributes: true, attributeFilter: ['data-theme']})
+}
+document.head.append(s)
+</script>

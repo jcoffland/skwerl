@@ -1,83 +1,52 @@
-import registry, {parse} from '../engine/MediaRegistry.js'
-import {readPresets, banksOf} from '../engine/pm6File.js'
-import {relinkFields, bagPatch} from '../engine/relink.js'
+import {banksOf}     from '../engine/pm6File.js'
 import {initPreset}  from '../algo/SyxFile.js'
 import banks from './banks.js'
-import {carry} from '../engine/carry.js'
+import {copyOf} from '../engine/carry.js'
 
 
 // A PM-6's banks, for a view of them: the bank it draws -- `drawn`, the bank
-// on show unless the host says otherwise -- the presets of its file, read on
-// the main thread, and again when the file is written, so a session's save
-// shows on every face playing it (see components/Pm6Editor.vue), the preset it
-// plays, and what a file opened does to the banks.  Switching, adding and
-// deleting are every bank holder's (see banks.js).
+// on show unless the host says otherwise -- the preset it is, and what a file
+// opened does to the banks.  Switching, adding and deleting are every bank
+// holder's (see banks.js).
 //
-// A bank is a REFERENCE to a preset in a file, `{src, name, preset}`; its
-// banks file is a `.skwerl-pm6` of the presets themselves, resolved (his call,
-// 2026-11-01) -- so it Exports as a DX7 `.syx` too -- and opened, those come
-// back as references to it.
+// A bank IS a preset, the project's own copy of it, `from` the library item it
+// came from (see engine/carry.js); its banks file is a `.skwerl-pm6` of the
+// presets -- so it Exports as a DX7 `.syx` too -- and opened, those come back
+// as copies.
 //
 // The host has a `bag` and `at`, the edit path to it.
 export default {
   mixins: [banks],
-  data() {return {presets: [initPreset()]}},
 
 
   computed: {
     mediaPlace() {return 'pm6'},
     drawn()     {return this.onShow},
     drawnBank() {return this.banks[this.drawn] ?? this.bank},
-    preset()    {return this.presets[this.drawnBank.preset | 0] ??
-      initPreset()},
+    preset()    {return this.drawnBank?.ops ? this.drawnBank : initPreset()},
     bankName()  {return this.drawnBank.name || 'INIT'},
   },
 
 
-  watch: {
-    'drawnBank.src': {immediate: true, handler() {this.readBank()}},
-  },
-
-
-  mounted() {
-    this._offBank = registry.onChange((source, kind, path) => {
-      const src = this.drawnBank.src
-      if (src && parse(src).path == path && parse(src).kind == kind)
-        this.readBank()
-    })
-  },
-
-
-  unmounted() {this._offBank?.()},
-
-
   methods: {
-    async readBank() {
-      const src = this.drawnBank.src
-      if (!src) return this.presets = [initPreset()]
-
-      try {
-        const presets = await readPresets(src)
-        if (src == this.drawnBank.src) this.presets = presets
-      } catch (e) {
-        if (src == this.drawnBank.src) this.presets = []
-      }
-    },
-
-
-    newBank() {return {src: null, name: 'INIT'}},
+    newBank() {return {...initPreset(), name: 'INIT'}},
 
 
     // Files opened, picked or dropped together: one preset goes into the
     // bank drawn; more -- a DX7 bank dump, several files -- after the last
     // bank (see banks.openBanks).  One undoable step either way.
-    loadFiles(uris, name) {
+    loadFiles(uris) {
       return this.openBanks(uris, async () => {
-        const {patch, inverse} = bagPatch(this.drawnBank,
-          [...this.at, 'banks', this.drawn],
-          {...relinkFields('pm6', await carry(uris[0]), name), preset: 0})
-        this.banksEdit(patch, inverse, 'load preset')
+        const copy = await copyOf(uris[0])
+        if (copy) this.putBank(copy, 'load preset')
       })
+    },
+
+
+    // The bank drawn replaced, whole
+    putBank(bank, desc) {
+      const at = [...this.at, 'banks', this.drawn]
+      this.banksEdit([['set', at, bank]], [['set', at, this.drawnBank]], desc)
     },
 
 
@@ -85,10 +54,39 @@ export default {
     revertMedia() {this.revert()},
 
 
+    // A preset heard from the browser before it is picked, as the bank drawn:
+    // worker only, so it leaves nothing (see tableAudition.js)
+    async onAudition(file) {
+      const token = ++this.token
+      const copy  = await copyOf(file.uri).catch(() => null)
+      if (!copy || token != this.token) return
+
+      this.hearBank(copy)
+      this.auditioning = true
+    },
+
+
+    // ...and the bank as it is, back
+    revert() {
+      this.endAudition()
+      if (!this.auditioning) return
+      this.auditioning = false
+      this.hearBank(this.drawnBank)
+    },
+
+
+    hearBank(bank) {
+      const {id, port} = this.auditionAt
+      this.$root.engine?.previewEdit(id, [['set',
+        [...this.at, 'banks', this.drawn], JSON.parse(JSON.stringify(bank))]],
+        port)
+    },
+
+
     // --- The banks dialog's (see components/BanksDialog.vue) ---------------
     bankView(b) {
-      return b.src ? {uri: b.src, index: b.preset | 0}
-        : {data: {type: 'pm6', algorithm: initPreset().algorithm}}
+      return {data: {type: 'pm6', algorithm: (b?.ops ? b : initPreset())
+        .algorithm}}
     },
 
 
@@ -103,25 +101,10 @@ export default {
     },
 
 
-    // The presets themselves, each file read once
-    async banksComp(list) {
-      const files   = new Map()
-      const presets = await Promise.all(list.map(async b => {
-        if (!b.src) return initPreset()
-        if (!files.has(b.src)) files.set(b.src, readPresets(b.src))
-        return (await files.get(b.src))[b.preset | 0] ?? initPreset()
-      }))
-
-      return {type: 'PM6Bank', data: {presets}}
-    },
-
-
-    // The bank on show onto another file, as it was: a session saved As
-    async pointAt(uri, desc, name) {
-      const {patch, inverse} = bagPatch(this.bank,
-        [...this.at, 'banks', this.onShow],
-        relinkFields('pm6', await carry(uri), name))
-      this.banksEdit(patch, inverse, desc)
+    // The presets themselves, without where each came from
+    banksComp(list) {
+      return {type: 'PM6Bank', data: {presets: list.map(({from, ...p}) =>
+        p.ops ? p : initPreset())}}
     },
   },
 }

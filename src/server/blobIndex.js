@@ -2,6 +2,8 @@ import fs   from 'fs'
 import path from 'path'
 import {createHash} from 'crypto'
 import {KINDS, resolve, list} from './media.js'
+import {PIECE} from '../engine/blobHash.js'
+import {isDocPath} from '../engine/mediaPath.js'
 
 // Every audio file under the media root by its blob hash (see docs/Storage.md,
 // The app's own content): a project refers to a shipped table as to any
@@ -15,10 +17,6 @@ import {KINDS, resolve, list} from './media.js'
 // the local packs again.
 
 const CACHE = path.join(process.cwd(), '.cache', 'media', 'blobs.json')
-const PIECE = 8 << 20
-
-const isDoc = p => /\.skwerl(-[\w-]+)?$/.test(p)
-
 
 // As engine/blobHash.js names a blob, read a piece at a time
 export function hashFile(full) {
@@ -50,7 +48,7 @@ export function blobIndex(only = null) {
 
   for (const kind of Object.keys(KINDS))
     for (const f of list(kind).files) {
-      if (isDoc(f.path)) continue
+      if (isDocPath(f.path)) continue
 
       const key  = `${kind}/${f.path}`
       const c    = was[key]

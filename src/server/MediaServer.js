@@ -4,7 +4,6 @@ import {createHash} from 'crypto'
 import WaveTable from '../algo/WaveTable.js'
 import {wavetableOf} from '../engine/wavetableFile.js'
 import {KINDS, resolve, mimeOf, list as scan} from './media.js'
-import {assetIds} from './assetIds.js'
 import {blobIndex} from './blobIndex.js'
 
 // Vite dev-server plugin exposing the media directory under /media.  The layout
@@ -16,7 +15,6 @@ import {blobIndex} from './blobIndex.js'
 // so the browser side -- src/engine/MediaLibrary.js -- cannot tell them apart.
 //
 //   PUT /media/file/library/default.skwerl-lib    writes the file
-//   GET /media/ids                                every file's id (assetIds.js)
 //   GET /media/blobs                              every audio file by hash
 //
 // A shipped LIBRARY is source, exactly as a class face is, so editing one in
@@ -32,7 +30,6 @@ const ROWS     = 64      // preview frames
 const COLS     = 128     // preview samples per frame
 
 const lists = {}         // kind -> {time, data}
-let ids     = null       // {time, data}
 let blobs   = null       // {time, data}
 
 
@@ -153,14 +150,6 @@ async function handle(req, res) {
   const bits = url.split('/').filter(Boolean).map(decodeURIComponent)
   const [action, kind] = bits
   const rel  = bits.slice(2).join('/')
-
-  // Assigned as files are found, so this walks the whole root: cached as the
-  // listings are
-  if (action == 'ids') {
-    if (!ids || LIST_TTL < Date.now() - ids.time)
-      ids = {time: Date.now(), data: Buffer.from(JSON.stringify(assetIds()))}
-    return send(req, res, ids.data, 'application/json')
-  }
 
   if (action == 'blobs') {
     if (!blobs || LIST_TTL < Date.now() - blobs.time)

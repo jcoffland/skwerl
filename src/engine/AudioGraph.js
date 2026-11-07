@@ -2,7 +2,7 @@ import ComponentGraph from './ComponentGraph.js'
 import AudioComponent from './AudioComponent.js'
 import BufferEngine   from './BufferEngine.js'
 import Arena          from './Arena.js'
-import CompoundMap, {faceOnly} from './CompoundMap.js'
+import CompoundMap from './CompoundMap.js'
 import Patch          from './Patch.js'
 import * as VoiceDomains from './VoiceDomains.js'
 import {toChannel}      from './note.js'
@@ -107,13 +107,6 @@ class AudioGraph extends ComponentGraph {
     // Internal expansion commands aren't echoed; the whole compound rides up
     // to the UI in one enriched add-comp echo.
     if (this._expanding) return
-
-    // A linked compound echoes as its face alone -- the project stores a ref
-    // and the UI treats the instance like any other component.
-    if (cmd == 'add-comp' && data.config) {
-      const face = faceOnly(data.config)
-      if (face != data.config) data = {...data, config: face}
-    }
 
     super.onCommand(cmd, data)
   }

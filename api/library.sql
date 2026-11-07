@@ -12,14 +12,14 @@ CREATE TABLE IF NOT EXISTS blobs (
 
 -- Where an account keeps each document or blob: a document's versions hang
 -- off its entry, a blob's hash is on it.  A deleted one is a tombstone, for
--- the other devices.
+-- the other devices.  What a document and its versions mean -- which is
+-- current, what `meta` says -- is the app's: none of it is read here.
 CREATE TABLE IF NOT EXISTS library (
   id      CHAR(36) PRIMARY KEY,
   uid     INT NOT NULL,
   path    VARCHAR(1024) NOT NULL,
   kind    VARCHAR(16) NOT NULL,
   hash    CHAR(64),                      -- a blob's
-  head    CHAR(36),                      -- a document's latest version
   meta    JSON,
   deleted BOOLEAN NOT NULL DEFAULT FALSE,
   rev     BIGINT UNSIGNED NOT NULL DEFAULT 0,
@@ -29,7 +29,7 @@ CREATE TABLE IF NOT EXISTS library (
   FOREIGN KEY (hash) REFERENCES blobs(hash)
 );
 
--- A document's saves, each immutable; thinned by api/sweep.js
+-- A document's saves, each immutable, `json` opaque here; thinned by the app
 CREATE TABLE IF NOT EXISTS versions (
   id      CHAR(36) PRIMARY KEY,
   entry   CHAR(36) NOT NULL,
@@ -44,6 +44,7 @@ CREATE TABLE IF NOT EXISTS scratch (
   id      CHAR(36) PRIMARY KEY,
   uid     INT NOT NULL,
   entry   CHAR(36),                      -- what it was opened from, if saved
+  name    VARCHAR(1024) NOT NULL DEFAULT '',   -- the app's, for Recover
   json    LONGTEXT NOT NULL,
   touched TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
   KEY (uid),
@@ -139,8 +140,7 @@ CREATE OR REPLACE VIEW holds AS
 
 
 INSERT INTO config (name, value, type, help) VALUES
-  ('quota', 10240, 'number', 'Megabytes an account may hold, zero for no limit'),
-  ('keep', 10, 'number', 'Versions of a document never thinned, the newest')
+  ('quota', 10240, 'number', 'Megabytes an account may hold, zero for no limit')
   ON DUPLICATE KEY UPDATE name = name;
 
 
@@ -169,24 +169,23 @@ BEGIN
 END //
 
 
--- The blob table of `_json` (see docs/Storage.md, The blob table) as the rows
--- of `listed`, every one held by the account or listed by the share `_share`.
--- What it is to take from the share must fit its quota.
-CREATE PROCEDURE BlobsListed(IN _uid INT, IN _json LONGTEXT,
+-- The blobs a write says what it saves uses, `_blobs` a JSON list of hashes,
+-- as the rows of `listed`: every one held by the account or listed by the
+-- share `_share`.  What it is to take from the share must fit its quota.
+CREATE PROCEDURE BlobsListed(IN _uid INT, IN _blobs JSON,
   IN _share VARCHAR(16))
 BEGIN
-  IF NOT JSON_VALID(_json) THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Not JSON';
+  IF NOT JSON_VALID(_blobs) OR JSON_TYPE(_blobs) <> 'ARRAY' THEN
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Not a list of blobs';
   END IF;
 
   CREATE TEMPORARY TABLE IF NOT EXISTS listed (hash VARCHAR(80) PRIMARY KEY);
   DELETE FROM listed;
-  INSERT INTO listed SELECT hash FROM JSON_TABLE(
-    IFNULL(JSON_KEYS(_json, '$.blobs'), '[]'), '$[*]'
+  INSERT IGNORE INTO listed SELECT hash FROM JSON_TABLE(_blobs, '$[*]'
     COLUMNS (hash VARCHAR(80) PATH '$')) t;
 
   IF EXISTS (SELECT 1 FROM listed WHERE hash NOT REGEXP '^[0-9a-f]{64}$') THEN
-    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Not a blob table';
+    SIGNAL SQLSTATE '45000' SET MESSAGE_TEXT = 'Not a list of blobs';
   END IF;
 
   IF EXISTS (SELECT 1 FROM listed
@@ -233,7 +232,7 @@ BEGIN
       hash = NULLIF(_hash, ''), meta = _meta, deleted = _deleted, rev = @rev;
 
   IF _deleted THEN
-    UPDATE library SET hash = NULL, head = NULL WHERE id = _id;
+    UPDATE library SET hash = NULL WHERE id = _id;
     DELETE FROM versions WHERE entry = _id;
   END IF;
   COMMIT;
@@ -241,11 +240,11 @@ END //
 
 
 -- A document saved: a version of the entry, which must be the account's and
--- not a blob's, its blob table held -- or listed by `_share`, a remix.  The
--- head is the latest saved.  The same version twice is nothing.
+-- not a blob's, the blobs it uses held -- or listed by `_share`, a remix.  The
+-- same version twice is nothing.
 CREATE PROCEDURE VersionAdd(IN _uid INT, IN _entry CHAR(36),
   IN _id CHAR(36), IN _saved BIGINT UNSIGNED, IN _json LONGTEXT,
-  IN _share VARCHAR(16))
+  IN _blobs JSON, IN _share VARCHAR(16))
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
@@ -256,21 +255,20 @@ BEGIN
 
   IF NOT EXISTS (SELECT 1 FROM versions WHERE id = _id) THEN
     START TRANSACTION;
-    CALL BlobsListed(_uid, _json, _share);
+    CALL BlobsListed(_uid, _blobs, _share);
     INSERT INTO versions (id, entry, saved, json)
       VALUES (_id, _entry, _saved, _json);
     INSERT INTO version_blobs SELECT _id, _uid, hash FROM listed;
 
     CALL RevNext(_uid);
-    UPDATE library SET rev = @rev, head = (SELECT id FROM versions
-      WHERE entry = _entry ORDER BY saved DESC LIMIT 1) WHERE id = _entry;
+    UPDATE library SET rev = @rev WHERE id = _entry;
     COMMIT;
   END IF;
 END //
 
 
--- Versions gone, thinned or compacted, `_ids` a JSON list: the head moves to
--- the latest left, and the rev tells the other devices
+-- Versions gone, thinned or compacted, `_ids` a JSON list: the rev tells the
+-- other devices
 CREATE PROCEDURE VersionsDrop(IN _entry CHAR(36), IN _ids JSON)
 BEGIN
   DECLARE _uid INT;
@@ -283,8 +281,7 @@ BEGIN
     FROM JSON_TABLE(_ids, '$[*]' COLUMNS (id CHAR(36) PATH '$')) t);
 
   CALL RevNext(_uid);
-  UPDATE library SET rev = @rev, head = (SELECT id FROM versions
-    WHERE entry = _entry ORDER BY saved DESC LIMIT 1) WHERE id = _entry;
+  UPDATE library SET rev = @rev WHERE id = _entry;
   COMMIT;
 END //
 
@@ -313,7 +310,7 @@ CREATE PROCEDURE LibrarySince(IN _uid INT, IN _since BIGINT UNSIGNED)
 BEGIN
   SELECT IFNULL((SELECT rev FROM revs WHERE uid = _uid), 0) rev;
 
-  SELECT id, path, kind, hash, head, meta, deleted, rev FROM library
+  SELECT id, path, kind, hash, meta, deleted, rev FROM library
     WHERE uid = _uid AND _since < rev;
 
   SELECT v.id, v.entry, v.saved FROM versions v
@@ -407,10 +404,11 @@ BEGIN
 END //
 
 
--- The backup of a project being worked on, its blob table held as a save's
--- is -- or listed by the share it was opened from
+-- The backup of a project being worked on, the blobs it uses held as a
+-- save's are -- or listed by the share it was opened from
 CREATE PROCEDURE ScratchPut(IN _uid INT, IN _id CHAR(36), IN _entry CHAR(36),
-  IN _json LONGTEXT, IN _share VARCHAR(16))
+  IN _name VARCHAR(1024), IN _json LONGTEXT, IN _blobs JSON,
+  IN _share VARCHAR(16))
 BEGIN
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
@@ -419,10 +417,11 @@ BEGIN
   END IF;
 
   START TRANSACTION;
-  CALL BlobsListed(_uid, _json, _share);
-  INSERT INTO scratch (id, uid, entry, json)
-    VALUES (_id, _uid, NULLIF(_entry, ''), _json)
-    ON DUPLICATE KEY UPDATE entry = NULLIF(_entry, ''), json = _json;
+  CALL BlobsListed(_uid, _blobs, _share);
+  INSERT INTO scratch (id, uid, entry, name, json)
+    VALUES (_id, _uid, NULLIF(_entry, ''), _name, _json)
+    ON DUPLICATE KEY UPDATE entry = NULLIF(_entry, ''), name = _name,
+      json = _json;
 
   DELETE FROM scratch_blobs WHERE scratch = _id
     AND hash NOT IN (SELECT hash FROM listed);
@@ -433,7 +432,7 @@ END //
 
 CREATE PROCEDURE ScratchMine(IN _uid INT)
 BEGIN
-  SELECT id, entry, touched FROM scratch WHERE uid = _uid
+  SELECT id, entry, name, touched FROM scratch WHERE uid = _uid
     ORDER BY touched DESC;
 END //
 
@@ -444,7 +443,7 @@ BEGIN
     SIGNAL SQLSTATE '02000' SET MESSAGE_TEXT = 'No such scratch';
   END IF;
 
-  SELECT id, entry, touched, json FROM scratch WHERE id = _id;
+  SELECT id, entry, name, touched, json FROM scratch WHERE id = _id;
 END //
 
 
@@ -472,16 +471,16 @@ BEGIN
 END //
 
 
--- A project shared: a copy under a new code, its blob table held by the
+-- A project shared: a copy under a new code, the blobs it uses held by the
 -- account while it exists, and readable by anyone with the link.  -> {code}
 CREATE PROCEDURE SharePut(IN _uid INT, IN _name VARCHAR(1024),
-  IN _json LONGTEXT)
+  IN _json LONGTEXT, IN _blobs JSON)
 BEGIN
   DECLARE _code VARCHAR(16);
   DECLARE EXIT HANDLER FOR SQLEXCEPTION BEGIN ROLLBACK; RESIGNAL; END;
 
   START TRANSACTION;
-  CALL BlobsListed(_uid, _json, NULL);
+  CALL BlobsListed(_uid, _blobs, NULL);
 
   WHILE _code IS NULL DO
     SET _code = Base62(RANDOM_BYTES(8));

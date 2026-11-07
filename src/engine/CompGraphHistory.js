@@ -1,48 +1,12 @@
 import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'
-import {hoistConfig, pubState, faceStrip} from './CompoundMap.js'
-import {buildFace, buildFaces, schemaOnly} from './faces.js'
-import {refConfig}  from './Libraries.js'
-import {OWNED}      from './portConfig.js'
+import {hoistConfig, pubState} from './CompoundMap.js'
+import {buildFace, buildFaces} from './faces.js'
+import {saved}      from './saved.js'
 import History, {commonPath, dataTag} from './History.js'
 
 const deepCopy = o => o === undefined ? o : JSON.parse(JSON.stringify(o))
-
-
-// What putting a deleted component back needs, and no more.  The worker builds
-// a class component from its type, its data and what each input owns, and the
-// echo brings back everything the class declares (see AudioComponent,
-// AudioGraph.onAddComponent) -- a Console stored 3KB of face for 94 bytes of
-// that.  A compound goes as a save stores it (see CompoundMap.faceStrip,
-// Libraries.refConfig), its leaves the same way.  No `_` keys: those are
-// caches and indices the component it came from was handed.
-function kept(c) {
-  if (c.type == 'compound') {
-    if (c.ref) return refConfig(c)
-
-    const out   = faceStrip(c)
-    const graph = out.data.graph
-    const comps = Object.fromEntries(Object.entries(graph.components ?? {})
-      .map(([id, inner]) => [id, kept(inner)]))
-    return {...out, data: {...out.data, graph: {...graph, components: comps}}}
-  }
-
-  const out = {...schemaOnly(c), layout: c.layout, inputs: {}}
-  delete out.outputs
-
-  // A value at its default is what the rebuild gives anyway
-  for (const [port, cfg] of Object.entries(c.inputs ?? {})) {
-    const own = OWNED.filter(k => cfg[k] !== undefined &&
-      !(k == 'value' && cfg.value === cfg.default))
-    if (own.length) out.inputs[port] = Object.fromEntries(own.map(k => [k, cfg[k]]))
-  }
-
-  return out
-}
-
-const keptCopy = c => JSON.parse(JSON.stringify(kept(c),
-  (k, v) => k.startsWith('_') ? undefined : v))
 
 
 // The UI's copy of a graph, kept in step with the worker's echoes, and the
@@ -124,9 +88,13 @@ export default class CompGraphHistory extends ComponentGraph {
   }
 
 
+  // What putting it back needs is what a save keeps: the worker builds a class
+  // component from its type, data and owned ports, and the echo brings back
+  // the rest (see engine/saved.js) -- a Console stored 3KB of face for 94
+  // bytes of that
   onDelComponent(id, oldComp) {
     if (!oldComp) return
-    this._push('add-comp', {id, config: keptCopy(oldComp)},
+    this._push('add-comp', {id, config: saved(oldComp)},
       `delete ${oldComp.type}`, [id])
   }
 

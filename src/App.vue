@@ -26,35 +26,31 @@ import {readSpace, EXT} from './engine/Workspace.js'
 import AutoRecorder     from './engine/AutoRecorder.js'
 import recordings       from './engine/RecordingStore.js'
 import {forgetStale}    from './engine/SampleCache.js'
-import {migrate}        from './engine/migrateLibrary.js'
-import {migrateDocs, migrateProjects} from './engine/migrateRefs.js'
 import {account, signIn, signOut, lastAccount, remember, libraryName}
   from './engine/account.js'
 import {claim, current, taken} from './engine/scratch.js'
 import {Sync}           from './engine/sync.js'
-import {SHARE, linkOf, publish, openShare} from './engine/share.js'
+import {SHARE, linkOf, publish, openShare, enterShare, closeShare}
+  from './engine/share.js'
 import renderSong, {renderName} from './engine/renderSong.js'
 import libraries        from './engine/Libraries.js'
 import * as carried      from './engine/Carried.js'
-import {writeTables}    from './engine/blobTable.js'
-import registry, {parse, format, baseName, KINDS, versionURI, idRef}
+import {writeTables, reach} from './engine/blobTable.js'
+import registry, {parse, format, baseName, KINDS, versionURI}
   from './engine/MediaRegistry.js'
 import {DROP_COMP, mediaData, mediaValues} from './engine/mediaDrop.js'
 import {SAVABLE, saveMediaTo, saveProject, download}
   from './engine/mediaSave.js'
 import {packProject, unpackProject}      from './engine/projectFile.js'
-import {collectParts, installParts, partsToTakes}
-  from './engine/projectParts.js'
-import {blobsOf, installBlobs, installAssets} from './engine/mediaCarry.js'
-import {carryIn}        from './engine/carry.js'
+import {blobsOf, installBlobs} from './engine/mediaCarry.js'
+import {carryIn} from './engine/carry.js'
 import {readTableDoc}                    from './engine/wavetableFile.js'
-import resolveMedia, {harvestMedia, dropMedia, settleMedia, forgetHeld,
-  forgetUri}
+import resolveMedia, {dropMedia, settleMedia, forgetHeld, forgetUri}
   from './engine/MediaResolve.js'
 import {watchGraph, harvestGraph, dropGraph} from './ui/portDests.js'
-import {expandRefs, refConfig, upgradeCommands, linkCommands, relinkCommands}
+import {expandRefs, restamp, upgradeCommands, linkCommands, relinkCommands}
   from './engine/Libraries.js'
-import {faceStrip}    from './engine/CompoundMap.js'
+import {savedJSON}    from './engine/saved.js'
 import {layoutOf, layoutFor, moveTo, sizeTo, layoutTree, applyLayout}
   from './engine/layout.js'
 import {MIN_BPM, MAX_BPM, MAX_BARS, MAX_SECONDS}
@@ -79,33 +75,6 @@ const deepRaw = o => {
 }
 
 
-// What every save writes.  A `src` is a media uri, and one by path to the
-// user's own goes out as its id (see mediaRefs, MediaRegistry.idRef).
-const serializeJSON = (data, indent) => {
-  return JSON.stringify(data, (key, value) => {
-    if (key.startsWith('_')) return undefined
-    if (key == 'src') return idRef(value)
-    // A linked compound stores its reference, not the library's contents; a
-    // local one stores its internals, not the face they publish (see faceStrip)
-    if (value?.type == 'compound')
-      return value.ref ? refConfig(value) : faceStrip(value)
-    return value
-  }, indent)
-}
-
-
-// Every library reference in a config that could not be resolved, named (see
-// expandRefs).  Nested, since a compound may hold linked compounds.
-const missingRefs = config => {
-  const out = config._missing ? [`${config.ref.lib}/${config.ref.name}`] : []
-
-  for (const inner of Object.values(config.data?.graph?.components || {}))
-    out.push(...missingRefs(inner))
-
-  return out
-}
-
-
 // What a project stored in the library is called here
 const projectName = path => baseName(path).replace(/\.skwerl$/i, '')
 
@@ -120,10 +89,6 @@ const DEFAULT_BARS = 90
 // ahead of the engine by a message or two, and letting those land would drag
 // the marker back out from under the cursor.
 const SEEK_HOLD = 150
-
-
-// The autosaved session of before there was scratch, moved into one once
-const SESSION  = '.session'
 
 const AUTOSAVE = 500   // ms: twice a second at most, and on hiding the tab
 
@@ -163,7 +128,7 @@ export default {
   data() {
     return {
       engine:    null,
-      project:   'unname',
+      project:   'unnamed',
       // The library slot Save writes to, or null for a project that has never
       // been saved -- which is the only time Save asks anything (see
       // saveProjectNow, docs/Media_Library.md)
@@ -178,6 +143,7 @@ export default {
       recSec:    0,          // automatic recording's elapsed time, for the bar
       recording: false,      // ...and whether it is actually running
       modified:  false,
+      restoring: false,      // a scratch being reopened, its breadcrumb to follow
       histRev:   0,          // bumped on each change to a history (see docHistory)
       keyScope:  null,       // the scope of the editor last pressed in, or none
       bpm:       DEFAULT_BPM,
@@ -541,13 +507,10 @@ export default {
       this._autoRec.watchMIDI(this.engine.midiHandler)
 
       // The library of the account last signed in, or this browser's own:
-      // what it was moved into the store it is now, before anything reads it
-      // (see migrateLibrary) -- and open, so the uris naming its items by id
-      // read back (see MediaRegistry.parse)
+      // open, so the uris naming its items by id read back (see
+      // MediaRegistry.parse)
       registry.store('user').use(libraryName(lastAccount()))
-      await this.migrateLibrary()
       await registry.ready()
-      await this.migrateRefs(migrateDocs)
 
       // ...and another library, if the server says the account is another
       account().then(a => {
@@ -565,16 +528,12 @@ export default {
         }
       })
 
-      // ...and a take kept the old way, hidden, brought out into `takes/`
-      const takes = await partsToTakes().catch(e => console.log('Takes', e))
-      if (takes) this.message(`Moved ${takes} recorded takes into takes/`)
       recordings.recover().catch(e => console.log('Recording recovery', e))
       forgetStale().catch(e => console.log('Sample cache', e))
 
       // Libraries must be in place before a project's refs can be expanded
       await this.loadLibraries()
       this.restoreSettings()
-      await this.migrateRefs(migrateProjects)
 
       // A link opens what it shows; the scratch waits for it to be left
       const code = SHARE.exec(location.pathname)?.[1]
@@ -585,8 +544,6 @@ export default {
     },
 
 
-    // Shown where a render reports, with nothing to cancel: half a library
-    // moved is not something to stop at
     // What a link shows, as unsaved work: played and edited, and kept by
     // saving it -- a remix, the remixer's own copy (see engine/share.js).
     // False if it would not open.
@@ -597,7 +554,6 @@ export default {
         this.projectURI = null
         await this.loadProject(project)
         this.share      = {code, by}
-        registry.store('user').sharing = code
         this.modified   = false
         this._loaded    = true
         this.message(`Opened “${name}”, shared by ${by}`)
@@ -609,6 +565,14 @@ export default {
           message: `Could not open the link: ${e.message}`})
         return false
       }
+    },
+
+
+    // ...and off it, its address with it: remixed, or another project opened
+    leaveShare() {
+      history.replaceState(null, '', import.meta.env.BASE_URL)
+      this.share = null
+      closeShare()
     },
 
 
@@ -641,28 +605,6 @@ export default {
     },
 
 
-    // ...and every reference in it, once (see migrateRefs)
-    async migrateRefs(pass) {
-      try {
-        const n = await pass()
-        if (n) this.message(`References converted in ${n} documents`)
-      } catch (e) {this.message(`Converting references failed: ${e.message}`)}
-    },
-
-
-    async migrateLibrary() {
-      const r = this.render
-
-      try {
-        const n = await migrate(f => Object.assign(r, {on: true, stop: null,
-          fraction: f, label: 'Moving the library'}))
-        if (n) this.message(`Library moved to the new store: ${n} items`)
-
-      } catch (e) {this.message(`Moving the library failed: ${e.message}`)}
-      finally {Object.assign(r, {on: false, stop: false})}
-    },
-
-
     async loadLibraries() {
       try {
         await libraries.loadBuiltins()
@@ -671,6 +613,7 @@ export default {
       }
 
       await libraries.restore()
+      await libraries.settle()
       this.refreshLibs()
     },
 
@@ -746,11 +689,8 @@ export default {
     async saveToLibrary(id) {
       const config = deepRaw(this.activeGraph.components[id])
       if (config?.type != 'compound') return
-      if (config.ref && !expandRefs(config))
-        return this.message('Missing library component')
-
       const slot = await this.$refs.saveLibDialog.open(
-        config.from ?? config.ref, config.name, this.writableLibs)
+        libraries.refOf(config.from), config.name, this.writableLibs)
       if (!slot) return
 
       if (slot.create) libraries.create(slot.lib)
@@ -832,7 +772,7 @@ export default {
       // Its history goes with it -- beside the entry, not in it (see
       // Libraries.putEntry) -- serialized as the session slot's is
       const wrote = await libraries.publish(lib, name,
-        this.libGraph.components[LIB_ID], serializeJSON(this._libHist))
+        this.libGraph.components[LIB_ID], savedJSON(this._libHist))
       if (!wrote) {
         this.message(`Could not save to ${lib}`)
         return false
@@ -1354,7 +1294,7 @@ export default {
       try {
         const data = this.projectData()
         await saveProject(this.projectURI, await packProject(
-          serializeJSON(data, 2), await collectParts(data)))
+          savedJSON(data, 2)))
 
         this.modified = false
         this.storeProject()
@@ -1394,9 +1334,8 @@ export default {
       // A link's project saved is a remix: the user's own from here on
       const saved = await this.saveProjectNow()
       if (saved && this.share) {
-        history.replaceState(null, '', import.meta.env.BASE_URL)
+        this.leaveShare()
         this.message(`Remixed as ${this.project}`)
-        this.share = null
       }
 
       return saved
@@ -1452,8 +1391,8 @@ export default {
         if (!await this.leaveLibEdit()) return
 
         try {
-          const {project, parts, assets, blobs} = await unpackProject(file)
-          await this.installCarried(parts, assets, blobs)
+          const {project, blobs} = await unpackProject(file)
+          await installBlobs(blobs)
 
           this.project    = projectName(file.name)
           this.projectURI = null
@@ -1475,19 +1414,9 @@ export default {
       try {
         const data = this.projectData()
         download(this.project + KINDS.project.exts[0], await packProject(
-          serializeJSON(data, 2), await collectParts(data),
-          await blobsOf(data)))
+          savedJSON(data, 2), await blobsOf(data)))
 
       } catch (e) {this.message(`Could not export: ${e.message}`)}
-    },
-
-
-    // What a project file carried, in before it is loaded -- a library among
-    // it included, which its linked components need
-    async installCarried(parts, assets, blobs) {
-      if (parts.size) await installParts(parts)
-      await installBlobs(blobs)
-      if (await installAssets(assets)) this.refreshLibs()
     },
 
 
@@ -1502,9 +1431,8 @@ export default {
       // Whatever the library holds it as: a project with media in it was
       // stored as the container, not as text -- and one imported from a file
       // may carry media of its own (see projectFile.js)
-      const {project, parts, assets, blobs} =
-        await unpackProject(await registry.raw(uri))
-      await this.installCarried(parts, assets, blobs)
+      const {project, blobs} = await unpackProject(await registry.raw(uri))
+      await installBlobs(blobs)
 
       this.project    = name
       this.projectURI = uri
@@ -1535,10 +1463,9 @@ export default {
           return panel.openMedia({...item,
             version: {stamp: version.stamp, doc: await readTableDoc(item.uri, at)}})
 
-        const {project, parts, assets, blobs} =
-          await unpackProject(await registry.raw(at))
+        const {project, blobs} = await unpackProject(await registry.raw(at))
         if (!await this.askSaveProject() || !await this.leaveLibEdit()) return
-        await this.installCarried(parts, assets, blobs)
+        await installBlobs(blobs)
 
         this.project    = projectName(parse(item.uri).path)
         this.projectURI = item.uri
@@ -1635,10 +1562,6 @@ export default {
         : this.rootGraph.components
       const cfg    = comps[id]
       if (!cfg || cfg.type != 'compound') return
-
-      // A linked compound is a black box: the UI holds only its face
-      if (cfg.ref) return this.message(
-        `${cfg.name} is a library component — import it to edit`)
 
       if (!await this.enterEditor()) return
 
@@ -1822,30 +1745,17 @@ export default {
     canEditFace(comp) {
       if (!comp) return false
 
-      if (comp.type != 'compound')
-        return import.meta.env.DEV && !hasStrips(ComponentRegistry[comp.type])
-
-      return !comp.ref || libraries.writable(comp.ref.lib) || import.meta.env.DEV
+      return comp.type == 'compound' ||
+        import.meta.env.DEV && !hasStrips(ComponentRegistry[comp.type])
     },
 
 
     // Lay out the selected component's face, from the inspector's Edit button.
-    // Three kinds of face and three places one lives:
-    //
-    //  - a CLASS's is a file under `src/faces`, laid out in a draft here
-    //  - a LOCAL compound's is part of the project, laid out inside it
-    //  - a LINKED one's belongs to the library entry, not to this instance --
-    //    the project holds only the face, so there is nothing here to edit and
-    //    the entry is opened instead, exactly as the library tree's Edit does
+    // A CLASS's is a file under `src/faces`, laid out in a draft here; a
+    // compound's -- a copy of a library entry's included -- is part of the
+    // project, laid out inside it.
     async editFace({id, comp}) {
       if (comp.type != 'compound') return this.editClassFace(comp.type)
-
-      if (comp.ref) {
-        const entry = libraries.get(comp.ref)
-        if (!entry) return this.message('Missing library component')
-
-        return this.editLibComponent({...deepRaw(entry), ref: comp.ref})
-      }
 
       // Opened, not opened-for-layout: `enterEditor` clears uiEdit and nothing
       // here turns it back on, which is the same way in a linked entry already
@@ -2397,9 +2307,8 @@ export default {
 
     // ...with what it carries, written from what it reaches (see blobTable.js)
     projectData() {
-      return writeTables(this.getProject(), {
-        blob: hash => carried.blobs.info.get(hash),
-        doc:  id => carried.docs.entry(id)})
+      return writeTables(this.getProject(),
+        {blob: hash => carried.blobs.info.get(hash)})
     },
 
 
@@ -2484,6 +2393,8 @@ export default {
         uri:      this.projectURI,
         project:  this.projectData(),
         modified: this.modified,
+        // The link it is from, so a reload is still a remix of it
+        share:    this.share,
         // Where the breadcrumb is, so a reload comes back to it.  A library
         // edit isn't a location in the project, so it stores none.
         stack:    this.libEdit ? [] : this.compoundStack.map(s => s.id),
@@ -2492,19 +2403,18 @@ export default {
         undo:     this._hist,
       }
 
-      // ...with a blob table of all of it, undo included, which is what keeps
-      // those here and on the server (see docs/Storage.md, Scratch).  The undo
-      // is commands, not documents, so it alone is read for every `blob:` in
-      // it rather than by the named fields.
+      // ...with a blob table of all of it, undo included: what keeps those
+      // here and on the server, and what a reload learns them from (see
+      // openScratch, docs/Storage.md, Scratch)
       try {
-        const text  = serializeJSON(data)
+        const used  = reach(JSON.parse(savedJSON(data)))
         const blobs = {}
-        for (const [, hash] of text.matchAll(/blob:([0-9a-f]{64})/g))
-          blobs[hash] ??= data.project.blobs?.[hash] ??
+        for (const hash of used)
+          blobs[hash] = data.project.blobs?.[hash] ??
             carried.blobs.info.get(hash) ?? {kind: 'sample'}
 
         await registry.store('user').putScratch(this._scratch,
-          serializeJSON({blobs, ...data}), {name: this.project,
+          savedJSON({blobs, ...data}), {name: this.project,
             entry: parse(this.projectURI ?? '')?.id ?? null,
             modified: this.modified, share: this.share?.code ?? null})
 
@@ -2522,7 +2432,6 @@ export default {
     // project
     async restoreProject() {
       const user = registry.store('user')
-      await this.adoptSession()
 
       const free = async id => !!id && !!await user.getScratch(id) &&
         await claim(id)
@@ -2557,7 +2466,13 @@ export default {
       this.modified   = data.modified
       this.restoring  = true
       this._restoreStack = data.stack   // re-opened once the load lands
+      carried.learn({blobs: data.blobs})  // what only the undo still uses
+
+      // ...and the link it is from, before its media is read through it
+      if (this.share) this.leaveShare()
+      if (data.share) enterShare(data.share.code)
       await this.loadProject(data.project, id)
+      this.share = data.share ?? null
       this._hist.load(upgradeSteps(data.undo))
     },
 
@@ -2587,35 +2502,6 @@ export default {
     },
 
 
-    // The autosaved session of before there was scratch, made one: once
-    async adoptSession() {
-      const user = registry.store('user')
-      if (!await user.get('project', SESSION)) return
-
-      try {
-        const raw  = await user.load('project', SESSION)
-        const data = JSON.parse(typeof raw == 'string' ? raw : await raw.text())
-        const id   = crypto.randomUUID()
-
-        // ...what it refers to carried, as every document was (see
-        // migrateRefs): kept as bytes, it was not one of them
-        delete data.project?.history
-        if (data.project) await carryIn(data.project)
-        if (data.project) writeTables(data.project, {
-          blob: hash => carried.blobs.info.get(hash),
-          doc:  id => carried.docs.entry(id)})
-
-        // ...listed at its top too, which is what keeps them (see writeProject)
-        await user.putScratch(id, serializeJSON({blobs: data.project?.blobs,
-          ...data}), {name: data.name,
-          entry: parse(data.uri ?? '')?.id ?? null, modified: data.modified})
-        try {sessionStorage.setItem('skwerl-scratch', id)} catch (e) {}
-        await user.remove('project', SESSION)
-
-      } catch (e) {console.log(`The old session: ${e.message}`)}
-    },
-
-
     // `scratch` is the one it is being restored from; anything else loaded is
     // a scratch of its own
     //
@@ -2628,12 +2514,8 @@ export default {
         await carryIn(project)
       }
 
-      // ...leaving a link it was on, and its address with it
-      if (this.share) {
-        history.replaceState(null, '', import.meta.env.BASE_URL)
-        this.share = null
-        registry.store('user').sharing = null
-      }
+      // ...leaving a link it was on
+      if (this.share) this.leaveShare()
 
       // Back to the top first.  An open compound's breadcrumb points into the
       // project being replaced, which would leave the pane on a subgraph that
@@ -2689,7 +2571,7 @@ export default {
 
 
     storeSettings() {
-      localStorage.setItem('settings', serializeJSON(this.settings))
+      localStorage.setItem('settings', savedJSON(this.settings))
     },
 
 
@@ -2944,26 +2826,22 @@ export default {
     },
 
 
-    // The single funnel to the engine: library references are expanded here,
-    // so the worker and the rest of the app only ever see full configs.  One
-    // that cannot be expanded still goes through -- the component keeps its
-    // place and its reference, and says what it is missing (see expandRefs).
-    // ...and the one moment the whole tree exists on this side, which is what a
-    // media reference buried inside a linked compound needs: the expansion is
-    // already being paid for here and thrown away, so what it holds is harvested
-    // before it goes (see MediaResolve.harvestMedia).
+    // The single funnel to the engine: library references are made copies
+    // here, so the worker and the rest of the app only ever see full configs.
+    // One whose entry is nowhere arrives as an empty compound saying so (see
+    // expandRefs).
     command(cmd, data) {
       data = deepRaw(data)
       const configs = cmd == 'add-comp' ? [[data.id, data.config]]
         : cmd == 'load' ? Object.entries(data.components || {}) : []
 
       if (cmd == 'load' || cmd == 'reset') {dropMedia(); dropGraph()}
-      else if (cmd == 'del-comp') {dropMedia(data); dropGraph(data)}
+      else if (cmd == 'del-comp') dropGraph(data)
 
       const missing = []
       for (const [id, config] of configs) {
-        if (!expandRefs(config)) missing.push(...missingRefs(config))
-        harvestMedia(id, config)
+        expandRefs(config, missing)
+        restamp(config)
         harvestGraph(id, config)
       }
 

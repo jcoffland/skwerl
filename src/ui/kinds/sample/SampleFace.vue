@@ -102,10 +102,9 @@ export default {
 
 
   watch: {
-    // What the component's buffer IS: the base it loaded, with its own edits
-    // replayed onto it.  Rebuilt whenever either changes, which is how an edit
-    // made in the editor comes back -- it is committed to the component, and
-    // the component hands back what that produced (see sampleBag.onEdit).
+    // What the component's buffer IS: the file it names.  Rebuilt when that
+    // changes; an edit is the document's, which the editor follows itself
+    // (see sampleBag.onDoc).
     editKey: {immediate: true, handler() {this.rebuild()}},
 
     // ...and what it plays out of that: redrawn from the audio already here
@@ -528,17 +527,14 @@ export default {
       }
 
       try {
-        // A sample too long to hold is not decoded at all: it is drawn from the
+        // A sample too long to hold is not decoded here: it is drawn from the
         // envelope beside its pages, which is the same source the library's
-        // editor draws a long clip with (see ui/kinds/sample/clipSource.js).  Nothing is
-        // editable -- the component plays the pages as they are, so there is
-        // nowhere for an edit to go (see MediaResolve.decode).  That is the one
-        // thing this does that a bag alone cannot answer, which is why the
-        // mixin declines it rather than deciding it (see ui/kinds/sample/sampleBag.js).
+        // editor draws a long clip with (see ui/kinds/sample/clipSource.js).
+        // It is edited as any other -- its document, over the file the editor
+        // reads itself (see SampleEditor.load).
         if (HOLD_SECONDS < await clipSeconds(src)) return this.pagedDoc(src)
 
-        // The file with this bag's own edits replayed onto it, derived the way
-        // MediaResolve derives it for the worker
+        // The file, read the way MediaResolve reads it for the worker
         const got = await this.sampleBuf()
         if (!got) return
         const {chans, rate, win} = got
@@ -582,8 +578,8 @@ export default {
     },
 
 
-    // The long branch: pages on disk, an envelope to draw them from, and no
-    // editor at all
+    // The long branch: pages on disk, and an envelope to draw them from.  The
+    // editor is handed the file and reads it itself (see SampleEditor.load).
     async pagedDoc(src) {
       const key = this.editKey
       this.busy = true
@@ -596,7 +592,9 @@ export default {
         this.caching = 0
         if (key != this.editKey) return
 
-        this.editing = null
+        this.editing = this.roomy && this.ui.edit
+          ? {name: this.name, uri: src, sec: source.length / source.rate}
+          : null
         this.shown   = markRaw(source)
 
       } finally {this.busy = false}
@@ -670,8 +668,8 @@ export default {
 //- there is room for one (see elBox.js).  The editor carries its own toolbar,
 //- so there is no column of generic controls beside it.
 .waveform-plot.el-stack(:class="{'wf-big': roomy}")
-  //- The component's own buffer, editable.  What comes back is a description of
-  //- the edit, which the component keeps (see sampleBag.onEdit).
+  //- The component's own document, editable: what comes back is the document
+  //- as edited, which the component keeps (see sampleBag.onDoc).
   //-
   //- ...and the play region, which is the two INPUTS this component marks its
   //- start and end with.  Dragged in here rather than on the face, where the
@@ -680,7 +678,7 @@ export default {
   SampleEditor(v-if="roomy && ui.edit && editing", :audio="editing",
     :values="own?.params", :loopRange="loopRange", :bag="own", report,
     :setsRoot="!!leaf.inputs?.root",
-    @edit="onEdit", @params="onParams", @doc="onDoc", @live="onDocLive",
+    @doc="onDoc", @live="onDocLive",
     @loop-range="onLoopRange", @root="setSib('root', $event)",
     @browse="browsing = $event || true",
     @msg="$root.message($event)")

@@ -1,72 +1,76 @@
 {
-  "nes": 2,
-  "name": "Doom 11",
-  "layers": [
+  "nes": 3,
+  "items": [
     {
-      "target": "pulse",
-      "vol": {
-        "steps": [
-          2,
-          3,
-          5,
-          7,
-          11,
-          11,
-          7,
-          5,
-          3,
-          3,
-          2,
-          2,
-          2,
-          2,
-          3,
-          3,
-          3,
-          4,
-          4,
-          4,
-          5,
-          5,
-          5,
-          6,
-          7,
-          8,
-          9,
-          10,
-          5,
-          7,
-          11,
-          10
-        ],
-        "loop": 27,
-        "release": -1
-      },
-      "arp": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "absolute"
-      },
-      "pitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1,
-        "mode": "relative"
-      },
-      "hipitch": {
-        "steps": [],
-        "loop": -1,
-        "release": -1
-      },
-      "duty": {
-        "steps": [
-          3
-        ],
-        "loop": -1,
-        "release": -1
-      },
-      "fx": []
+      "name": "Doom 11",
+      "layers": [
+        {
+          "target": "pulse",
+          "vol": {
+            "steps": [
+              2,
+              3,
+              5,
+              7,
+              11,
+              11,
+              7,
+              5,
+              3,
+              3,
+              2,
+              2,
+              2,
+              2,
+              3,
+              3,
+              3,
+              4,
+              4,
+              4,
+              5,
+              5,
+              5,
+              6,
+              7,
+              8,
+              9,
+              10,
+              5,
+              7,
+              11,
+              10
+            ],
+            "loop": 27,
+            "release": -1
+          },
+          "arp": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "absolute"
+          },
+          "pitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1,
+            "mode": "relative"
+          },
+          "hipitch": {
+            "steps": [],
+            "loop": -1,
+            "release": -1
+          },
+          "duty": {
+            "steps": [
+              3
+            ],
+            "loop": -1,
+            "release": -1
+          },
+          "fx": []
+        }
+      ]
     }
   ]
 }

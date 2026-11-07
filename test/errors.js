@@ -7,10 +7,10 @@
 //    So what is checked is the lifecycle: a holder re-resolved, a holder gone,
 //    and two holders of the same file -- where dropping the entry on the first
 //    one is the easy mistake.
-//  - a relink that writes `src` alone leaves the old file's edits over the new
-//    file's samples.  The inverse matters as much: a key the bag never held has
-//    to come back as null and not as `undefined`, which would leave the key in
-//    place holding it.
+//  - a relink that writes `src` alone leaves what was derived from the old file
+//    (a table's frames) over the new one.  The inverse matters as much: a key
+//    the bag never held has to come back as null and not as `undefined`, which
+//    would leave the key in place holding it.
 //
 // The last section is the hook itself, against a real resolve: the store is
 // only worth anything if MediaResolve reaches it, and that is one line in a
@@ -97,15 +97,15 @@ console.log('\nthe fields a relink writes')
 const wt = relinkFields('wavetable', TBL, 'Growl.wav')
 check('a wavetable takes src and name',
   wt.src == TBL && wt.name == 'Growl')
-check('...and drops the frames and table it had, and a set\'s item',
-  wt.frames === null && wt.table === null && wt.item === null)
+check('...and drops the frames it had, and a set\'s item',
+  wt.frames === null && wt.item === null)
 check('...and nothing else', eq(Object.keys(wt).sort(),
-  ['frames', 'item', 'name', 'src', 'table']))
+  ['frames', 'item', 'name', 'src']))
 
 const sm = relinkFields('sample', KICK, 'Kick.wav')
-check('a sample takes src and name', sm.src == KICK && sm.name == 'Kick')
-check('...and drops the edits and params it had',
-  eq(sm.edits, []) && eq(sm.params, {}))
+check('a sample takes src and name, and nothing else: its regions are its own',
+  sm.src == KICK && sm.name == 'Kick' && eq(Object.keys(sm).sort(),
+    ['name', 'src']))
 
 // A Sampler handed a recording is the same component with the same fields
 check('a recording drops what a sample drops',
@@ -125,19 +125,20 @@ check('...and the extension is off it either way',
 
 console.log('\nthe patch it becomes')
 
-const bag = {src: HAT, name: 'hatz4', edits: [{trim: 1}]}
-const {patch, inverse} = bagPatch(bag, ['data'], relinkFields('sample', KICK))
+const bag = {src: HAT, name: 'hatz4'}
+const {patch, inverse} = bagPatch(bag, ['data'],
+  {...relinkFields('sample', KICK), slip: 0})
 
-check('one op per field', patch.length == 4 && inverse.length == 4)
+check('one op per field', patch.length == 3 && inverse.length == 3)
 check('...rooted where the edit is applied',
   patch.every(op => op[0] == 'set' && op[1][0] == 'data'))
 check('...naming the field under it',
-  eq(patch.map(op => op[1][1]).sort(), ['edits', 'name', 'params', 'src']))
+  eq(patch.map(op => op[1][1]).sort(), ['name', 'slip', 'src']))
 check('the inverse restores what the bag held',
   eq(inverse.find(op => op[1][1] == 'src')[2], HAT) &&
-  eq(inverse.find(op => op[1][1] == 'edits')[2], [{trim: 1}]))
+  eq(inverse.find(op => op[1][1] == 'name')[2], 'hatz4'))
 check('...and null for a key it never held',
-  inverse.find(op => op[1][1] == 'params')[2] === null)
+  inverse.find(op => op[1][1] == 'slip')[2] === null)
 
 // A growing component addresses one entry of a list, so the root is not always
 // ['data'] -- the caller's path is used as given

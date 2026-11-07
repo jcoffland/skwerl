@@ -1,15 +1,15 @@
 import disk  from './MediaLibrary.js'
 import user  from './LibraryStore.js'
-import {blobs, docs, learn} from './Carried.js'
-import {reach, reid} from './blobTable.js'
+import {blobs, learn} from './Carried.js'
+import {reach, tableFor} from './blobTable.js'
 import {baseName, dirOf, joinPath, stemName, isDir}
   from './mediaPath.js'
 import {KINDS} from './mediaKinds.js'
 
 // One way to reach every kind of data Skwerl holds, whatever is holding it.
 // Sources are `disk` (shipped, read-only), `user` (this browser, and the
-// account it syncs with), and what documents carry: `blob` (audio by hash)
-// and `doc` (copies of documents) -- see docs/Storage.md and Carried.js.
+// account it syncs with), and the audio documents carry, `blob`, by hash --
+// see docs/Storage.md and Carried.js.
 // Everything above this module works in URIs and never talks to a store
 // directly.
 //
@@ -26,42 +26,38 @@ export {KINDS} from './mediaKinds.js'
 
 export const SOURCES = {disk: {label: 'Skwerl'}, user: {label: 'Local'}}
 
-const providers = {disk, user, blob: blobs, doc: docs}
+const providers = {disk, user, blob: blobs}
 
 const URI = /^(\w+):(\w+)\/(.+)$/
 
 
-// `disk:wavetable/cymatics/Bass/Growl 01.wav`.  A bare path is a disk wavetable:
-// it is how every project written so far stores one.
+// `disk:wavetable/cymatics/Bass/Growl 01.wav`.  What names nothing is null.
 //
-// The user's own and what ships are `asset:<kind>/<id>`, and read back as where
-// that asset is NOW -- so a reference survives the item being moved or renamed
-// (see docs/Storage.md).  An id neither has reads back with the id for a path,
-// which no store has, and `missing` -- and `gone`, the path it had, where it
-// was deleted here.
+// The user's own is `asset:<kind>/<id>`, and reads back as where that item is
+// NOW -- so the open project, a scratch's entry, survive it being moved or
+// renamed.  An id the library does not have reads back with the id for a
+// path, which no store has, and `missing`.
 export function parse(uri) {
   if (!uri) return null
   if (uri.startsWith('blob:')) return blobs.at(uri.slice(5))
 
   const m = URI.exec(uri)
-  if (m?.[1] == 'doc') return docs.at(m[2], m[3])
   if (m?.[1] == 'asset' && KINDS[m[2]]) {
     const mine = user.locate(m[3])
     if (mine?.path != undefined)
       return {source: 'user', kind: mine.kind, path: mine.path, id: m[3]}
 
-    const ship = disk.locate(m[3])
-    if (ship) return {source: 'disk', kind: ship.kind, path: ship.path, id: m[3]}
-
-    return {source: 'user', kind: m[2], path: m[3], id: m[3], missing: true,
-      gone: mine?.gone}
+    return {source: 'user', kind: m[2], path: m[3], id: m[3], missing: true}
   }
 
-  if (m && providers[m[1]] && KINDS[m[2]])
-    return {source: m[1], kind: m[2], path: m[3]}
-
-  return {source: 'disk', kind: 'wavetable', path: uri}
+  return m && providers[m[1]] && KINDS[m[2]]
+    ? {source: m[1], kind: m[2], path: m[3]} : null
 }
+
+
+// ...as what reads an item takes it: what names nothing is missing
+const located = uri => parse(uri) ??
+  {source: 'user', kind: null, path: String(uri ?? ''), missing: true}
 
 
 // ...and back.  An item with an id is named by it, wherever it is.
@@ -74,44 +70,25 @@ export function format(source, kind, path) {
 }
 
 
-// A reference by path, as its id: what a file saved before there were ids
-// holds (see upgrade.fixRefs) -- `user:` and `disk:` uris, and the bare path an
-// old project meant a shipped wavetable by.  One with no id, as it was.
-export function idRef(uri) {
-  if (typeof uri != 'string' || uri.startsWith('asset:')) return uri
-
-  const at = parse(uri)
-  const to = format(at.source, at.kind, at.path)
-  return to.startsWith('asset:') ? to : uri
-}
-
-
-// A document going into a store, with what it carries: every copy it refers
-// to under an id of its own and its blobs listed, so it reads anywhere -- a
-// container shares no id with another (see blobTable.reid).  What is not a
-// document, carries nothing, or lists all it carries already goes as it is.
+// A document going into a store, with the audio it uses listed, so it reads
+// anywhere.  What is not a document, uses none, or lists all it uses already
+// goes as it is.
 async function tabled(data) {
   const text = typeof data == 'string' ? data
     : data instanceof Blob && data.size < 64 << 20 ? await data.text() : null
-  if (text == null || !/(blob|doc):/.test(text)) return data
+  if (text == null || !/blob:/.test(text)) return data
 
   let doc
   try {doc = JSON.parse(text)} catch (e) {return data}
   if (!doc || typeof doc != 'object') return data
 
   // A container already, as a project's or a library's save writes it
-  const {blobs: b = {}, docs: d = {}, ...body} = doc
-  const r = reach(body, id => d[id] ?? docs.entry(id))
-  if ([...r.blobs].every(h => b[h]) && [...r.docs].every(id => d[id]))
-    return data
+  const {blobs: b = {}, ...body} = doc
+  if ([...reach(body)].every(h => b[h])) return data
 
-  const out = reid(body, {blob: hash => b[hash] ?? blobs.info.get(hash),
-    doc: id => d[id] ?? docs.entry(id)})
-  learn(out)
-
-  const json = JSON.stringify({...body,
-    ...Object.keys(out.blobs).length ? {blobs: out.blobs} : {},
-    ...Object.keys(out.docs).length ? {docs: out.docs} : {}},
+  const table = tableFor(body, hash => b[hash] ?? blobs.info.get(hash))
+  const json  = JSON.stringify({...body,
+    ...Object.keys(table).length ? {blobs: table} : {}},
     null, /\n {2}"/.test(text) ? 2 : 0)
   return typeof data == 'string' ? json : new Blob([json])
 }
@@ -119,13 +96,13 @@ async function tabled(data) {
 
 // Why a reference reads nothing, in words
 function missing(at) {
-  return new Error(at.gone ? `${baseName(at.gone)} was deleted`
-    : `Not in this library: a ${at.kind}`)
+  return new Error(at.kind ? `Not in this library: a ${at.kind}`
+    : `Not a media reference: ${at.path}`)
 }
 
 // One of a file's earlier versions, where it is read (see MediaRegistry.versions)
 export function versionURI(uri, version) {
-  const {source, kind} = parse(uri)
+  const {source, kind} = located(uri)
   return format(source, kind, version.path)
 }
 
@@ -198,9 +175,8 @@ class MediaRegistry {
   }
 
 
-  // The user's library open and what ships named, which is what the uris are
-  // read through
-  ready() {return Promise.all([user.open(), disk.open()])}
+  // The user's library open, which is what its uris are read through
+  ready() {return user.open()}
 
 
   store(source = this.defaultSource) {
@@ -274,7 +250,7 @@ class MediaRegistry {
 
   // --- One item ------------------------------------------------------------
   raw(uri) {
-    const at = parse(uri)
+    const at = located(uri)
     if (at.missing) return Promise.reject(missing(at))
 
     return this.store(at.source).load(at.kind, at.path)
@@ -284,7 +260,7 @@ class MediaRegistry {
   // The record -- size, mtime, meta -- without reading what is in it.  A file
   // on disk has only what its listing said.
   item(uri) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     return this.store(source).get(kind, path)
   }
 
@@ -305,7 +281,7 @@ class MediaRegistry {
       : data instanceof ArrayBuffer ? new TextDecoder().decode(data)
       : await data.text()
 
-    if (/"(blobs|docs)"\s*:/.test(text))
+    if (/"blobs"\s*:/.test(text))
       try {learn(JSON.parse(text))} catch (e) {}
 
     return text
@@ -319,7 +295,7 @@ class MediaRegistry {
   // item itself.  Disk previews are generated server-side, user previews are
   // generated in the browser and cached on write.
   async preview(uri) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
 
     try {return await this.store(source).preview(kind, path)}
     catch (e) {return null}
@@ -329,7 +305,7 @@ class MediaRegistry {
   // One built here, offered back to the store holding the item.  A source that
   // caches nothing drops it, and it is made again next session.
   putPreview(uri, data) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     return this.store(source).putPreview?.(kind, path, data)
   }
 
@@ -363,7 +339,7 @@ class MediaRegistry {
 
   // A file's versions go with it: they are its own (see LibraryStore)
   async remove(uri) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     return this.writeStore(source).remove(kind, path)
   }
 
@@ -373,14 +349,14 @@ class MediaRegistry {
   // dotted path beside it (see mediaPath.versionPath).  A source that ships
   // things has none.
   async versions(uri) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     return await this.store(source).versions?.(kind, path) ?? []
   }
 
 
   // ...and one of them gone for good
   removeVersion(uri, version) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     return this.writeStore(source).dropVersion(kind, path, version.stamp)
   }
 
@@ -407,7 +383,7 @@ class MediaRegistry {
   // itself what an overwrite means, so what stood there is dropped here first
   // -- after the answer, never before it.
   async move(uri, dest) {
-    const {source, kind, path} = parse(uri)
+    const {source, kind, path} = located(uri)
     if (dest == path) return uri
 
     const store = this.writeStore(source)

@@ -22,14 +22,13 @@ import UnisonStack, {MAX, UNISON_MAX, lanesFor, unisonPorts}
 // stack on its rising edge; a backwards jump of more than half a cycle is
 // caught as well, which covers a hard sync arriving with no gate.
 //
-// The tables live in config.data as BANKS, `banks[i]` each one table: `src`
-// names a media-library file, `table` holds an embedded copy for one loaded from
-// elsewhere, and `frames` holds a frame DOCUMENT the patch owns outright -- the
-// same document a distortion's curves are, since `T_k(cos t) = cos kt` makes a
-// stack of transfer curves and a wavetable the same object (see
-// engine/frameDoc.js and docs/Wavetable_Editor.md).  Either way the samples
-// reach this side as `_banks`, a pyramid per bank built by MediaResolve on the
-// main thread -- see onEdit.
+// The tables live in config.data as BANKS, `banks[i]` each one table: a COPY,
+// `frames` the frame DOCUMENT the patch owns outright -- the same document a
+// distortion's curves are, since `T_k(cos t) = cos kt` makes a stack of
+// transfer curves and a wavetable the same object (see engine/frameDoc.js and
+// docs/Wavetable_Editor.md) -- or a .wav's audio, `src` its `blob:` (see
+// engine/carry.js).  Either way the samples reach this side as `_banks`, a
+// pyramid per bank built by MediaResolve on the main thread -- see onEdit.
 //
 // `bank` is the one on show, which plays unless a wired `bank` input picks
 // another -- per voice, so velocity can choose a table.  A voice whose table

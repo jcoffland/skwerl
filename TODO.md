@@ -1,5 +1,4 @@
 # Engine
-- Save to cloud
 - MIDI generation via sand boxed JS programs
 
 # Audio Components
@@ -18,6 +17,7 @@
 - Crossover 2 or 3 splits high, mid & low freqs.
 - PZ SVF (pole-zero state variable filtering)
 - Metronome
+- Super Mario, Tetris NES sounds
 
 # Sampler / WaveEditor
 - Allow drawing a pitch envelope instead of just flat pitch adjustment.

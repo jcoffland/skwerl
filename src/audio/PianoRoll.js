@@ -79,8 +79,8 @@ export default class PianoRoll {
       // (how likely it is to sound, rolled per pass) and range 0-1 (how far
       // its velocity may wander, rolled with it).
       data: {
-        patterns:  [{notes: [], play: {from: 0, bars: 4}}],
-        pattern:   0,
+        banks:     [{notes: [], play: {from: 0, bars: 4}}],
+        bank:      0,
         // Editor settings, kept here so they survive closing the panel and are
         // one setting however many places draw the roll -- under the kind, as
         // every host of a note editor keeps them (see ui/editor/prefs.js)
@@ -153,9 +153,9 @@ export default class PianoRoll {
   // Every bank, so a switch costs nothing on the audio thread -- and all of
   // them on every edit, as a Lanes lays out every clip (see Lanes.onEdit).
   onEdit(config) {
-    const {patterns, pattern} = config.data
-    this.pats  = patterns?.length ? patterns : [null]
-    this.shown = this.pats[pattern] ? pattern : 0
+    const {banks, bank} = config.data
+    this.pats  = banks?.length ? banks : [null]
+    this.shown = this.pats[bank] ? bank : 0
     this.layout(this.bar)
     this.pick(this.shown)
   }

@@ -236,8 +236,8 @@ check('A4 is $0FD on a pulse', A4 == 0xfd, A4)
   const kick = {name: 'Kick', group: 'Drums', layers: [
     {...blankLayer('triangle'), fx: [{type: 'slide-down', x: 40}]},
     {...blankLayer('noise'), vol: seq([15, 8, 0])}]}
-  same('a file reads back as written', presetOf(JSON.parse(nesFile(kick))),
-    presetOf(kick))
+  same('a file reads back as written', presetsOf(JSON.parse(nesFile(kick))),
+    [presetOf(kick)])
 
   const mixed = presetOf({group: 'Drums', layers: [{target: 'noise'},
     {target: 'pulse', off: true}, {target: 'pulse'}, {target: 'dmc'}]})
@@ -247,8 +247,8 @@ check('A4 is $0FD on a pulse', A4 == 0xfd, A4)
   same('...a channel\'s layer, the 2nd pulse pulse 2, none for the triangle',
     [0, 1, 2, 3, 4].map(c => layerAt(mixed.layers, c)), [0, 1, -1, 2, 3])
 
-  const konami = presetOf(JSON.parse(nesFile({name: 'K', volume: 'subtract',
-    fade: 4, layers: [blankLayer('pulse')]})))
+  const [konami] = presetsOf(JSON.parse(nesFile({name: 'K',
+    volume: 'subtract', fade: 4, layers: [blankLayer('pulse')]})))
   same('...a volume mode and a fade kept; FamiTracker\'s own said by nothing',
     [konami.volume, konami.fade, 'volume' in presetOf({volume: 'scale'}),
       'fade' in presetOf({fade: 0})], ['subtract', 4, false, false])

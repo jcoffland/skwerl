@@ -3,7 +3,8 @@ import SampleEditor from './SampleEditor.vue'
 import MediaGallery from '../../../components/MediaGallery.vue'
 import ProgressBar  from '../../../components/ProgressBar.vue'
 import Patch        from '../../../engine/Patch.js'
-import sampleBag, {sampleFields} from './sampleBag.js'
+import sampleBag from './sampleBag.js'
+import {sampleFields} from '../../../engine/sampleFile.js'
 import {stemName, isSampleDoc} from '../../../engine/MediaRegistry.js'
 import {EDIT_SECONDS} from '../../../engine/samplePages.js'
 
@@ -202,7 +203,7 @@ export default {
   //- the result (see SampleEditor)
   SampleEditor(v-if="editing", ref="wave", :audio="editing",
     :values="own?.params", :bag="own", report,
-    @edit="onEdit", @params="onParams", @doc="onDoc", @saved="dirty = false",
+    @doc="onDoc", @saved="dirty = false",
     @browse="browsing = $event || 'open'", @msg="$emit('msg', $event)")
 
   //- The decode says nothing of how far it has got, so the bar sweeps (see
