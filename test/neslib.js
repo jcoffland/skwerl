@@ -7,7 +7,7 @@
 // making a sound when played.
 //
 //   test/build.sh && node test/neslib.js
-import {readFileSync, readdirSync} from 'fs'
+import {existsSync, readFileSync, readdirSync} from 'fs'
 import {fileURLToPath} from 'url'
 import {dirname, join} from 'path'
 import {driver}      from './lib/driver.js'
@@ -18,10 +18,11 @@ const {presetsOf, nesFile} = await import(join(WORK, 'algo/nesInst.js'))
 
 const ROOT  = join(dirname(fileURLToPath(import.meta.url)), '../media/nes')
 const SETS  = {'Free NES Music Pack': 43, 'Skwerl': 10}
-const GAMES = {'Castlevania': 104, 'Castlevania II': 153, 'Double Dragon': 50,
-  'Duck Hunt': 16, 'Mega Man': 100, 'Metroid': 42, 'Punch-Out!!': 66,
-  'Super Mario Bros': 30, 'Tetris': 40,
-  'Tetris 2': 105}
+// The games are gitignored (on the site only), so checked where they are
+const HAS   = existsSync(join(ROOT, 'Games'))
+const GAMES = !HAS ? {} : {'Castlevania': 104, 'Castlevania II': 153,
+  'Double Dragon': 50, 'Duck Hunt': 16, 'Mega Man': 100, 'Metroid': 42,
+  'Punch-Out!!': 66, 'Super Mario Bros': 30, 'Tetris': 40, 'Tetris 2': 105}
 
 const read = dir => readdirSync(join(ROOT, dir)).map(file => ({dir, file,
   text: readFileSync(join(ROOT, dir, file), 'utf8')}))
@@ -30,8 +31,8 @@ const files = [...Object.keys(SETS), ...Object.keys(GAMES)
 
 
 same('a folder a set, and the games', readdirSync(ROOT).sort(),
-  [...Object.keys(SETS), 'Games'].sort())
-same('...a folder a game', readdirSync(join(ROOT, 'Games')).sort(),
+  [...Object.keys(SETS), ...(HAS ? ['Games'] : [])].sort())
+same('...a folder a game', HAS ? readdirSync(join(ROOT, 'Games')).sort() : [],
   Object.keys(GAMES).sort())
 same('...each as many as it should hold', [...Object.keys(SETS),
   ...Object.keys(GAMES).map(g => `Games/${g}`)].map(d =>

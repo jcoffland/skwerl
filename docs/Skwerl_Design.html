@@ -1,0 +1,1573 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>Skwerl Design</title>
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Mono:wght@400;500&family=IBM+Plex+Sans:wght@400;500;600&display=swap">
+<style>
+/* One reading column (max 1040px) under a sticky toolbar of section links and
+   layer filters.  Every part is colored by the layer that runs it, and the
+   same colors run through every diagram. */
+:root {
+  --bg: #f2f4f6;
+  --surface: #ffffff;
+  --sunk: #e8ecf0;
+  --ink: #151a20;
+  --muted: #56616d;
+  --rule: #d3d9e0;
+
+  /* Layers */
+  --c-ui: #c45a0e;     /* Vue UI, main thread */
+  --c-ctl: #2360b4;    /* engine control, main thread */
+  --c-wk: #7044b5;     /* AudioWorklet graph */
+  --c-dsp: #2f7480;    /* DSP classes + algo */
+  --c-bg: #a8325a;     /* Web Workers */
+  --c-store: #8a6a12;  /* IndexedDB + registry */
+  --c-srv: #3d7d3a;    /* server */
+  --c-ext: #6f7780;    /* browser, devices, disk */
+
+  --t-ui: color-mix(in srgb, var(--c-ui) 11%, var(--surface));
+  --t-ctl: color-mix(in srgb, var(--c-ctl) 11%, var(--surface));
+  --t-wk: color-mix(in srgb, var(--c-wk) 11%, var(--surface));
+  --t-dsp: color-mix(in srgb, var(--c-dsp) 11%, var(--surface));
+  --t-bg: color-mix(in srgb, var(--c-bg) 10%, var(--surface));
+  --t-store: color-mix(in srgb, var(--c-store) 11%, var(--surface));
+  --t-srv: color-mix(in srgb, var(--c-srv) 11%, var(--surface));
+  --t-ext: color-mix(in srgb, var(--c-ext) 9%, var(--surface));
+
+  --ok: #1f7a4a;
+  --warn: #a86a00;
+  --bad: #b3263e;
+
+  --font-display: "Barlow Condensed", "Arial Narrow", "Roboto Condensed", sans-serif;
+  --font-body: "IBM Plex Sans", "Segoe UI", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+
+  --step--1: 0.8125rem;
+  --step-0: 0.9375rem;
+  --step-1: 1.125rem;
+  --step-2: 1.5rem;
+  --step-3: 2.25rem;
+  --step-4: 3.25rem;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --bg: #0f1317;
+    --surface: #171c22;
+    --sunk: #0b0e12;
+    --ink: #e3e8ed;
+    --muted: #98a3af;
+    --rule: #2a323b;
+    --c-ui: #f0964d;
+    --c-ctl: #6ea2f2;
+    --c-wk: #ad8bf0;
+    --c-dsp: #6fbcc6;
+    --c-bg: #ec7fa0;
+    --c-store: #d4b45a;
+    --c-srv: #7cc777;
+    --c-ext: #9aa2ab;
+    --ok: #5cc48a;
+    --warn: #e2b04a;
+    --bad: #f07a8c;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --bg: #0f1317;
+  --surface: #171c22;
+  --sunk: #0b0e12;
+  --ink: #e3e8ed;
+  --muted: #98a3af;
+  --rule: #2a323b;
+  --c-ui: #f0964d;
+  --c-ctl: #6ea2f2;
+  --c-wk: #ad8bf0;
+  --c-dsp: #6fbcc6;
+  --c-bg: #ec7fa0;
+  --c-store: #d4b45a;
+  --c-srv: #7cc777;
+  --c-ext: #9aa2ab;
+  --ok: #5cc48a;
+  --warn: #e2b04a;
+  --bad: #f07a8c;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 var(--step-0)/1.6 var(--font-body);
+  padding-left: max(16px, env(safe-area-inset-left, 0px));
+  padding-right: max(16px, env(safe-area-inset-right, 0px));
+}
+body::before {
+  content: "";
+  position: fixed;
+  inset: 0 0 auto;
+  height: env(safe-area-inset-top, 0px);
+  z-index: 10;
+  background: var(--bg);
+}
+.page { max-width: 1040px; margin: 0 auto; padding-block: 0 96px; }
+
+h1, h2, h3, h4 { font-family: var(--font-display); text-wrap: balance; line-height: 1.1; margin: 0; }
+h1 { font-size: var(--step-4); font-weight: 700; letter-spacing: -0.01em; }
+h2 { font-size: var(--step-3); font-weight: 600; }
+h3 { font-size: var(--step-2); font-weight: 600; }
+h4 { font-size: var(--step-1); font-weight: 600; letter-spacing: 0.02em; }
+p { margin: 0; max-width: 68ch; }
+code, kbd { font-family: var(--font-mono); font-size: 0.88em; }
+:not(pre) > code { background: var(--sunk); padding: 0.1em 0.35em; border-radius: 4px; }
+a { color: var(--c-ctl); }
+:focus-visible { outline: 2px solid var(--c-ui); outline-offset: 2px; }
+
+.eyebrow {
+  font: 600 var(--step--1)/1 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.12em;
+  color: var(--muted);
+}
+
+/* Toolbar */
+.bar {
+  position: sticky;
+  top: env(safe-area-inset-top, 0px);
+  z-index: 5;
+  background: var(--bg);
+  border-bottom: 1px solid var(--rule);
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding-block: 10px;
+}
+.bar nav { display: flex; gap: 4px 14px; overflow-x: auto; scrollbar-width: none; }
+.bar nav a {
+  font: 500 var(--step-0)/1.4 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: var(--muted);
+  text-decoration: none;
+  white-space: nowrap;
+}
+.bar nav a:hover { color: var(--ink); }
+.filters { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.filters .eyebrow { margin-right: 4px; }
+
+/* Layer coloring */
+[data-l="ui"] { --lc: var(--c-ui); --lt: var(--t-ui); }
+[data-l="ctl"] { --lc: var(--c-ctl); --lt: var(--t-ctl); }
+[data-l="wk"] { --lc: var(--c-wk); --lt: var(--t-wk); }
+[data-l="dsp"] { --lc: var(--c-dsp); --lt: var(--t-dsp); }
+[data-l="bg"] { --lc: var(--c-bg); --lt: var(--t-bg); }
+[data-l="store"] { --lc: var(--c-store); --lt: var(--t-store); }
+[data-l="srv"] { --lc: var(--c-srv); --lt: var(--t-srv); }
+[data-l="ext"] { --lc: var(--c-ext); --lt: var(--t-ext); }
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font: 500 var(--step--1)/1 var(--font-body);
+  padding: 4px 9px 4px 7px;
+  border-radius: 999px;
+  border: 1px solid var(--lc, var(--rule));
+  background: var(--lt, var(--surface));
+  color: var(--ink);
+  white-space: nowrap;
+}
+.chip::before {
+  content: "";
+  width: 8px;
+  height: 8px;
+  border-radius: 2px;
+  background: var(--lc, var(--muted));
+}
+button.chip { cursor: pointer; }
+button.chip[aria-pressed="true"] { background: var(--lc); color: var(--surface); }
+button.chip[aria-pressed="true"]::before { background: var(--surface); }
+button.chip.all::before { display: none; }
+button.chip.all { --lc: var(--ink); --lt: var(--surface); padding-left: 9px; }
+
+/* Layer focus: dim everything that isn't in the chosen layer */
+[data-layer] { transition: opacity 0.2s; }
+.page[data-focus="ui"] [data-layer]:not([data-layer~="ui"]),
+.page[data-focus="ctl"] [data-layer]:not([data-layer~="ctl"]),
+.page[data-focus="wk"] [data-layer]:not([data-layer~="wk"]),
+.page[data-focus="dsp"] [data-layer]:not([data-layer~="dsp"]),
+.page[data-focus="bg"] [data-layer]:not([data-layer~="bg"]),
+.page[data-focus="store"] [data-layer]:not([data-layer~="store"]),
+.page[data-focus="srv"] [data-layer]:not([data-layer~="srv"]),
+.page[data-focus="ext"] [data-layer]:not([data-layer~="ext"]) { opacity: 0.16; }
+
+/* Sections */
+section { display: flex; flex-direction: column; gap: 20px; padding-top: 64px; scroll-margin-top: 96px; }
+.section-head { display: flex; flex-direction: column; gap: 8px; border-top: 2px solid var(--ink); padding-top: 14px; }
+.lede { font-size: var(--step-1); color: var(--muted); max-width: 64ch; }
+.sub { display: flex; flex-direction: column; gap: 14px; padding-top: 12px; }
+
+/* Hero */
+.hero { display: flex; flex-direction: column; gap: 18px; padding-top: 48px; }
+.hero h1 span { color: var(--c-ui); }
+.stack {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 10px;
+}
+.repo {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 14px 16px;
+  background: var(--lt);
+  border: 1px solid var(--lc);
+  border-radius: 8px;
+}
+.repo .path { font: 500 var(--step--1)/1.3 var(--font-mono); color: var(--lc); }
+.repo strong { font: 600 var(--step-1)/1.2 var(--font-display); letter-spacing: 0.02em; }
+.repo p { font-size: var(--step--1); color: var(--muted); }
+
+/* Tables */
+.scroll { overflow-x: auto; }
+table { border-collapse: collapse; width: 100%; font-size: var(--step--1); }
+th, td { text-align: left; vertical-align: top; padding: 10px 12px; border-bottom: 1px solid var(--rule); }
+th {
+  font: 600 var(--step--1)/1.2 var(--font-display);
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+td.area { font-weight: 600; white-space: nowrap; }
+td.rej { color: var(--muted); }
+td .chips { display: flex; flex-wrap: wrap; gap: 4px; }
+td.mono, .mono { font-family: var(--font-mono); }
+.decisions { min-width: 860px; }
+.spec td:first-child { font-family: var(--font-mono); white-space: nowrap; }
+
+/* Diagrams */
+figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+figcaption { font-size: var(--step--1); color: var(--muted); max-width: 80ch; }
+.diagram {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  overflow-x: auto;
+  padding: 12px;
+}
+.diagram svg { display: block; width: 100%; height: auto; min-width: 760px; }
+
+.frame { fill: none; stroke: var(--rule); stroke-width: 1.5; }
+.frame.dash { stroke-dasharray: 6 5; }
+.frame-label { font: 600 12px var(--font-display); letter-spacing: 0.1em; fill: var(--muted); }
+.node rect { fill: var(--lt); stroke: var(--lc); stroke-width: 1.5; }
+.node .nt { font: 600 13px var(--font-body); fill: var(--ink); }
+.node .ns { font: 400 10.5px var(--font-mono); fill: var(--muted); }
+.node.post rect { stroke-dasharray: 5 4; }
+.node { cursor: pointer; }
+.node:hover rect, .node:focus-visible rect { stroke-width: 2.5; }
+.node.sel rect { stroke-width: 3; }
+.node:focus { outline: none; }
+.box rect { fill: var(--lt, var(--sunk)); stroke: var(--lc, var(--rule)); stroke-width: 1.5; }
+.box .nt { font: 600 12.5px var(--font-body); fill: var(--ink); }
+.box .ns { font: 400 10.5px var(--font-mono); fill: var(--muted); }
+.edge { stroke: var(--muted); stroke-width: 1.5; fill: none; }
+.edge.dash { stroke-dasharray: 5 4; }
+.ah { fill: var(--muted); }
+.ah-hot { fill: var(--c-ui); }
+.elabel {
+  font: 400 11px var(--font-mono);
+  fill: var(--muted);
+  paint-order: stroke;
+  stroke: var(--surface);
+  stroke-width: 5px;
+  stroke-linejoin: round;
+}
+.tick { stroke: var(--rule); stroke-width: 1; }
+.tlabel { font: 400 10.5px var(--font-mono); fill: var(--muted); }
+
+.detail {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 4px 16px;
+  padding: 16px 18px;
+  background: var(--lt, var(--surface));
+  border: 1px solid var(--lc, var(--rule));
+  border-left-width: 6px;
+  border-radius: 8px;
+  min-height: 120px;
+}
+.detail h3 { grid-column: 1 / -1; font-size: var(--step-2); }
+.detail .meta { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.detail p { grid-column: 1 / -1; }
+.hint { font-size: var(--step--1); color: var(--muted); }
+
+/* Flow */
+.lane-head rect { fill: var(--sunk); stroke: var(--rule); }
+.lane-head text { font: 600 13px var(--font-display); letter-spacing: 0.06em; fill: var(--ink); text-transform: uppercase; }
+.lifeline { stroke: var(--rule); stroke-width: 1.5; stroke-dasharray: 3 4; }
+.msg line { stroke: var(--muted); stroke-width: 1.5; }
+.msg text { font: 400 11.5px var(--font-mono); fill: var(--ink); paint-order: stroke; stroke: var(--surface); stroke-width: 5px; stroke-linejoin: round; }
+.msg, .stepdot { transition: opacity 0.2s; }
+.stepdot circle { fill: var(--sunk); stroke: var(--muted); }
+.stepdot text { font: 600 12px var(--font-mono); fill: var(--ink); }
+svg[data-step]:not([data-step="all"]) .msg, svg[data-step]:not([data-step="all"]) .stepdot { opacity: 0.18; }
+svg[data-step] .msg.hot, svg[data-step] .stepdot.hot { opacity: 1; }
+.msg.hot line { stroke: var(--c-ui); stroke-width: 2.5; }
+.stepdot.hot circle { fill: var(--c-ui); stroke: var(--c-ui); }
+.stepdot.hot text { fill: var(--surface); }
+
+.stepper, .seg { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.stepper button, .seg button {
+  font: 500 var(--step--1)/1 var(--font-mono);
+  padding: 7px 11px;
+  border: 1px solid var(--rule);
+  background: var(--surface);
+  color: var(--ink);
+  border-radius: 6px;
+  cursor: pointer;
+}
+.stepper button[aria-pressed="true"], .seg button[aria-pressed="true"] { background: var(--c-ui); border-color: var(--c-ui); color: var(--surface); }
+.stepnote { padding: 12px 16px; border-left: 4px solid var(--c-ui); background: var(--surface); border-radius: 0 6px 6px 0; min-height: 3.4em; }
+
+/* Two-column helpers */
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; align-items: start; }
+.panel {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-radius: 10px;
+  padding: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+.panel[data-l] { border-top: 4px solid var(--lc); }
+.panel h3 { font-size: var(--step-1); text-transform: uppercase; letter-spacing: 0.06em; }
+.panel p, .panel li { font-size: var(--step--1); }
+ul.tight, ol.tight { margin: 0; padding-left: 1.2em; display: flex; flex-direction: column; gap: 4px; }
+ul.tight li, ol.tight li { max-width: 72ch; }
+ol.steps { margin: 0; padding-left: 1.4em; display: flex; flex-direction: column; gap: 6px; }
+ol.steps li { max-width: 76ch; }
+ol.steps li::marker { font: 600 var(--step--1) var(--font-mono); color: var(--muted); }
+
+pre.code {
+  margin: 0;
+  background: var(--sunk);
+  border-radius: 8px;
+  padding: 14px 16px;
+  overflow-x: auto;
+  font: 400 12.5px/1.6 var(--font-mono);
+}
+.code .k { color: var(--c-ctl); }
+.code .s { color: var(--c-ui); }
+.code .c { color: var(--muted); }
+.code .n { color: var(--c-wk); }
+
+/* Catalog cards */
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 12px; }
+.tcard {
+  background: var(--surface);
+  border: 1px solid var(--rule);
+  border-top: 4px solid var(--lc, var(--ink));
+  border-radius: 8px;
+  padding: 12px 14px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+}
+.tcard h4 { font: 600 var(--step-0)/1.2 var(--font-display); letter-spacing: 0.04em; text-transform: uppercase; display: flex; justify-content: space-between; gap: 8px; }
+.tcard h4 small { font: 500 11px var(--font-body); color: var(--muted); text-transform: none; letter-spacing: 0; }
+.tcard p { font-size: var(--step--1); color: var(--muted); }
+.names { display: flex; flex-wrap: wrap; gap: 4px; }
+.names code { font-size: 11.5px; }
+.flag { display: grid; grid-template-columns: 1fr; gap: 10px; }
+.flag .tcard p b { color: var(--ink); font-weight: 600; }
+
+/* Doc map */
+.status {
+  display: inline-block;
+  font: 600 10.5px/1 var(--font-body);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  padding: 5px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--rule);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.status[data-s="current"] { border-color: var(--ok); color: var(--ok); }
+.status[data-s="stale"] { border-color: var(--warn); color: var(--warn); }
+.status[data-s="superseded"] { border-color: var(--bad); color: var(--bad); }
+.status[data-s="idea"] { border-color: var(--c-wk); color: var(--c-wk); }
+.status[data-s="log"], .status[data-s="ref"] { border-color: var(--muted); }
+.docmap { min-width: 760px; }
+.docmap td:first-child { white-space: nowrap; }
+.docmap tr[hidden] { display: none; }
+
+.qs { display: flex; flex-direction: column; border-top: 1px solid var(--rule); }
+.q { display: grid; grid-template-columns: 1fr auto; gap: 4px 16px; padding: 12px 0; border-bottom: 1px solid var(--rule); }
+.q strong { font-weight: 600; }
+.q p { font-size: var(--step--1); color: var(--muted); grid-column: 1; }
+.q .when { grid-row: 1 / span 2; grid-column: 2; display: flex; flex-direction: column; align-items: flex-end; gap: 6px; }
+
+@media (max-width: 560px) {
+  h1 { font-size: var(--step-3); }
+  h2 { font-size: var(--step-2); }
+  .q { grid-template-columns: 1fr; }
+  .q .when { grid-row: auto; grid-column: 1; align-items: flex-start; flex-direction: row; }
+}
+@media (prefers-reduced-motion: reduce) {
+  * { transition: none !important; scroll-behavior: auto !important; }
+}
+</style>
+
+<div class="page" id="page">
+
+<header class="hero">
+  <span class="eyebrow">Design overview · November 2026</span>
+  <h1>Skwerl <span>design</span></h1>
+  <p class="lede">A polyphonic modular synthesizer and arranger that runs in the browser. A patch is a graph of components joined by wires; compounds nest graphs inside a component and show a face of their own. One AudioWorklet runs the whole graph in JavaScript. The UI never edits the graph directly: it sends commands, and draws what the audio thread echoes back. Work lives in the browser first and syncs to a small server that stores bytes and never reads a document.</p>
+  <div class="stack">
+    <div class="repo" data-l="ui" data-layer="ui">
+      <span class="path">src/components · src/ui</span>
+      <strong>UI</strong>
+      <p>Vue 3 options API, Pug + Stylus. Grid, faces, panels, clip editors, help. Main thread.</p>
+    </div>
+    <div class="repo" data-l="ctl" data-layer="ctl">
+      <span class="path">src/engine (main thread)</span>
+      <strong>Engine control</strong>
+      <p>AudioEngine, the graph mirror and History, faces, libraries, media resolve, upgrade.</p>
+    </div>
+    <div class="repo" data-l="wk" data-layer="wk">
+      <span class="path">src/engine (worklet)</span>
+      <strong>Audio graph</strong>
+      <p>AudioProcessor, AudioGraph, voice widths, the compiled plan, the arena. Audio thread.</p>
+    </div>
+    <div class="repo" data-l="dsp" data-layer="dsp">
+      <span class="path">src/audio · src/algo</span>
+      <strong>DSP</strong>
+      <p>105 component classes over 95 pure-JS primitives. Two WASM kernels: pffft and Wavetable unison.</p>
+    </div>
+    <div class="repo" data-l="bg" data-layer="bg">
+      <span class="path">SampleServer · RenderWorker</span>
+      <strong>Workers</strong>
+      <p>Page feeds for long samples, offline song render, the profiling clock.</p>
+    </div>
+    <div class="repo" data-l="store" data-layer="store">
+      <span class="path">IndexedDB</span>
+      <strong>Storage</strong>
+      <p>MediaRegistry over shipped media, the user's library and carried blobs; a separate page cache.</p>
+    </div>
+    <div class="repo" data-l="srv" data-layer="srv">
+      <span class="path">api/</span>
+      <strong>Server</strong>
+      <p>JmpAPI + MariaDB for entries, versions, scratch and shares; S3 or R2 for blob bytes.</p>
+    </div>
+    <div class="repo" data-l="ext" data-layer="ext">
+      <span class="path">browser · devices · disk</span>
+      <strong>Outside</strong>
+      <p>Web MIDI, gamepads, audio in, WebCodecs, files imported and exported, the Node test harness.</p>
+    </div>
+  </div>
+</header>
+
+<div class="bar">
+  <nav aria-label="Sections">
+    <a href="#decisions">Decisions</a>
+    <a href="#architecture">Architecture</a>
+    <a href="#flow">One edit</a>
+    <a href="#patch">Patch model</a>
+    <a href="#engine">Engine</a>
+    <a href="#timeline">Timeline</a>
+    <a href="#storage">Storage</a>
+    <a href="#undo">Undo</a>
+    <a href="#ui">UI shell</a>
+    <a href="#dsp">Instruments</a>
+    <a href="#docs">Doc map</a>
+    <a href="#questions">Open questions</a>
+  </nav>
+  <div class="filters" role="group" aria-label="Highlight a layer">
+    <span class="eyebrow">Highlight</span>
+    <button class="chip all" data-focus="" aria-pressed="true">All</button>
+    <button class="chip" data-l="ui" data-focus="ui" aria-pressed="false">UI</button>
+    <button class="chip" data-l="ctl" data-focus="ctl" aria-pressed="false">Control</button>
+    <button class="chip" data-l="wk" data-focus="wk" aria-pressed="false">Audio graph</button>
+    <button class="chip" data-l="dsp" data-focus="dsp" aria-pressed="false">DSP</button>
+    <button class="chip" data-l="bg" data-focus="bg" aria-pressed="false">Workers</button>
+    <button class="chip" data-l="store" data-focus="store" aria-pressed="false">Storage</button>
+    <button class="chip" data-l="srv" data-focus="srv" aria-pressed="false">Server</button>
+    <button class="chip" data-l="ext" data-focus="ext" aria-pressed="false">Outside</button>
+  </div>
+</div>
+
+<!-- ===================================================== Decisions -->
+<section id="decisions">
+  <div class="section-head">
+    <span class="eyebrow">Settled</span>
+    <h2>Decisions</h2>
+  </div>
+  <p class="lede">The choices that shape everything below. The right column records what was rejected and why, so it does not get proposed again.</p>
+  <div class="scroll">
+    <table class="decisions">
+      <thead><tr><th>Area</th><th>Choice</th><th>Rejected, and why</th><th>Layers</th></tr></thead>
+      <tbody id="dec-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ===================================================== Architecture -->
+<section id="architecture">
+  <div class="section-head">
+    <span class="eyebrow">System</span>
+    <h2>Architecture</h2>
+  </div>
+  <p class="lede">The main thread owns the UI, a mirror of the graph and the documents. The audio thread owns the real graph. Web Workers fill long-sample pages and render songs offline. IndexedDB holds everything first; the server only backs it up. Click any part for details.</p>
+  <figure>
+    <div class="diagram">
+      <svg id="arch" viewBox="0 0 960 780" role="img" aria-label="The main thread holds the Vue UI and the engine control code: AudioEngine, the graph mirror, History, libraries, faces and media resolve. AudioEngine talks to the AudioWorklet, which holds AudioProcessor, AudioGraph, VoiceDomains, BufferEngine, the arena, port types, DSP classes and algo primitives, by postMessage and SharedArrayBuffer rings. The worklet echoes every command back to the mirror. Web Workers fill sample pages over shared memory and render offline. Storage is IndexedDB behind MediaRegistry; Sync pushes and pulls to a JmpAPI server with S3 or R2 for bytes.">
+        <defs>
+          <marker id="arch-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+
+        <!-- Main thread -->
+        <rect class="frame" x="16" y="40" width="420" height="440" rx="10"/>
+        <text class="frame-label" x="30" y="62">MAIN THREAD</text>
+        <text class="frame-label" x="28" y="84">UI · VUE</text>
+        <text class="frame-label" x="250" y="84">ENGINE CONTROL</text>
+        <g class="node" data-l="ui" data-layer="ui" data-id="app" tabindex="0" role="button"><rect x="28" y="92" width="170" height="50" rx="6"/><text class="nt" x="113" y="113" text-anchor="middle">App.vue</text><text class="ns" x="113" y="130" text-anchor="middle">command · echo intake</text></g>
+        <g class="node" data-l="ui" data-layer="ui" data-id="grid" tabindex="0" role="button"><rect x="28" y="154" width="170" height="50" rx="6"/><text class="nt" x="113" y="175" text-anchor="middle">Grid</text><text class="ns" x="113" y="192" text-anchor="middle">components · wires</text></g>
+        <g class="node" data-l="ui" data-layer="ui" data-id="panels" tabindex="0" role="button"><rect x="28" y="216" width="170" height="50" rx="6"/><text class="nt" x="113" y="237" text-anchor="middle">Bottom panel</text><text class="ns" x="113" y="254" text-anchor="middle">inspector · panel views</text></g>
+        <g class="node" data-l="ui" data-layer="ui" data-id="editors" tabindex="0" role="button"><rect x="28" y="278" width="170" height="50" rx="6"/><text class="nt" x="113" y="299" text-anchor="middle">Clip &amp; doc editors</text><text class="ns" x="113" y="316" text-anchor="middle">editorBase · ItemEdit</text></g>
+        <g class="node" data-l="ui" data-layer="ui" data-id="faceed" tabindex="0" role="button"><rect x="28" y="340" width="170" height="50" rx="6"/><text class="nt" x="113" y="361" text-anchor="middle">Face editor</text><text class="ns" x="113" y="378" text-anchor="middle">elements · anchors</text></g>
+        <g class="node" data-l="ui" data-layer="ui" data-id="help" tabindex="0" role="button"><rect x="28" y="402" width="170" height="50" rx="6"/><text class="nt" x="113" y="423" text-anchor="middle">Help panel</text><text class="ns" x="113" y="440" text-anchor="middle">v-help · src/help/en</text></g>
+
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="engine" tabindex="0" role="button"><rect x="250" y="92" width="170" height="50" rx="6"/><text class="nt" x="335" y="113" text-anchor="middle">AudioEngine</text><text class="ns" x="335" y="130" text-anchor="middle">postMessage · rings</text></g>
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="mirror" tabindex="0" role="button"><rect x="250" y="154" width="170" height="50" rx="6"/><text class="nt" x="335" y="175" text-anchor="middle">CompGraphHistory</text><text class="ns" x="335" y="192" text-anchor="middle">mirror of the graph</text></g>
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="history" tabindex="0" role="button"><rect x="250" y="216" width="170" height="50" rx="6"/><text class="nt" x="335" y="237" text-anchor="middle">History</text><text class="ns" x="335" y="254" text-anchor="middle">tags · scopes · visits</text></g>
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="libs" tabindex="0" role="button"><rect x="250" y="278" width="170" height="50" rx="6"/><text class="nt" x="335" y="299" text-anchor="middle">Libraries</text><text class="ns" x="335" y="316" text-anchor="middle">copies · Upgrade</text></g>
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="faces" tabindex="0" role="button"><rect x="250" y="340" width="170" height="50" rx="6"/><text class="nt" x="335" y="361" text-anchor="middle">faces.js</text><text class="ns" x="335" y="378" text-anchor="middle">layout, main thread only</text></g>
+        <g class="node" data-l="ctl" data-layer="ctl" data-id="resolve" tabindex="0" role="button"><rect x="250" y="402" width="170" height="50" rx="6"/><text class="nt" x="335" y="423" text-anchor="middle">MediaResolve</text><text class="ns" x="335" y="440" text-anchor="middle">fetch · decode · windows</text></g>
+
+        <!-- Worklet -->
+        <rect class="frame" x="470" y="40" width="220" height="570" rx="10"/>
+        <text class="frame-label" x="484" y="62">AUDIO THREAD · WORKLET</text>
+        <g class="node" data-l="wk" data-layer="wk" data-id="proc" tabindex="0" role="button"><rect x="486" y="76" width="188" height="50" rx="6"/><text class="nt" x="580" y="97" text-anchor="middle">AudioProcessor</text><text class="ns" x="580" y="114" text-anchor="middle">transport · output stage</text></g>
+        <g class="node" data-l="wk" data-layer="wk" data-id="graph" tabindex="0" role="button"><rect x="486" y="142" width="188" height="50" rx="6"/><text class="nt" x="580" y="163" text-anchor="middle">AudioGraph</text><text class="ns" x="580" y="180" text-anchor="middle">commands · flatten · echo</text></g>
+        <g class="node" data-l="wk" data-layer="wk" data-id="voices" tabindex="0" role="button"><rect x="486" y="208" width="188" height="50" rx="6"/><text class="nt" x="580" y="229" text-anchor="middle">VoiceDomains</text><text class="ns" x="580" y="246" text-anchor="middle">widths · pools · collapse</text></g>
+        <g class="node" data-l="wk" data-layer="wk" data-id="plan" tabindex="0" role="button"><rect x="486" y="274" width="188" height="50" rx="6"/><text class="nt" x="580" y="295" text-anchor="middle">BufferEngine</text><text class="ns" x="580" y="312" text-anchor="middle">compiled plan · transfers</text></g>
+        <g class="node" data-l="wk" data-layer="wk" data-id="arena" tabindex="0" role="button"><rect x="486" y="340" width="188" height="50" rx="6"/><text class="nt" x="580" y="361" text-anchor="middle">Arena</text><text class="ns" x="580" y="378" text-anchor="middle">port buffers, 1 MB chunks</text></g>
+        <g class="node" data-l="wk" data-layer="wk" data-id="types" tabindex="0" role="button"><rect x="486" y="406" width="188" height="50" rx="6"/><text class="nt" x="580" y="427" text-anchor="middle">portTypes</text><text class="ns" x="580" y="444" text-anchor="middle">audio · signal · note …</text></g>
+        <g class="node" data-l="dsp" data-layer="dsp" data-id="classes" tabindex="0" role="button"><rect x="486" y="472" width="188" height="50" rx="6"/><text class="nt" x="580" y="493" text-anchor="middle">DSP classes</text><text class="ns" x="580" y="510" text-anchor="middle">src/audio · 105</text></g>
+        <g class="node" data-l="dsp" data-layer="dsp" data-id="algo" tabindex="0" role="button"><rect x="486" y="538" width="188" height="50" rx="6"/><text class="nt" x="580" y="559" text-anchor="middle">algo</text><text class="ns" x="580" y="576" text-anchor="middle">src/algo · 95 primitives</text></g>
+
+        <!-- Workers -->
+        <rect class="frame" x="724" y="40" width="220" height="192" rx="10"/>
+        <text class="frame-label" x="738" y="62">WEB WORKERS</text>
+        <g class="node" data-l="bg" data-layer="bg" data-id="feed" tabindex="0" role="button"><rect x="740" y="70" width="188" height="44" rx="6"/><text class="nt" x="834" y="89" text-anchor="middle">SampleServer</text><text class="ns" x="834" y="105" text-anchor="middle">fills SampleWindow pages</text></g>
+        <g class="node" data-l="bg" data-layer="bg" data-id="render" tabindex="0" role="button"><rect x="740" y="124" width="188" height="44" rx="6"/><text class="nt" x="834" y="143" text-anchor="middle">RenderWorker</text><text class="ns" x="834" y="159" text-anchor="middle">offline song render</text></g>
+        <g class="node" data-l="bg" data-layer="bg" data-id="clock" tabindex="0" role="button"><rect x="740" y="178" width="188" height="44" rx="6"/><text class="nt" x="834" y="197" text-anchor="middle">ProfileClock</text><text class="ns" x="834" y="213" text-anchor="middle">performance.now → SAB</text></g>
+
+        <!-- Storage -->
+        <rect class="frame" x="724" y="250" width="220" height="360" rx="10"/>
+        <text class="frame-label" x="738" y="272">STORAGE · INDEXEDDB</text>
+        <g class="node" data-l="store" data-layer="store" data-id="registry" tabindex="0" role="button"><rect x="740" y="282" width="188" height="44" rx="6"/><text class="nt" x="834" y="301" text-anchor="middle">MediaRegistry</text><text class="ns" x="834" y="317" text-anchor="middle">disk · user · blob</text></g>
+        <g class="node" data-l="store" data-layer="store" data-id="libstore" tabindex="0" role="button"><rect x="740" y="336" width="188" height="44" rx="6"/><text class="nt" x="834" y="355" text-anchor="middle">LibraryStore</text><text class="ns" x="834" y="371" text-anchor="middle">skwerl-library-&lt;uid&gt;</text></g>
+        <g class="node" data-l="store" data-layer="store" data-id="carried" tabindex="0" role="button"><rect x="740" y="390" width="188" height="44" rx="6"/><text class="nt" x="834" y="409" text-anchor="middle">Carried blobs</text><text class="ns" x="834" y="425" text-anchor="middle">blob:&lt;sha256&gt;</text></g>
+        <g class="node" data-l="store" data-layer="store" data-id="shipped" tabindex="0" role="button"><rect x="740" y="444" width="188" height="44" rx="6"/><text class="nt" x="834" y="463" text-anchor="middle">MediaLibrary</text><text class="ns" x="834" y="479" text-anchor="middle">shipped /media</text></g>
+        <g class="node" data-l="store" data-layer="store" data-id="pages" tabindex="0" role="button"><rect x="740" y="498" width="188" height="44" rx="6"/><text class="nt" x="834" y="517" text-anchor="middle">Page cache</text><text class="ns" x="834" y="533" text-anchor="middle">skwerl-pages</text></g>
+        <g class="node" data-l="store" data-layer="store" data-id="sync" tabindex="0" role="button"><rect x="740" y="552" width="188" height="44" rx="6"/><text class="nt" x="834" y="571" text-anchor="middle">Sync</text><text class="ns" x="834" y="587" text-anchor="middle">push, then pull</text></g>
+
+        <!-- Server -->
+        <rect class="frame" x="724" y="630" width="220" height="134" rx="10"/>
+        <text class="frame-label" x="738" y="652">SERVER</text>
+        <g class="node" data-l="srv" data-layer="srv" data-id="api" tabindex="0" role="button"><rect x="740" y="662" width="188" height="42" rx="6"/><text class="nt" x="834" y="680" text-anchor="middle">JmpAPI + MariaDB</text><text class="ns" x="834" y="696" text-anchor="middle">entries · versions · scratch</text></g>
+        <g class="node" data-l="srv" data-layer="srv" data-id="s3" tabindex="0" role="button"><rect x="740" y="712" width="188" height="42" rx="6"/><text class="nt" x="834" y="730" text-anchor="middle">S3 / R2</text><text class="ns" x="834" y="746" text-anchor="middle">blob bytes · u/&lt;uuid&gt;</text></g>
+
+        <!-- Outside -->
+        <rect class="frame dash" x="16" y="510" width="420" height="254" rx="10"/>
+        <text class="frame-label" x="30" y="532">OUTSIDE THE APP</text>
+        <g class="node" data-l="ext" data-layer="ext" data-id="devices" tabindex="0" role="button"><rect x="28" y="546" width="170" height="50" rx="6"/><text class="nt" x="113" y="567" text-anchor="middle">Devices</text><text class="ns" x="113" y="584" text-anchor="middle">Web MIDI · gamepad</text></g>
+        <g class="node" data-l="ext" data-layer="ext" data-id="disk" tabindex="0" role="button"><rect x="250" y="546" width="170" height="50" rx="6"/><text class="nt" x="335" y="567" text-anchor="middle">Disk files</text><text class="ns" x="335" y="584" text-anchor="middle">Import · Export</text></g>
+        <g class="node" data-l="ext" data-layer="ext" data-id="codecs" tabindex="0" role="button"><rect x="28" y="616" width="170" height="50" rx="6"/><text class="nt" x="113" y="637" text-anchor="middle">WebCodecs</text><text class="ns" x="113" y="654" text-anchor="middle">decode long audio</text></g>
+        <g class="node" data-l="ext" data-layer="ext" data-id="node" tabindex="0" role="button"><rect x="250" y="616" width="170" height="50" rx="6"/><text class="nt" x="335" y="637" text-anchor="middle">Node harness</text><text class="ns" x="335" y="654" text-anchor="middle">test/ · same processor</text></g>
+        <g class="node" data-l="ext" data-layer="ext" data-id="shipdir" tabindex="0" role="button"><rect x="28" y="686" width="170" height="50" rx="6"/><text class="nt" x="113" y="707" text-anchor="middle">media/</text><text class="ns" x="113" y="724" text-anchor="middle">shipped files, Vite</text></g>
+        <g class="node" data-l="ext" data-layer="ext" data-id="dest" tabindex="0" role="button"><rect x="250" y="686" width="170" height="50" rx="6"/><text class="nt" x="335" y="707" text-anchor="middle">AudioContext</text><text class="ns" x="335" y="724" text-anchor="middle">output · audio in</text></g>
+
+        <!-- Edges -->
+        <line class="edge" x1="198" y1="112" x2="248" y2="112" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="224" y="104" text-anchor="middle">cmd</text>
+        <line class="edge" x1="420" y1="104" x2="484" y2="104" marker-start="url(#arch-ah)" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="453" y="96" text-anchor="middle">cmd·SAB</text>
+        <polyline class="edge" points="486,170 453,170 453,182 422,182" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="453" y="160" text-anchor="middle">echo</text>
+        <line class="edge" x1="335" y1="204" x2="335" y2="214" marker-end="url(#arch-ah)"/>
+        <line class="edge" x1="250" y1="179" x2="200" y2="179" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="224" y="171" text-anchor="middle">config</text>
+        <line class="edge" x1="740" y1="92" x2="676" y2="92" marker-start="url(#arch-ah)" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="707" y="84" text-anchor="middle">SAB</text>
+        <polyline class="edge" points="928,92 952,92 952,520 930,520" marker-start="url(#arch-ah)"/>
+        <polyline class="edge" points="420,300 452,300 452,628 707,628 707,304 738,304" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="580" y="644" text-anchor="middle">save · open · carry</text>
+        <line class="edge" x1="834" y1="598" x2="834" y2="660" marker-start="url(#arch-ah)" marker-end="url(#arch-ah)"/>
+        <text class="elabel" x="842" y="624">/api</text>
+        <polyline class="edge dash" points="928,574 952,574 952,733 930,733" marker-end="url(#arch-ah)"/>
+      </svg>
+    </div>
+    <figcaption>Colors mark which layer runs each part. Arrows: commands go out by <code>postMessage</code>, knob values by a lock-free SharedArrayBuffer ring, and every applied command comes back as an echo that the mirror adopts. The dashed edge is the presigned upload: the browser puts blob bytes straight into S3 or R2, and the server never touches them. RenderWorker and the Node harness run the same <code>AudioProcessor</code> class as the worklet.</figcaption>
+  </figure>
+  <div class="detail" id="arch-detail" aria-live="polite"></div>
+</section>
+
+<!-- ===================================================== Flow -->
+<section id="flow">
+  <div class="section-head">
+    <span class="eyebrow">One gesture, end to end</span>
+    <h2>Turn a knob, then undo it</h2>
+  </div>
+  <p class="lede">The same path carries every edit: a value streams while the hand moves, one command commits it, the echo updates the UI and records the reverse, and autosave puts it on disk and on the server.</p>
+  <div class="stepper" role="group" aria-label="Show step">
+    <button data-step="all" aria-pressed="true">All steps</button>
+    <button data-step="1" aria-pressed="false">1 Drag</button>
+    <button data-step="2" aria-pressed="false">2 Commit</button>
+    <button data-step="3" aria-pressed="false">3 Echo</button>
+    <button data-step="4" aria-pressed="false">4 Record</button>
+    <button data-step="5" aria-pressed="false">5 Autosave</button>
+    <button data-step="6" aria-pressed="false">6 Sync</button>
+    <button data-step="7" aria-pressed="false">7 Undo</button>
+  </div>
+  <figure>
+    <div class="diagram">
+      <svg id="flowsvg" data-step="all" viewBox="0 0 980 500" role="img" aria-label="Sequence across UI, AudioEngine, worklet, mirror, History, LibraryStore and server: stream values while dragging, commit a set-value command, echo, record the inverse, autosave the scratch, sync, then undo by sending the inverse.">
+        <defs>
+          <marker id="flow-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <g id="flow-heads"></g>
+        <g id="flow-msgs"></g>
+      </svg>
+    </div>
+    <figcaption>The worklet applies a command before anyone records it, so the undo history only ever holds what really happened. Values streamed in step 1 are never recorded; only the commit is.</figcaption>
+  </figure>
+  <div class="stepnote" id="stepnote" aria-live="polite"></div>
+</section>
+
+<!-- ===================================================== Patch model -->
+<section id="patch">
+  <div class="section-head">
+    <span class="eyebrow">What a project is</span>
+    <h2>Patch model</h2>
+  </div>
+  <p class="lede">A project is a graph of components and wires plus song settings. A component is either a class with DSP or a compound that holds a graph of its own. The UI keeps compounds nested; the worklet flattens them into leaves keyed by path.</p>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 960 330" role="img" aria-label="Left: the UI mirror holds a MIDI In and a compound c3 containing osc, env and vca, with a face knob for freq. Right: the worklet holds MIDI In and the leaves c3/osc, c3/env and c3/vca; the face knob is a mailbox of its own whose value folds onto c3/osc.freq as an outer layer.">
+        <defs>
+          <marker id="pm-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker>
+        </defs>
+        <rect class="frame" x="16" y="20" width="440" height="296" rx="10"/>
+        <text class="frame-label" x="30" y="42">UI MIRROR · NESTED</text>
+        <g class="box" data-l="ctl" data-layer="ctl"><rect x="34" y="78" width="112" height="40" rx="6"/><text class="nt" x="90" y="96" text-anchor="middle">midi</text><text class="ns" x="90" y="111" text-anchor="middle">MIDI In</text></g>
+        <rect class="frame dash" x="180" y="60" width="258" height="236" rx="8"/>
+        <text class="frame-label" x="194" y="80">c3 · COMPOUND "SUB BASS"</text>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="196" y="92" width="226" height="34" rx="6"/><text class="ns" x="210" y="113">face: knob freq · port out</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="196" y="150" width="100" height="36" rx="6"/><text class="nt" x="246" y="173" text-anchor="middle">osc</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="196" y="226" width="100" height="36" rx="6"/><text class="nt" x="246" y="249" text-anchor="middle">env</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="322" y="188" width="100" height="36" rx="6"/><text class="nt" x="372" y="211" text-anchor="middle">vca</text></g>
+        <line class="edge" x1="146" y1="98" x2="194" y2="98" marker-end="url(#pm-ah)"/>
+        <text class="elabel" x="168" y="90" text-anchor="middle">note</text>
+        <line class="edge" x1="296" y1="168" x2="320" y2="200" marker-end="url(#pm-ah)"/>
+        <line class="edge" x1="296" y1="244" x2="320" y2="214" marker-end="url(#pm-ah)"/>
+        <line class="edge dash" x1="246" y1="126" x2="246" y2="148" marker-end="url(#pm-ah)"/>
+
+        <rect class="frame" x="504" y="20" width="440" height="296" rx="10"/>
+        <text class="frame-label" x="518" y="42">WORKLET · FLAT LEAVES</text>
+        <g class="box" data-l="wk" data-layer="wk"><rect x="522" y="78" width="112" height="40" rx="6"/><text class="nt" x="578" y="96" text-anchor="middle">midi</text><text class="ns" x="578" y="111" text-anchor="middle">pool: 8 voices</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="690" y="78" width="120" height="40" rx="6"/><text class="nt" x="750" y="96" text-anchor="middle">c3/osc</text><text class="ns" x="750" y="111" text-anchor="middle">width 8</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="690" y="160" width="120" height="40" rx="6"/><text class="nt" x="750" y="178" text-anchor="middle">c3/env</text><text class="ns" x="750" y="193" text-anchor="middle">width 8</text></g>
+        <g class="box" data-l="dsp" data-layer="dsp"><rect x="834" y="118" width="100" height="40" rx="6"/><text class="nt" x="884" y="136" text-anchor="middle">c3/vca</text><text class="ns" x="884" y="151" text-anchor="middle">width 8</text></g>
+        <g class="box" data-l="wk" data-layer="wk"><rect x="522" y="232" width="150" height="40" rx="6" stroke-dasharray="5 4"/><text class="nt" x="597" y="250" text-anchor="middle">in:c3.freq</text><text class="ns" x="597" y="265" text-anchor="middle">face port, own value</text></g>
+        <line class="edge" x1="634" y1="94" x2="688" y2="94" marker-end="url(#pm-ah)"/>
+        <text class="elabel" x="661" y="86" text-anchor="middle">level ''</text>
+        <polyline class="edge" points="634,108 660,108 660,176 688,176" marker-end="url(#pm-ah)"/>
+        <line class="edge" x1="810" y1="102" x2="832" y2="130" marker-end="url(#pm-ah)"/>
+        <line class="edge" x1="810" y1="176" x2="832" y2="148" marker-end="url(#pm-ah)"/>
+        <text class="elabel" x="884" y="182" text-anchor="middle">level c3</text>
+        <polyline class="edge dash" points="672,246 678,246 678,112 688,112" marker-end="url(#pm-ah)"/>
+        <text class="elabel" x="690" y="230">layer folded onto</text>
+        <text class="elabel" x="690" y="244">c3/osc.freq travel</text>
+        <text class="tlabel" x="522" y="298">An input takes one source per level, outermost first.</text>
+      </svg>
+    </div>
+    <figcaption>The worklet has no node for a compound. Its face knob is a port of its own with a mailbox (<code>in:c3.freq</code>); unwired it seeds a number onto the leaf, and wired from outside it becomes an outer layer that <code>BufferEngine._fold</code> places as a position on the travel of the level beneath. Inside, the compound's own wires are level <code>c3</code>.</figcaption>
+  </figure>
+
+  <div class="scroll">
+    <table class="spec">
+      <thead><tr><th>Term</th><th>Meaning</th><th>Where</th></tr></thead>
+      <tbody>
+        <tr><td>class component</td><td>A config plus a DSP class registered by file name (<code>src/audio/Gain.js</code> is type <code>Gain</code>). The class declares ports, state, data and flags in <code>static get config()</code>.</td><td class="mono">engine/ComponentRegistry.js</td></tr>
+        <tr><td>compound</td><td><code>type: 'compound'</code>, no class. Its implementation is <code>data.graph</code>; it nests without limit.</td><td class="mono">engine/Compound.js</td></tr>
+        <tr><td>port</td><td>An entry in <code>inputs</code> / <code>outputs</code> with a type and a spec (range, scale, default, choices, format). The instance owns only <code>value, mod, modMode, midi, pad</code>.</td><td class="mono">engine/portConfig.js</td></tr>
+        <tr><td>wire</td><td><code>{srcID, srcPort, dstID, dstPort}</code>. A second wire into an input replaces the first within its level; fan-in goes through a Math node.</td><td class="mono">engine/level.js</td></tr>
+        <tr><td>level</td><td>The compound path a wire was drawn inside, <code>''</code> at the top. Each level of an input holds at most one source.</td><td class="mono">engine/level.js</td></tr>
+        <tr><td>face</td><td>A flat list of elements that draws a component on the grid. Each element binds by name to an input, output or state; the name is the address.</td><td class="mono">engine/faces.js · src/faces/</td></tr>
+        <tr><td>own port vs dot</td><td>A face control over a valued port is its own port (own value, depth, mode). A bare port dot is an alias: a wire through to the leaf.</td><td class="mono">CompoundMap.faceInput</td></tr>
+        <tr><td>sibling port</td><td>A leaf port a view reads but does not drive, such as a scope's time. Written with <code>set-value {sib}</code>, kept in <code>writes</code>.</td><td class="mono">ui/elemLeaf.js</td></tr>
+        <tr><td><code>pub</code></td><td>What the worklet derives for a compound face (leaf specs, view data, help). Rebuilt on every change, never saved, so the UI has no compound special case.</td><td class="mono">CompoundMap.hoistFace</td></tr>
+        <tr><td>strip</td><td>A <code>#</code> port family (<code>audio#</code>). The count is derived from what references it, plus one spare; never stored.</td><td class="mono">engine/strips.js</td></tr>
+        <tr><td>layout</td><td><code>comp.layout {x, y, width, height}</code>. Front end only; stripped before a command crosses and re-attached on echo.</td><td class="mono">engine/layout.js</td></tr>
+        <tr><td>library copy</td><td>A compound placed from a library entry, stamped <code>from: {id, version}</code>. Freely editable; <strong>Upgrade</strong> replaces it with the entry as it is now and keeps instance state.</td><td class="mono">engine/Libraries.js</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="ctl" data-layer="ctl">
+      <h3>A compound as saved</h3>
+<pre class="code">{<span class="k">type</span>: <span class="s">'compound'</span>, <span class="k">name</span>: <span class="s">'Sub Bass'</span>, <span class="k">layout</span>,
+ <span class="k">inputs</span>:  {freq: {type: <span class="s">'signal'</span>, value, mod, modMode}},
+ <span class="k">outputs</span>: {out: {type: <span class="s">'audio'</span>}},
+ <span class="k">ui</span>: [{ui: <span class="s">'knob'</span>, input: <span class="s">'freq'</span>,
+       ref: {id: <span class="s">'osc'</span>, port: <span class="s">'freq'</span>}, l, t, w, h},
+      {ui: <span class="s">'port'</span>, output: <span class="s">'out'</span>,
+       ref: {id: <span class="s">'vca'</span>, port: <span class="s">'audio'</span>}}],
+ <span class="k">writes</span>: {scope: {time: {value: <span class="n">0.5</span>}}},
+ <span class="k">data</span>:  {graph: {components, connections}},
+ <span class="k">from</span>:  {id: <span class="s">'&lt;entry uuid&gt;'</span>, version: <span class="s">'&lt;entry hash&gt;'</span>}}
+<span class="c">// never saved: pub, ref, any _key</span></pre>
+    </div>
+    <div class="panel" data-l="store" data-layer="store ctl">
+      <h3>Library components are copies</h3>
+      <ol class="steps">
+        <li>The palette or library tree drops a request <code>{type: 'compound', ref: {lib, name, id}}</code>.</li>
+        <li><code>expandRefs</code> turns it into a full compound stamped <code>from</code> before the step is recorded, so a redo replays the same copy.</li>
+        <li>The copy is an ordinary compound: drill in, edit, ungroup.</li>
+        <li><strong>Upgrade</strong> or <strong>Upgrade All</strong> replaces top-level copies whose entry hash moved, carrying the instance state across in one undo step.</li>
+        <li><strong>Save to Library</strong> publishes an entry and turns the grid instance into a copy of it.</li>
+      </ol>
+      <p class="hint">A missing entry places an empty compound named <code>Missing: lib/name</code>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== Engine -->
+<section id="engine">
+  <div class="section-head">
+    <span class="eyebrow">Audio thread</span>
+    <h2>Engine</h2>
+  </div>
+  <p class="lede">One <code>AudioWorkletProcessor</code> runs the graph in 128-frame stereo blocks. Edits change the shape; the shape decides voice widths and a compiled plan; the plan runs every block without asking the graph anything.</p>
+
+  <div class="sub">
+    <h3>When the shape changes</h3>
+    <figure>
+      <div class="diagram">
+        <svg viewBox="0 0 960 150" role="img" aria-label="A shape-changing command runs resolveTypes, analyzeDomains with collapse, resizeComponents and invalidates the plan; the next block compiles it.">
+          <defs><marker id="sc-ah" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path class="ah" d="M0,0 L10,5 L0,10 z"/></marker></defs>
+          <g class="box" data-l="ctl" data-layer="ctl"><rect x="10" y="40" width="138" height="64" rx="6"/><text class="nt" x="79" y="66" text-anchor="middle">command</text><text class="ns" x="79" y="84" text-anchor="middle">add · wire · face</text></g>
+          <g class="box" data-l="wk" data-layer="wk"><rect x="170" y="40" width="138" height="64" rx="6"/><text class="nt" x="239" y="66" text-anchor="middle">resolveTypes</text><text class="ns" x="239" y="84" text-anchor="middle">auto ports settle</text></g>
+          <g class="box" data-l="wk" data-layer="wk"><rect x="330" y="40" width="138" height="64" rx="6"/><text class="nt" x="399" y="66" text-anchor="middle">analyzeDomains</text><text class="ns" x="399" y="84" text-anchor="middle">widths + collapse</text></g>
+          <g class="box" data-l="wk" data-layer="wk"><rect x="490" y="40" width="138" height="64" rx="6"/><text class="nt" x="559" y="66" text-anchor="middle">resizeComponents</text><text class="ns" x="559" y="84" text-anchor="middle">rebuild moved widths</text></g>
+          <g class="box" data-l="wk" data-layer="wk"><rect x="650" y="40" width="138" height="64" rx="6"/><text class="nt" x="719" y="66" text-anchor="middle">invalidate</text><text class="ns" x="719" y="84" text-anchor="middle">plan = null</text></g>
+          <g class="box" data-l="wk" data-layer="wk"><rect x="810" y="40" width="138" height="64" rx="6" stroke-dasharray="5 4"/><text class="nt" x="879" y="66" text-anchor="middle">compile</text><text class="ns" x="879" y="84" text-anchor="middle">next block, once</text></g>
+          <line class="edge" x1="148" y1="72" x2="168" y2="72" marker-end="url(#sc-ah)"/>
+          <line class="edge" x1="308" y1="72" x2="328" y2="72" marker-end="url(#sc-ah)"/>
+          <line class="edge" x1="468" y1="72" x2="488" y2="72" marker-end="url(#sc-ah)"/>
+          <line class="edge" x1="628" y1="72" x2="648" y2="72" marker-end="url(#sc-ah)"/>
+          <line class="edge dash" x1="788" y1="72" x2="808" y2="72" marker-end="url(#sc-ah)"/>
+          <text class="tlabel" x="10" y="132">Not triggered by data edits, value changes or auditions: the plan is a function of graph shape and port spec, never of config.data.</text>
+        </svg>
+      </div>
+    </figure>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="wk" data-layer="wk">
+      <h3>Every block</h3>
+      <ol class="steps">
+        <li>Drain the UI→worklet ring into port mailboxes by index (values ramp, pulses fire).</li>
+        <li>Build the block context: per-sample bpm and phase, song beat, song end and loop boundaries.</li>
+        <li>Advance voice pools: gate lifecycle, stacked voices, derived voice sets.</li>
+        <li>Run the plan: one closure per component, inputs already resolved, then <code>process(inputs, outputs, ctx)</code>.</li>
+        <li>Output stage: headroom (−9 dB default) then soft clip (knee 0.7). A non-finite sample halts playback and names <code>id.port</code>.</li>
+        <li>Copy the unfaded block into the record ring, apply the transport fade, report position, CPU and state.</li>
+      </ol>
+    </div>
+    <div class="panel" data-l="wk" data-layer="wk">
+      <h3>Compiling the plan</h3>
+      <ol class="steps">
+        <li>Walk depth-first from every enabled sink (Audio Out, meters, scopes, MIDI Out …) and emit components post-order.</li>
+        <li>A <code>Block Delay</code> goes to the front: its output buffer is last block's input, exactly one block late. Other cycles are cut where the walk finds them and reported to the inspector.</li>
+        <li>Each input picks one transfer: alias the source buffer, convert type, copy voice-mapped, extract a note lane, scale modulation, fold face layers, fill a constant, or ramp.</li>
+        <li>Buffers are views into the arena; nothing allocates while audio runs.</li>
+      </ol>
+    </div>
+  </div>
+
+  <div class="sub">
+    <h3>Port types</h3>
+    <div class="scroll">
+      <table class="spec">
+        <thead><tr><th>Type</th><th>Buffer</th><th>Notes</th></tr></thead>
+        <tbody>
+          <tr><td>audio</td><td class="mono">[voices][2][128]</td><td>Summable, aliasable, never scaled.</td></tr>
+          <tr><td>signal</td><td class="mono">[voices][128]</td><td>Control rate = audio rate. Modulation scales along the destination's travel.</td></tr>
+          <tr><td>scalar</td><td class="mono">[voices]</td><td>One value per block. Cannot ramp.</td></tr>
+          <tr><td>enum</td><td class="mono">one string</td><td>Not voiced. Choices may splice shared sets (<code>&lt;svf&gt;</code>).</td></tr>
+          <tr><td>note</td><td class="mono">[voices][4][128]</td><td>Lanes gate, freq, vel, pres. A note→control wire takes the lane the destination names (<code>note: 'gate'</code>), default vel. freq outlives gate.</td></tr>
+          <tr><td>auto</td><td class="mono">resolved</td><td>Inputs take their source's type; outputs the widest of their <code>from</code> inputs (audio &gt; signal &gt; scalar). <code>bundle</code> lets it carry a note.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">Values map to knob positions through one module, <code>portCurve</code> (linear, log, ratio), shared by UI and DSP. A new wire onto a knob starts in <code>offset</code> mode at depth 0; <code>raw</code> makes the wire the value; <code>scale</code> modulates around the rest position.</p>
+  </div>
+
+  <div class="sub">
+    <h3>Voices are a width</h3>
+    <div class="cols">
+      <div class="panel" data-l="wk" data-layer="wk">
+        <h3>The rules</h3>
+        <ul class="tight">
+          <li>Polyphony belongs to what emits notes: MIDI In and Piano Roll own a pool sized by <code>voices</code>; a Lanes roots one pool per note lane output.</li>
+          <li>Every other component runs at the widest of its voiced inputs. The default is one voice.</li>
+          <li>A pool has twice its polyphony in slots so releases ring.</li>
+          <li>Past a source's width a voice reads <code>ABSENT</code>, not a broadcast; a summed input reads a mono source once, not once per voice.</li>
+          <li>Voice Stack makes a child pool N times wider (cap 64 sounding voices, refused past it); Voice Sum collapses.</li>
+          <li>A voice ends on its gate, else when a component says it is done (<code>live</code>), else when the measured path back from the outputs goes silent.</li>
+        </ul>
+      </div>
+      <div class="panel" data-l="wk" data-layer="wk">
+        <h3>Auto collapse</h3>
+        <p>After widths are known, the engine splices hidden Voice Sums in front of the poly audio inputs of a <code>linear</code> component whose output only ever reaches summing ends. A reverb after a poly synth then runs once instead of eight times.</p>
+        <p>Hidden sums are not saved, not echoed, and removed before the next analysis. Because the decision comes after widths, a per-voice control on that component stays per voice and blocks the collapse.</p>
+        <div class="names"><code>polySource</code><code>perVoice</code><code>voiceStack</code><code>collapse</code><code>voiceless</code><code>shared</code><code>hold</code><code>mix</code><code>linear</code><code>sink</code><code>passthrough</code><code>blockDelay</code></div>
+        <p class="hint">Class flags the analysis reads.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="sub">
+    <h3>Crossing the thread boundary</h3>
+    <div class="scroll">
+      <table class="spec">
+        <thead><tr><th>Channel</th><th>Direction</th><th>Carries</th></tr></thead>
+        <tbody>
+          <tr><td>postMessage</td><td>UI → worklet</td><td>Commands, transport (play, stop, seek, bpm, song), notes, auditions (<code>comp-edit</code>), dumps.</td></tr>
+          <tr><td>postMessage</td><td>worklet → UI</td><td>Echoes, new port indices, voice stats, warnings, halt, takes, render progress.</td></tr>
+          <tr><td>write ring · 64 KiB</td><td>UI → worklet</td><td><code>VALUE</code> (with ramp ms), <code>PULSE</code>, <code>SUB</code> / <code>UNSUB</code>. 13-byte header: type, index, data, aux.</td></tr>
+          <tr><td>read ring · 16 MiB</td><td>worklet → UI</td><td>State payloads (scopes, plots, published values), CPU and position; <code>RESET</code> when indices renumber on load.</td></tr>
+          <tr><td>record ring</td><td>worklet → UI</td><td>Unfaded stereo blocks for auto recording and export.</td></tr>
+          <tr><td>SampleWindow</td><td>worker ↔ worklet</td><td>Direct-mapped float32 page slots; the audio thread writes the page it wants, a worker fills it.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">Mailbox indices are stable per key (<code>in:&lt;id&gt;.&lt;port&gt;</code>, <code>state:&lt;id&gt;.&lt;name&gt;</code>) across stop and edit; they renumber only on reset or load, with the <code>RESET</code> marker inside the ring between old and new numbering.</p>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="wk" data-layer="wk ext bg">
+      <h3>One processor, three hosts</h3>
+      <p>The worklet, <code>RenderWorker</code> (offline render, faster than real time, page feeds pumped between blocks) and the Node harness under <code>test/</code> all drive the same <code>AudioProcessor</code> with worklet globals shimmed. That is what lets engine changes be checked A/B against a previous build (<code>npm run test:ab</code>).</p>
+    </div>
+    <div class="panel" data-l="dsp" data-layer="dsp wk">
+      <h3>The component contract</h3>
+      <p><code>constructor(ctx)</code> is the reset: stop rebuilds the graph. <code>process(inputs, outputs, ctx)</code> runs a block; <code>update(config, ctx)</code> reacts to value changes; <code>onEdit(config)</code> to data edits; <code>setVoices</code> lets a component holding user data resize without rebuilding. The full interface is in <a href="Audio_Component_Interface.md">Audio_Component_Interface.md</a>.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== Timeline -->
+<section id="timeline">
+  <div class="section-head">
+    <span class="eyebrow">Arrangement</span>
+    <h2>Timeline</h2>
+  </div>
+  <p class="lede">The arrangement is a <strong>Lanes</strong> component: a stack of tracks, each holding clips of any kind side by side. A clip is placed in bars; its content carries its own loop. The same kinds also stand alone as Piano Roll, Beat Seq, Curve and Sampler, and open the same editors.</p>
+
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 960 240" role="img" aria-label="One lane over twelve bars. Clip A starts at bar 2, is 7 bars long, trims half a bar into its content and repeats a 2-bar loop, so passes restart at bars 3.5, 5.5 and 7.5. Clip B starts at bar 8 and overlaps A for one bar; the later start plays.">
+        <g id="tl-ruler"></g>
+        <rect x="60" y="80" width="840" height="56" fill="var(--sunk)" stroke="var(--rule)"/>
+        <text class="frame-label" x="14" y="112">LANE 0</text>
+        <g data-l="dsp" data-layer="dsp">
+          <rect x="200" y="84" width="490" height="48" rx="5" fill="var(--lt)" stroke="var(--lc)" stroke-width="1.5"/>
+          <path d="M200,120 L305,94 M305,128 L445,94 M445,128 L585,94 M585,128 L690,102" stroke="var(--lc)" stroke-width="2" fill="none"/>
+          <line class="edge dash" x1="305" y1="84" x2="305" y2="132"/>
+          <line class="edge dash" x1="445" y1="84" x2="445" y2="132"/>
+          <line class="edge dash" x1="585" y1="84" x2="585" y2="132"/>
+          <text class="ns" x="206" y="78" style="font: 600 12px var(--font-body); fill: var(--ink)">clip A · curve</text>
+        </g>
+        <g data-l="ui" data-layer="dsp">
+          <rect x="620" y="88" width="210" height="44" rx="5" fill="var(--lt)" stroke="var(--lc)" stroke-width="1.5" opacity="0.95"/>
+          <rect x="630" y="100" width="30" height="6" fill="var(--lc)"/><rect x="670" y="112" width="20" height="6" fill="var(--lc)"/><rect x="700" y="96" width="40" height="6" fill="var(--lc)"/><rect x="760" y="108" width="30" height="6" fill="var(--lc)"/>
+          <text class="ns" x="700" y="78" style="font: 600 12px var(--font-body); fill: var(--ink)">clip B · note</text>
+        </g>
+        <path class="edge" d="M200,150 V160 H690 V150"/>
+        <text class="elabel" x="445" y="174" text-anchor="middle">at 2 · len 7 (bars on the lane)</text>
+        <path class="edge" d="M200,190 V200 H305 V190"/>
+        <text class="elabel" x="252" y="214" text-anchor="middle">off 0.5</text>
+        <path class="edge" d="M305,190 V200 H445 V190"/>
+        <text class="elabel" x="375" y="214" text-anchor="middle">one pass: play.bars 2</text>
+        <path class="edge" d="M620,190 V200 H690 V190"/>
+        <text class="elabel" x="655" y="226" text-anchor="middle">overlap: later start plays</text>
+      </svg>
+    </div>
+    <figcaption>Placement is kind-agnostic arithmetic in <code>engine/clips.js</code>: phase in a clip is <code>mod(off + x − at, play.bars) / play.bars</code>. Content outside its loop is kept but not played. On a tie of start the clip placed last wins.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="panel" data-l="dsp" data-layer="dsp ui">
+      <h3>Lanes</h3>
+      <ul class="tight">
+        <li>Every lane always publishes three outputs: <code>audio&lt;slot&gt;</code>, <code>note&lt;slot&gt;</code>, <code>auto&lt;slot&gt;</code>. A wire's survival never depends on what is on the lane.</li>
+        <li><strong>Slot</strong> is a lane's identity and names its ports; <strong>row</strong> is only where it is drawn (<code>data.order[row] = slot</code>). Reorder writes <code>order</code>; delete nulls the slot; a new lane takes the lowest free slot, derived, never stored.</li>
+        <li>A lane holding a note clip roots its own voice pool (default 8, max 16); a seq-only lane is one voice.</li>
+        <li>The Lanes has its own length (end of its last clip) and one PlayHead over it, so a Lanes shorter than the song repeats.</li>
+        <li>Clips have ids from <code>data.clipSeq</code>, never reused. Lanes may be grouped (flat, no nesting) and folded.</li>
+      </ul>
+    </div>
+    <div class="panel" data-l="dsp" data-layer="dsp">
+      <h3>Clip kinds are classes</h3>
+      <p>Each kind is a class of statics in two halves joined by name. The engine half (<code>engine/kinds/*Kind.js</code>) is worker-safe: <code>blank</code>, <code>contentBars</code>, <code>valueAt</code>, <code>chop</code>, <code>prepare</code>, <code>play</code>. The UI half (<code>ui/kinds/*/*UI.js</code>) paints, reads and saves files and names its editor. Canvas code never enters the worklet bundle.</p>
+      <p>Every editor shares one view base (<code>editorBase</code>: axes, wheel, drawn scrollbars, ruler) and one gesture base (<code>ItemEdit</code>: tools on the left button, selection settled on pointer up).</p>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <table class="spec">
+      <thead><tr><th>Kind</th><th>Feeds</th><th>Content</th><th>Stands alone as</th><th>File</th></tr></thead>
+      <tbody>
+        <tr><td>curve</td><td><code>auto</code></td><td><code>points</code> in bars from curve start, values 0..1; holds its value in gaps</td><td>Curve, Map</td><td class="mono">.skwerl-curve</td></tr>
+        <tr><td>note</td><td><code>note</code></td><td><code>notes [{t, dur, note, vel, pres, glide, chance, range}]</code>, beats; the only kind that widens a lane</td><td>Piano Roll</td><td class="mono">.mid</td></tr>
+        <tr><td>seq</td><td><code>note</code></td><td>Pitchless one-row pattern of events; a later event cuts an earlier one; voice 0</td><td>Beat Seq</td><td class="mono">.skwerl-seq</td></tr>
+        <tr><td>sample</td><td><code>audio</code></td><td>A sample document: regions with per-region effects over one file, in seconds</td><td>Sampler</td><td class="mono">.skwerl-samp</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="dsp" data-layer="dsp">
+      <h3>Units</h3>
+      <table class="spec">
+        <thead><tr><th>Field</th><th>Unit</th></tr></thead>
+        <tbody>
+          <tr><td>at · len · off</td><td>bars, every kind</td></tr>
+          <tr><td>play.bars</td><td>bars, every kind: the one musical length</td></tr>
+          <tr><td>curve points t · play.from</td><td>bars</td></tr>
+          <tr><td>note / seq t · dur · play.from</td><td>beats (a signature change must not move notes)</td></tr>
+          <tr><td>sample regions · slip · play.from</td><td>seconds (tempo never moves audio)</td></tr>
+        </tbody>
+      </table>
+      <p class="hint"><code>play.from</code> means three units under one name. See open questions.</p>
+    </div>
+    <div class="panel" data-l="dsp" data-layer="dsp">
+      <h3>Play modes</h3>
+      <table class="spec">
+        <thead><tr><th>Mode</th><th>With a gate</th><th>Ungated</th></tr></thead>
+        <tbody>
+          <tr><td>trigger</td><td>runs to the end regardless</td><td>waits for a gate</td></tr>
+          <tr><td>one-shot</td><td>to the end or the falling edge</td><td>waits for a gate</td></tr>
+          <tr><td>loop</td><td>wraps until the falling edge</td><td>free-runs from song beat 0</td></tr>
+          <tr><td>bounce</td><td>ping-pongs until the falling edge</td><td>free-runs from song beat 0</td></tr>
+        </tbody>
+      </table>
+      <p class="hint">One transport, <code>algo/PlayHead.js</code>, for Lanes, Piano Roll, Beat Seq, Curve and Sampler. A wired <code>phase</code> replaces the song beat as the clock.</p>
+    </div>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="dsp" data-layer="dsp ctl">
+      <h3>Banks</h3>
+      <p>Piano Roll, Beat Seq, Wavetable, Sampler, PM-6, NES Instrument, Distortion and the convolution reverb hold <code>data.banks[]</code> and <code>data.bank</code> (the one on show). A <code>bank</code> signal input picks <code>floor(v·n)</code> once a block, immediately, keeping the head. A clip holds one pattern and no banks. One banks dialog and one face frame (<code>FaceFrame</code>) serve every bank holder.</p>
+    </div>
+    <div class="panel" data-l="bg" data-layer="dsp bg store">
+      <h3>Sample documents and pages</h3>
+      <p>A sample is a document over a file: <code>{samp: 2, src, slip, regions: [{id, at, from, to, fx}], play: {from, bars}}</code>. Effects (gain, reverse, pitch, stretch, fades) apply per region at read time; vocoder regions are rendered once on the main thread and read frozen.</p>
+      <p>Under 5 minutes a sample is held in memory as a one-slot <code>SampleWindow</code>. Longer audio is decoded once (WebCodecs, or the in-house WAV/FLAC readers) into float32 pages in <code>skwerl-pages</code>, and a worker fills a direct-mapped window the audio thread reads. Editors decode up to 30 minutes and page beyond.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== Storage -->
+<section id="storage">
+  <div class="section-head">
+    <span class="eyebrow">Documents and bytes</span>
+    <h2>Storage</h2>
+  </div>
+  <p class="lede">Skwerl stores two things. <strong>Blobs</strong> are audio bytes, immutable and named by hash. <strong>Documents</strong> are everything else, always JSON, and copied into whatever uses them. Nothing saved refers to a document; a song never changes under its author. The field-level map is the <a href="Data_Structures.html">Data Atlas</a>.</p>
+
+  <div class="cols">
+    <div class="panel" data-l="store" data-layer="store">
+      <h3>Blob</h3>
+      <ul class="tight">
+        <li>Samples, recordings, a wavetable <code>.wav</code>, DMC bytes.</li>
+        <li>Named <code>blob:&lt;sha256&gt;</code>: SHA-256 over 8 MiB pieces, then a hash of the piece hashes. Pieces are also the upload parts.</li>
+        <li>Stored once per browser and once per server, whoever holds it.</li>
+        <li>A document lists every blob it reaches in one table at its top: <code>blobs: {hash: {kind, name, meta}}</code>. References are found by walking every value, not by a list of holders.</li>
+      </ul>
+    </div>
+    <div class="panel" data-l="store" data-layer="store ctl">
+      <h3>Document</h3>
+      <ul class="tight">
+        <li>Projects, library components, curves, presets, sample documents, wavetable sets.</li>
+        <li>Used by copying: a component's bank holds the content inline with <code>from: {id, version}</code>.</li>
+        <li>Saving writes an immutable version of a library entry; the app thins versions (all of the last hour, then one per hour, day, month), measured back from the last save.</li>
+        <li>Set files share one shape, <code>{&lt;tag&gt;: n, items}</code>, and each format has exactly one reader and writer.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="scroll">
+    <table class="spec">
+      <thead><tr><th>Store</th><th>Name</th><th>Holds</th></tr></thead>
+      <tbody>
+        <tr data-layer="store"><td>LibraryStore</td><td class="mono">skwerl-library-&lt;uid|local&gt;</td><td>One database per account plus one signed out: <code>library</code> entries, <code>versions</code>, <code>scratch</code>, <code>blobs</code> + <code>chunks</code>, <code>previews</code>. Sync bookkeeping on each row.</td></tr>
+        <tr data-layer="store"><td>Carried</td><td class="mono">in memory</td><td>Hash → name and kind, learned from every loaded document's table. Bytes from the local store, else shipped <code>/media/blobs</code>, else the account.</td></tr>
+        <tr data-layer="store ext"><td>MediaLibrary</td><td class="mono">/media</td><td>Shipped content, read-only: libraries, NES and PM-6 presets, wavetables, impulse responses. Shipped audio is published by hash too.</td></tr>
+        <tr data-layer="store bg"><td>Page cache</td><td class="mono">skwerl-pages</td><td>Decoded audio pages, peaks and seek index. Rebuildable, opened by workers, never synced, kept within half the origin quota.</td></tr>
+        <tr data-layer="srv"><td>Server</td><td class="mono">MariaDB + S3/R2</td><td>Entries, versions, scratch, shares as opaque JSON; blob bytes at <code>u/&lt;uuid&gt;</code>. Holds and quota derive from the blob lists each write declares.</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <div class="cols">
+    <div class="panel" data-l="store" data-layer="store ctl">
+      <h3>A project's life</h3>
+      <ol class="steps">
+        <li><strong>Open</strong>: read the entry, install any blobs from an export, carry old references in (audio → <code>blob:</code>, documents → copies), upgrade shapes, load.</li>
+        <li><strong>Work</strong>: every change autosaves the <em>scratch</em> row (project, undo, compound stack) half a second later. One scratch per open project per tab, held with a Web Lock.</li>
+        <li><strong>Save</strong>: write a new version of the entry through <code>saved.js</code>, the one rule for what a config keeps.</li>
+        <li><strong>Recover</strong> lists scratch rows nobody holds, local and on the account. Untouched scratch goes after 30 days.</li>
+        <li><strong>Import / Export</strong> are the only ways to disk. An export with blobs is a zip of <code>project.json</code> and <code>blobs/&lt;hash&gt;</code>.</li>
+      </ol>
+    </div>
+    <div class="panel" data-l="srv" data-layer="store srv">
+      <h3>Sync</h3>
+      <ol class="steps">
+        <li>Runs on sign-in, 2 s after a change and every 60 s: push, then pull.</li>
+        <li>Push entries, unsent versions and scratch; each write declares its blob hashes. A blob the account does not hold is uploaded first in 8 MiB presigned parts, verified by signed <code>x-amz-content-sha256</code>.</li>
+        <li>Pull <code>GET /api/library?since=rev</code> and merge. Bytes arrive as names and are fetched on first read.</li>
+        <li>Deleting a row the server has heard of leaves a tombstone until the server hears again.</li>
+      </ol>
+      <p class="hint">Dedup is global but never visible: an account always uploads a blob it does not hold, so "already have it" leaks nothing. Takes in <code>recording/recent/</code> stay local until kept.</p>
+    </div>
+  </div>
+</section>
+
+<!-- ===================================================== Undo -->
+<section id="undo">
+  <div class="section-head">
+    <span class="eyebrow">History</span>
+    <h2>Undo</h2>
+  </div>
+  <p class="lede">One tagged <code>History</code> per document: the project, or a library entry being edited. Editors do not keep stacks of their own; they open a <em>visit</em> with a scope, and Ctrl-Z inside them undoes within that scope.</p>
+  <div class="cols">
+    <div class="panel" data-l="ctl" data-layer="ctl">
+      <h3>Rules</h3>
+      <ul class="tight">
+        <li>An action records only what reverses it. The caller supplies its start (the knob remembers where the drag began); recording trims it (<code>Patch.lean</code>).</li>
+        <li>Never derive an inverse from state at commit time: auditions have already moved it.</li>
+        <li>The mirror records from the echo, so history holds what the worklet applied.</li>
+        <li>Undo goes out as commands between <code>begin-undo</code> and <code>end-undo</code>; a step is done when <code>end-undo</code> echoes back.</li>
+        <li>Capped at 4 MiB, oldest whole entries dropped. Kept in the scratch only; files never carry undo.</li>
+        <li>Editor preferences (<code>hostSet</code>) are not undoable.</li>
+      </ul>
+    </div>
+    <div class="panel" data-l="ctl" data-layer="ctl">
+      <h3>Tags and scopes</h3>
+      <table class="spec">
+        <tbody>
+          <tr><td>c5</td><td>component c5 itself</td></tr>
+          <tr><td>c5:data/lanes</td><td>a path in its data</td></tr>
+          <tr><td>c5:inputs/freq</td><td>a port value</td></tr>
+          <tr><td>c5# · c5@</td><td>layout · wires</td></tr>
+          <tr><td>['']</td><td>scope: everything</td></tr>
+          <tr><td>['c3/', 'c3:']</td><td>scope: inside compound c3</td></tr>
+          <tr><td>['c5:']</td><td>scope: a panel editor on c5</td></tr>
+        </tbody>
+      </table>
+      <p class="hint">Undo in a scope takes the latest entry touching it; a visit strictly inside the scope undoes as one step. Later overlapping entries are offered: "Also undo the N later changes?"</p>
+    </div>
+  </div>
+  <p class="hint">Separate stacks remain only for editors of <em>other</em> documents: a class face draft (dev only) and the media tab's file editors.</p>
+</section>
+
+<!-- ===================================================== UI shell -->
+<section id="ui">
+  <div class="section-head">
+    <span class="eyebrow">Main thread</span>
+    <h2>UI shell</h2>
+  </div>
+  <p class="lede">One Vue app. The grid edits the graph at the current compound level; the bottom panel shows whatever is selected at a useful size; help follows the pointer. Every change still goes through <code>App.command</code>.</p>
+  <figure>
+    <div class="diagram">
+      <svg viewBox="0 0 960 420" role="img" aria-label="Screen layout: menu bar on top; library tree on the left; help panel on the right; in the middle the song timeline, the grid with the face-mode bar and minimap, and the tabbed bottom panel; status bar and breadcrumb at the bottom.">
+        <g class="box" data-l="ui" data-layer="ui"><rect x="10" y="10" width="940" height="32" rx="5"/><text class="nt" x="22" y="31">Menu bar</text><text class="ns" x="100" y="31">Open · Save · Upgrade All · Render · play/stop · BPM · CPU · undo/redo</text></g>
+        <g class="box" data-l="store" data-layer="ui store"><rect x="10" y="50" width="170" height="318" rx="5"/><text class="nt" x="22" y="72">Library tree</text><text class="ns" x="22" y="90">every media kind</text><text class="ns" x="22" y="106">drag onto grid,</text><text class="ns" x="22" y="122">face or panel</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="188" y="50" width="584" height="30" rx="5"/><text class="nt" x="200" y="70">Song timeline</text><text class="ns" x="310" y="70">position · song length · loop region</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="188" y="88" width="584" height="168" rx="5"/><text class="nt" x="200" y="132">Grid</text><text class="ns" x="200" y="150">components, faces, wires, pan/zoom, marquee,</text><text class="ns" x="200" y="166">clipboard, group (Ctrl-G), media drops</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="200" y="96" width="250" height="24" rx="4" stroke-dasharray="4 3"/><text class="ns" x="210" y="112">FaceModeBar · inside a compound</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="670" y="200" width="92" height="46" rx="4" stroke-dasharray="4 3"/><text class="ns" x="682" y="227">minimap</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="188" y="264" width="584" height="104" rx="5"/><text class="nt" x="200" y="286">Bottom panel</text><text class="ns" x="200" y="306">Palette · Inspector · [media] · [Face] · [view] · Controls</text><text class="ns" x="200" y="322">Project · History · [Errors]   (tab follows the selection)</text><text class="ns" x="200" y="344">a view = the component's panel, PanelStack for a compound</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="780" y="50" width="170" height="318" rx="5"/><text class="nt" x="792" y="72">Help panel</text><text class="ns" x="792" y="90">text of whatever is</text><text class="ns" x="792" y="106">under the pointer;</text><text class="ns" x="792" y="122">F1 toggles, ? searches</text></g>
+        <g class="box" data-l="ui" data-layer="ui"><rect x="10" y="376" width="940" height="32" rx="5"/><text class="nt" x="22" y="397">Status bar</text><text class="ns" x="110" y="397">messages</text><text class="ns" x="700" y="397">breadcrumb: project / c3 / …</text></g>
+      </svg>
+    </div>
+    <figcaption>Dividers resize the side columns and the bottom panel. Drilling into a compound re-keys the grid to that level and adds the Face tab; Esc or the breadcrumb leaves one level at a time.</figcaption>
+  </figure>
+
+  <div class="cols">
+    <div class="panel" data-l="ui" data-layer="ui">
+      <h3>Face, panel, inspector</h3>
+      <ul class="tight">
+        <li>A <strong>face</strong> is a fixed-aspect canvas of elements on the grid: from <code>src/faces/&lt;Class&gt;.json</code> merged over the class's <code>face</code>, else generated. Compound faces are authored in the Face editor; elements attach to face edges (<code>l/r/t/b</code>) and only a resize reflows them. A port is always an 8 px square.</li>
+        <li>A <strong>panel view</strong> is the whole component as resizable HTML: <code>src/ui/panels/&lt;Class&gt;.vue</code> if the file exists, else <code>PanelStack</code> with a tab per element that declares <code>panel: true</code>.</li>
+        <li><code>roomy</code> means "inside a panel" (a <code>panelHost</code> is above), never a size. A view publishes its tools to whatever toolbar is above it.</li>
+        <li>The <strong>inspector</strong> shows the live face enlarged plus the class's <code>controls:</code> settings, not a second column of sliders.</li>
+        <li>The panel opens on pointer down with the selection, so the inspector never flashes.</li>
+      </ul>
+    </div>
+    <div class="panel" data-l="ui" data-layer="ui">
+      <h3>Help</h3>
+      <p>Text lives in <code>src/help/en/</code>: one file per class, per library entry and per UI area. Elements declare <code>v-help</code>; one document <code>mouseover</code> finds the nearest <code>[data-help]</code>. Containers are annotated, not items. A face element resolves a chain: its own override, then the leaf it stands for, then the component's file. No help text is stored in configs, so a better page reaches every copy. <code>test/help.js</code> catches drift between ports and text.</p>
+      <p class="hint">Style: a port section under 40 words, a component 3 to 5 lines, an editor a list of gestures. See <a href="Writing_Help.md">Writing_Help.md</a>.</p>
+    </div>
+  </div>
+
+  <div class="sub">
+    <h3>Mouse and keys</h3>
+    <div class="scroll">
+      <table class="spec">
+        <thead><tr><th>Input</th><th>Means</th></tr></thead>
+        <tbody>
+          <tr><td>left</td><td>The surface's main verb: create in content editors, select on layout surfaces. Selection settles on pointer up when a press can start a drag.</td></tr>
+          <tr><td>right</td><td>Remove: delete, reset, or the context menu (selecting first).</td></tr>
+          <tr><td>middle drag</td><td>Pan, everywhere.</td></tr>
+          <tr><td>Shift</td><td>Extend or constrain. On a knob, drag sets modulation depth.</td></tr>
+          <tr><td>Ctrl</td><td>Copy, toggle or zoom; belongs to the surface, so controls let it through. Ctrl-drag duplicates.</td></tr>
+          <tr><td>Alt</td><td>Bypass snap, or the value under the pointer.</td></tr>
+          <tr><td>wheel</td><td>Scroll the primary axis; Ctrl+wheel zooms; a plain wheel never zooms and does nothing over a control.</td></tr>
+          <tr><td>double-click</td><td>On a value resets, on an object opens, on a timeline plays from there.</td></tr>
+          <tr><td>Esc</td><td>Backs out innermost first; every drag is cancellable. Nothing closes on a backdrop click.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p class="hint">Extra verbs are tools, not modifiers (the piano roll has five, keys 1–5). The full reference is <a href="Mouse_Input.md">Mouse_Input.md</a>.</p>
+  </div>
+</section>
+
+<!-- ===================================================== Instruments & DSP -->
+<section id="dsp">
+  <div class="section-head">
+    <span class="eyebrow">src/audio · src/algo</span>
+    <h2>Instruments &amp; DSP</h2>
+  </div>
+  <p class="lede">105 component classes, registered by file name and grouped by their face's palette category, over 95 pure-JS primitives. The library compounds (Oscillator, LFO, Electric Guitar, Cello …) are built from these.</p>
+
+  <div class="cols">
+    <div class="panel" data-l="dsp" data-layer="dsp">
+      <h3>Rules the DSP follows</h3>
+      <ul class="tight">
+        <li>A sample-accurate feedback loop lives inside one class. A patch feedback wire costs one block, about 2.7 ms.</li>
+        <li>Shapes are documents, not ports: frame documents, DX7 presets and NES presets sit in <code>data.banks</code>.</li>
+        <li>A component does not normalize its output; gain belongs to Gain and Mix.</li>
+        <li>Port ranges end where the effect stops, not where the instrument does.</li>
+        <li>Velocity goes to the excitation (pluck, bow speed), not the output.</li>
+      </ul>
+    </div>
+    <div class="panel" data-l="dsp" data-layer="dsp">
+      <h3>Vocabulary</h3>
+      <ul class="tight">
+        <li><strong>voice</strong> means a polyphonic voice only. A stored sound is a <strong>preset</strong>.</li>
+        <li>Phase modulation is <strong>PM</strong>: PM-6 is a DX7. FM-4 keeps its name because it does both.</li>
+        <li>An oscillator is a <code>PhaseGen</code> making a stereo phase bus plus a shaper reading it (<code>Waveshaper</code>, <code>Wavetable</code>, <code>FOF</code>).</li>
+        <li>The pencil on a face is an <strong>editor</strong>; it edits the project's copy.</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="cards" id="catalog"></div>
+
+  <div class="sub">
+    <h3>Flagship instruments</h3>
+    <div class="cards" id="flagships"></div>
+  </div>
+</section>
+
+<!-- ===================================================== Doc map -->
+<section id="docs">
+  <div class="section-head">
+    <span class="eyebrow">Where to read more</span>
+    <h2>Doc map</h2>
+  </div>
+  <p class="lede">The deep dives and logs in <code>docs/</code>, with how far each matches the code today. Where a doc and this page disagree, this page follows the code.</p>
+  <div class="seg" role="group" aria-label="Filter by status" id="docfilter">
+    <button data-s="" aria-pressed="true">All</button>
+    <button data-s="current" aria-pressed="false">Current</button>
+    <button data-s="stale" aria-pressed="false">Partly stale</button>
+    <button data-s="superseded" aria-pressed="false">Superseded</button>
+    <button data-s="idea" aria-pressed="false">Idea</button>
+    <button data-s="log" aria-pressed="false">Log / reference</button>
+  </div>
+  <div class="scroll">
+    <table class="docmap">
+      <thead><tr><th>Doc</th><th>Status</th><th>Covers</th><th>Out of step with the code</th></tr></thead>
+      <tbody id="doc-body"></tbody>
+    </table>
+  </div>
+</section>
+
+<!-- ===================================================== Open questions -->
+<section id="questions">
+  <div class="section-head">
+    <span class="eyebrow">Not settled</span>
+    <h2>Open questions</h2>
+  </div>
+  <p class="lede">Design questions the docs leave open, gathered in one place. Bugs and dead code are not listed here.</p>
+  <div class="qs" id="qs"></div>
+</section>
+
+</div>
+
+<script>
+(function () {
+  const page = document.getElementById('page');
+  const NS = 'http://www.w3.org/2000/svg';
+  const LAYER = {ui: 'UI', ctl: 'Control', wk: 'Audio graph', dsp: 'DSP', bg: 'Workers',
+                 store: 'Storage', srv: 'Server', ext: 'Outside'};
+  const chip = l => '<span class="chip" data-l="' + l + '">' + LAYER[l] + '</span>';
+  const el = (tag, attrs, html) => {
+    const e = document.createElement(tag);
+    for (const k in attrs || {}) e.setAttribute(k, attrs[k]);
+    if (html != null) e.innerHTML = html;
+    return e;
+  };
+  const svg = (tag, attrs, text) => {
+    const e = document.createElementNS(NS, tag);
+    for (const k in attrs) e.setAttribute(k, attrs[k]);
+    if (text != null) e.textContent = text;
+    return e;
+  };
+
+  /* ---------- Layer focus ---------- */
+  const focusBtns = document.querySelectorAll('.filters button');
+  focusBtns.forEach(b => b.addEventListener('click', () => {
+    const f = b.dataset.focus;
+    if (f) page.dataset.focus = f; else delete page.dataset.focus;
+    focusBtns.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  }));
+
+  /* ---------- Decisions ---------- */
+  const DECISIONS = [
+    ['Runtime', 'One <code>AudioWorkletProcessor</code> running JavaScript DSP in 128-frame stereo blocks. WASM only where measured: the pffft FFT and the Wavetable unison kernel', 'A WASM engine: a scalar filter port measured 1.02x (V8 is at parity). A generic SIMD layer was written, then deleted: half a WASM layer is worse than none', 'wk dsp'],
+    ['Execution', 'A compiled plan of closures, one per component, invalidated lazily on a shape change', 'Interpreting the graph every block: re-derived shape hundreds of times a second and mixed per-edit with per-block code. Lazy invalidation compiles a multi-command edit once', 'wk'],
+    ['Buffers', 'An arena of fixed 1 MB chunks; port buffers are views into it', 'Growing the arena (moves views) or doubling chunks (a 16 MB chunk is a 0.27 ms spike). The arena is for allocation on the audio thread, not speed', 'wk'],
+    ['Truth', 'The worklet owns the graph. The UI keeps a mirror updated only from the echo, and records undo there', 'The UI applying its own edits: two graphs drift apart. Still open: every edit round-trips', 'ui ctl wk'],
+    ['Layout', 'Faces and <code>comp.layout</code> are main thread only and stripped before a command crosses', 'x/y/width/height in the config: the audio thread carried a box it never read', 'ctl wk'],
+    ['Compounds', 'Classless components flattened by path in the worklet (<code>c3/osc</code>); the face is published as <code>pub</code>', 'A DSP node per compound. Copies of leaf state in the face ("make it all copies"): the hoist aliases the leaf object instead', 'wk ctl'],
+    ['Wiring', 'One source per input port per level; a second wire replaces the first; fan-in goes through Math', 'Summing fan-in at an input', 'wk ui'],
+    ['Face modulation', 'A face control is a port of its own; an outside wire is a layer folded onto the travel beneath', 'A PortProxy node per face control (264 proxies, 2.3 s load), then only when wired, then removed. Summing outside and inside modulation as peers: outside moves the base', 'wk'],
+    ['Polyphony', 'A width per component. Pools are rooted by note outputs; everything else runs at the widest voiced input, default one', 'Forward taint with union-find: two sources at a mixer silently shared a pool. A global width: 35.4 MiB vs 4.4 MiB for a mono delay and reverb', 'wk'],
+    ['Summing', 'Hidden Voice Sums before <code>linear</code> components whose output is summed anyway, decided after widths', 'Collapsing before widths are known: per-voice controls would lose their voices', 'wk'],
+    ['Notes', '<code>note</code> is a port type with four lanes: gate, freq, vel, pres', 'An encoding on freq with negative markers: clamped by port ranges, broken by chord arithmetic, missed by late joiners. A struct of named arrays: breaks the voices-major shape', 'wk dsp'],
+    ['Feedback', 'Sample-accurate loops live inside one class (FM-4, PM-6, String, Bowed, reverbs). A patch loop costs one block; Block Delay marks where', 'A separate Bow component: friction would see velocity 128 samples old, a third of a C2 period', 'dsp wk'],
+    ['Output', 'One project-level output stage: headroom (−9 dB) and soft clip (knee 0.7), plus a NaN backstop that halts and names the port', 'A stage per Audio Out: several outs re-attenuate the bus, order dependent. Normalizing by voice count: pumping', 'wk'],
+    ['Port curves', 'One value↔position module, <code>portCurve</code>, shared by UI and DSP and held to each other by a test', 'Two implementations: the DSP modulated ratio ports linearly', 'ctl wk'],
+    ['Knob values', 'Ramped in the engine; the ramp is the gap since the last value, 10 ms after a pause', 'Stepping each value: zipper noise', 'ctl wk'],
+    ['Arrangement', 'One Lanes component: tracks of mixed clip kinds, three ports per lane, ports named by slot', 'Ports per kind present: a wire would vanish with the clip. Positional port names: a face naming audio2 would change meaning on reorder', 'dsp ui'],
+    ['Clip kinds', 'Classes of statics, an engine half and a UI half joined by name', '<code>switch (kind)</code> at callers: four of them were bugs. One table with painters: canvas code in the worklet bundle', 'dsp ui'],
+    ['Clips', 'Content carries its own loop <code>play {from, bars}</code>. Clips may overlap; the later start plays', 'A clip-level window (<code>span</code>). Overwrite or split on drop: a grown clip deleted its neighbours on a later move', 'dsp'],
+    ['Storage', 'Blobs by SHA-256; documents copied in with <code>from {id, version}</code>; a song never changes under its author', 'Mutable asset records with moving heads (kept needing patches). Versions referring to versions: one missed reference and GC deletes data', 'store'],
+    ['Libraries', 'Library components are copies; Upgrade is explicit, top level only, one undo step', 'Live-linked black boxes: a library edit changed songs under their authors', 'ctl store'],
+    ['Server', 'Reads no document. Each write declares its blob hashes; holds, quota and GC derive from those lists', 'Parsing JSON on the server. A server-chosen head that forced a holder workaround', 'srv'],
+    ['Offline', 'The browser store is written first and synced after. One store per account plus one signed out', 'Pushing signed-out work into whichever account signs in next', 'store srv'],
+    ['Undo', 'One tagged History per document with scopes and visits. An action records only its reverse; the caller supplies its start', 'Seven per-editor stacks. Deriving inverses from state at commit: auditions had already moved it', 'ctl'],
+    ['Undo storage', 'Undo lives in the scratch only, capped at 4 MiB', 'Undo inside saved files', 'store ctl'],
+    ['Files', 'Save and Open go to the library; Import and Export are the only ways to disk. One reader and writer per format', 'File dialogs per editor; several readers of one format drifting apart', 'ui store'],
+    ['Panels', 'A panel is not a face. <code>roomy</code> is context (inside a panel), never size', 'A 560×150 size threshold', 'ui'],
+    ['Help', 'One global panel fed from the DOM through <code>v-help</code>; text in <code>src/help</code>', 'Help boxes per tab (only seen when that tab was up). Help text stored in configs', 'ui'],
+    ['Old files', 'One place upgrades a loaded file (<code>upgrade.js</code>); upgrades recognize shapes and are temporary', 'Version numbers switched on in readers', 'ctl'],
+  ];
+  const decBody = document.getElementById('dec-body');
+  DECISIONS.forEach(([area, choice, rej, ls]) => {
+    const tr = el('tr', {'data-layer': ls});
+    tr.innerHTML = '<td class="area">' + area + '</td><td>' + choice + '</td><td class="rej">' + rej +
+      '</td><td><div class="chips">' + ls.split(' ').map(chip).join('') + '</div></td>';
+    decBody.append(tr);
+  });
+
+  /* ---------- Architecture details ---------- */
+  const NODES = {
+    app: ['App.vue', 'src/App.vue', 'The root. Owns the project, transport and the command funnel (App.command) that every edit goes through, and takes echoes back (onEngineCommand) into the mirror. Holds the compound stack and breadcrumb, the library edit session, undo/redo routing by scope, keyboard shortcuts, and autosave to the scratch row.'],
+    grid: ['Grid', 'src/components/Grid.vue', 'Pan and zoom canvas of components (GridComponent), their faces (UIView) and SVG wires at the current compound level. Gestures are GridAction subclasses: move, resize, connect, select, pan. Also the system clipboard, group and ungroup, strips, and media drops that build a component.'],
+    panels: ['Bottom panel', 'src/components/BottomPanel.vue', 'Tabs that follow the selection: Palette, Inspector, the selected component\'s panel view, Face (inside a compound), Controls (MIDI and gamepad maps), Project, History, Errors. PanelSlot is the panelHost that makes views roomy.'],
+    editors: ['Clip and document editors', 'src/ui/editor · src/ui/kinds', 'Piano roll, seq, curve and sample editors share one view base (editorBase) and one gesture base (ItemEdit). FrameEditor edits frame documents, Pm6Editor presets. An editor that owns a scope opens a visit in History; echo.js holds a committed value until the worklet echo lands.'],
+    faceed: ['Face editor', 'src/components/FaceEditor.vue', 'Lays out a compound\'s face: drop elements from the subgraph, anchor them to edges, align and pack, swap kinds, bind several targets, add decorations. Emits edit patches with their inverse. In dev it also edits class face files under src/faces/.'],
+    help: ['Help panel', 'src/components/HelpPanel.vue · src/help', 'Shows the text for whatever is under the pointer. v-help writes data-help refs; one mouseover handler finds the nearest. Text is Markdown per class, library entry and UI area, fetched lazily.'],
+    engine: ['AudioEngine', 'src/engine/AudioEngine.js', 'Owns the AudioContext and the worklet node. Allocates the shared rings (64 KiB to the worklet, 16 MiB back, a record ring), loads the two WASM modules, strips layout from commands (schemaOnly), sends ramped values, and manages state subscriptions. MIDI, gamepad and audio input handlers sit beside it.'],
+    mirror: ['CompGraphHistory', 'src/engine/CompGraphHistory.js', 'The UI\'s copy of the whole project with compounds nested. Changed only by echoes from the worklet. It applies each echo to the reactive config and records the inverse the caller supplied, trimmed by Patch.lean, into History.'],
+    history: ['History', 'src/engine/History.js', 'One per document. Entries carry tags (c5, c5:data/lanes, c5#, c5@); undo picks the latest entry inside a scope; visits group an editor session; holds make provisional groups. 4 MiB budget. Saved in the scratch only.'],
+    libs: ['Libraries', 'src/engine/Libraries.js', 'Component libraries (.skwerl-lib). Expands a ref request into a copy stamped from {id, version}, computes Upgrade and Upgrade All, publishes entries with their versions and an undo record kept beside the entry.'],
+    faces: ['faces.js', 'src/engine/faces.js · src/faces/', 'Builds a component\'s face on the main thread only: the JSON file merged key by key over the class face, else autoFace. Strip components lay their face out in code. The worklet never sees layout.'],
+    resolve: ['MediaResolve', 'src/engine/MediaResolve.js', 'Finds every media reference a component holds (faces, banks, clip bags), fetches and decodes it, and delivers a SampleWindow or table as a transient edit at its path. Short audio is held whole; long audio opens a paged window fed by a worker.'],
+    proc: ['AudioProcessor', 'src/engine/AudioProcessor.js', 'The AudioWorkletProcessor. Builds the block context, owns the transport (bpm, phase, beat, song end, loop), drains the message ring, runs the graph, applies the output stage and NaN halt, writes the record ring, applies the transport fade and reports CPU and position. The same class runs in RenderWorker and Node tests.'],
+    graph: ['AudioGraph', 'src/engine/AudioGraph.js', 'Applies commands and echoes them. Flattens compounds into path-keyed leaves, maps face ports to their own mailboxes and layered edges, routes MIDI notes to pools, and runs the shape-change pipeline: resolve types, analyze widths, collapse, resize, invalidate the plan.'],
+    voices: ['VoiceDomains', 'src/engine/VoiceDomains.js · VoicePool.js', 'Width analysis: pools per note source and per Lanes note output, every other component at the widest voiced input, perVoice pulled to a fixed point. Finds auto-collapse sites. VoicePool runs the voice lifecycle; voiceMap decides how voices of different widths read each other.'],
+    plan: ['BufferEngine', 'src/engine/BufferEngine.js', 'Compiles the plan: depth-first from enabled sinks, Block Delay first, implicit cycle cuts reported. Each input chooses a transfer (alias, convert, voice map, note lane, scaled modulation, face layer fold, constant, ramp). Runs the plan each block, publishes subscribed values, and measures voice liveness backwards from the outputs.'],
+    arena: ['Arena', 'src/engine/Arena.js', 'Port buffers as subarray views into fixed 1 MB chunks. Chunks are added, never grown, and dropped on reset, so nothing moves under a view and nothing allocates per block.'],
+    types: ['portTypes', 'src/engine/portTypes/', 'One module per buffer type (audio, signal, scalar, enum, note, index): allocation, fill, copy, how others read it and how it reads others, plus flags (voiced, scaled, summable, rank). Auto ports resolve against these.'],
+    classes: ['DSP classes', 'src/audio/*.js', '105 classes registered by file name. Each declares ports, state, data and flags in static config and implements process(inputs, outputs, ctx). Categories: oscillators, instruments, fx, delays, envelopes, note tools, voice tools, mix, random, displays, I/O, utilities.'],
+    algo: ['algo', 'src/algo/*.js', '95 pure-JS primitives: filters, delays, waveguides, frame tables, msfa DX7 arithmetic, the 2A03 and FamiTracker player, phase vocoders and PSOLA, convolution, PlayHead and note scheduling, SampleWindow, file readers (WAV, FLAC, MIDI, SysEx).'],
+    feed: ['SampleServer', 'src/engine/SampleServer.js · SampleFeed.js', 'A Web Worker that fills SampleWindow slots in shared memory with the pages the audio thread asks for, from the page cache. Also writes recorded takes to pages as they arrive.'],
+    render: ['RenderWorker', 'src/engine/RenderWorker.js · renderSong.js', 'Offline render of the song faster than real time, driving the shipping AudioProcessor with worklet globals shimmed. Pumps page feeds between blocks and waits for them, so long samples render without gaps.'],
+    clock: ['ProfileClock', 'src/engine/ProfileClockWorker.js', 'A worker that writes performance.now() into a shared word, because the worklet scope has no performance clock and Date.now is too coarse for per-component timing.'],
+    registry: ['MediaRegistry', 'src/engine/MediaRegistry.js', 'The one way to every media kind. Routes URIs to providers: disk (shipped), user (LibraryStore), blob (Carried). put is a user-asked write with an overwrite confirm; write is unasked (autosave). Adds the blob table to any document written.'],
+    libstore: ['LibraryStore', 'src/engine/LibraryStore.js', 'The user\'s library in IndexedDB, one database per account plus one signed out. Entries hold a document (head plus versions) or a blob; chunked writes; tombstones; version thinning; scratch rows; sync bookkeeping (dirty, push, up, rev).'],
+    carried: ['Carried blobs', 'src/engine/Carried.js', 'An append-only index from hash to name, kind and meta, learned from every loaded document\'s blob table. Loads bytes locally, else from shipped /media/blobs, else from the account or a share link.'],
+    shipped: ['MediaLibrary', 'src/engine/MediaLibrary.js', 'Client for shipped media under /media: libraries, NES and PM-6 presets, wavetables, impulse responses. Read-only. Shipped audio is also reachable by blob hash, and shipped documents are copied when used, so an app update never changes a project unless it is upgraded.'],
+    pages: ['Page cache', 'src/engine/idbPages.js · PageStore.js · SampleCache.js', 'IndexedDB skwerl-pages: decoded audio as float32 pages, peak levels and a seek index. Rebuildable, opened by workers, never synced, swept to stay within half the origin quota. Kept out of the library so gigabytes never follow it onto a network.'],
+    sync: ['Sync', 'src/engine/sync.js', 'Push then pull, on sign-in, 2 s after a change and every 60 s. Pushes entries, versions and scratch with the blob hashes each holds; uploads missing blobs in 8 MiB presigned parts; pulls by revision and merges. Refusals are collected and reported, never fatal.'],
+    api: ['JmpAPI + MariaDB', 'api/library.yaml · api/library.sql', 'Endpoints for library entries, versions, scratch, shares, blobs and uploads, on the cbang JmpAPI framework. Documents are stored as opaque JSON. Holds are rows written with whatever lists a blob; a view unions them; quota counts distinct bytes held. Native install, no containers.'],
+    s3: ['S3 / R2', 'api/sign.js · api/sweep.js', 'Blob bytes at u/<uuid>. The server signs presigned URLs by hand (SigV4) and verifies uploads by part hash; the browser puts and gets bytes directly. sweep.js frees unheld blobs after a grace period.'],
+    devices: ['Devices', 'MIDIHandler · GamepadHandler · AudioHandler', 'Web MIDI, gamepads and audio input, read on the main thread. Notes go to the worklet; CC and pad axes drive ports through CtrlMap mappings stored on each port (midi, pad), learned by arming a control.'],
+    disk: ['Disk files', 'projectFile.js · mediaCarry.js · Workspace.js', 'Import and Export are the only ways in and out of the file system. A project export with audio is a zip of project.json and blobs/<hash>; a Workspace export is the whole store plus settings.'],
+    codecs: ['WebCodecs', 'demux* · audioSource.js · FlacFile.js', 'Long compressed audio is demuxed in JS and decoded by WebCodecs into pages. WAV and FLAC are read in-house: a FLAC frame offset is an exact resume token, and Node can test it.'],
+    node: ['Node harness', 'test/', 'About 140 scripts. Engine tests drive the real AudioProcessor offline and compare renders; test:ab runs a graph against a previous build. test/check.sh runs six static checkers over the Vue seams no bundler sees.'],
+    shipdir: ['media/', 'media/ · src/server/', 'Shipped files, served by a Vite plugin in development and emitted into dist/media by the build according to media/shipped.json. blobIndex maps every shipped audio file to its hash.'],
+    dest: ['AudioContext', 'Web Audio', 'The worklet node is the only audio node that matters: it writes the output bus and reads audio input. Everything else is the graph inside it.']
+  };
+  const detail = document.getElementById('arch-detail');
+  const archNodes = document.querySelectorAll('#arch .node');
+  function showNode(id) {
+    const g = document.querySelector('#arch .node[data-id="' + id + '"]');
+    const [title, where, text] = NODES[id];
+    const l = g.dataset.l;
+    archNodes.forEach(n => n.classList.toggle('sel', n === g));
+    detail.dataset.l = l;
+    detail.innerHTML = '';
+    const meta = el('div', {class: 'meta'}, chip(l));
+    const path = document.createElement('code'); path.textContent = where;
+    meta.append(path);
+    const p = document.createElement('p'); p.textContent = text;
+    const h = document.createElement('h3'); h.textContent = title;
+    detail.append(h, meta, p, el('p', {class: 'hint'}, 'Click another part of the diagram to see its details.'));
+  }
+  archNodes.forEach(n => {
+    n.addEventListener('click', () => showNode(n.dataset.id));
+    n.addEventListener('keydown', e => {
+      if (e.key === 'Enter' || e.key === ' ') {e.preventDefault(); showNode(n.dataset.id);}
+    });
+  });
+  showNode('graph');
+
+  /* ---------- Flow ---------- */
+  const LANES = ['UI', 'AudioEngine', 'Worklet', 'Mirror', 'History', 'Store', 'Server'];
+  const X = {}; 'BEWMHSV'.split('').forEach((k, i) => X[k] = 70 + i * 140);
+  const heads = document.getElementById('flow-heads');
+  LANES.forEach((name, i) => {
+    const x = 70 + i * 140;
+    const g = svg('g', {class: 'lane-head'});
+    g.append(svg('rect', {x: x - 60, y: 14, width: 120, height: 32, rx: 5}),
+             svg('text', {x, y: 35, 'text-anchor': 'middle'}, name));
+    heads.append(g, svg('line', {class: 'lifeline', x1: x, y1: 46, x2: x, y2: 490}));
+  });
+  const MSGS = [
+    [1, 'B', 'E', 88, 'sendValue + ms'],
+    [1, 'E', 'W', 112, 'VALUE on ring'],
+    [2, 'B', 'E', 154, 'set-value'],
+    [2, 'E', 'W', 178, 'cmd (schema)'],
+    [3, 'W', 'M', 220, 'echo'],
+    [3, 'M', 'B', 244, 'reactive config'],
+    [4, 'M', 'H', 286, 'reverse + tags'],
+    [5, 'H', 'S', 328, 'scratch row'],
+    [6, 'S', 'V', 370, 'PUT scratch'],
+    [7, 'B', 'H', 412, 'Ctrl-Z: undoIn(scope)'],
+    [7, 'H', 'E', 436, 'reverse in begin/end-undo'],
+    [7, 'E', 'W', 460, 'cmd']
+  ];
+  const NOTES = {
+    all: 'Seven steps from a knob drag to a synced, undoable change. Pick a step to follow it.',
+    1: 'While the hand moves, the knob streams values through the lock-free ring with a ramp length equal to the gap since the last one. The worklet ramps the port. Nothing is recorded.',
+    2: 'On release the knob sends one set-value command carrying where the drag started and where it ended. AudioEngine strips layout before posting it.',
+    3: 'The worklet applies the command, then echoes it. The mirror adopts the echo and the reactive config moves; a control holds its committed value until this arrives, or it would snap back.',
+    4: 'The mirror records the reverse (end → start) in History, tagged with what it touched, inside the innermost open visit.',
+    5: 'Half a second later App autosaves the scratch row: the project, the undo history and the compound stack, with the blob table they reach.',
+    6: 'Signed in, Sync pushes the scratch two seconds after the last change, declaring the blob hashes it holds.',
+    7: 'Ctrl-Z picks the latest entry inside the focused scope and sends its reverse as ordinary commands between begin-undo and end-undo. Their echoes record the redo.'
+  };
+  const msgs = document.getElementById('flow-msgs');
+  const seen = {};
+  MSGS.forEach(([step, a, b, y, label]) => {
+    if (!seen[step]) {
+      seen[step] = true;
+      const d = svg('g', {class: 'stepdot', 'data-step': step});
+      d.append(svg('circle', {cx: 16, cy: y + 10, r: 11}),
+               svg('text', {x: 16, y: y + 14, 'text-anchor': 'middle'}, step));
+      msgs.append(d);
+    }
+    const g = svg('g', {class: 'msg', 'data-step': step});
+    const x1 = X[a], x2 = X[b], dir = x2 > x1 ? 1 : -1;
+    g.append(svg('line', {x1: x1 + dir * 4, x2: x2 - dir * 4, y1: y, y2: y, 'marker-end': 'url(#flow-ah)'}),
+             svg('text', {x: (x1 + x2) / 2, y: y - 6, 'text-anchor': 'middle'}, label));
+    msgs.append(g);
+  });
+  const flowsvg = document.getElementById('flowsvg');
+  const note = document.getElementById('stepnote');
+  const stepBtns = document.querySelectorAll('.stepper button');
+  function setStep(s) {
+    flowsvg.dataset.step = s;
+    flowsvg.querySelectorAll('.msg, .stepdot').forEach(g => {
+      const hot = s !== 'all' && g.dataset.step === s;
+      g.classList.toggle('hot', hot);
+      const line = g.querySelector('line');
+      if (line) line.setAttribute('marker-end', hot ? 'url(#flow-ah-hot)' : 'url(#flow-ah)');
+    });
+    stepBtns.forEach(b => b.setAttribute('aria-pressed', b.dataset.step === s ? 'true' : 'false'));
+    note.textContent = NOTES[s];
+  }
+  flowsvg.querySelector('defs').append((() => {
+    const m = svg('marker', {id: 'flow-ah-hot', viewBox: '0 0 10 10', refX: 9, refY: 5, markerWidth: 6, markerHeight: 6, orient: 'auto'});
+    m.append(svg('path', {class: 'ah-hot', d: 'M0,0 L10,5 L0,10 z'}));
+    return m;
+  })());
+  stepBtns.forEach(b => b.addEventListener('click', () => setStep(b.dataset.step)));
+  setStep('all');
+
+  /* ---------- Timeline ruler ---------- */
+  const ruler = document.getElementById('tl-ruler');
+  for (let bar = 0; bar <= 12; bar++) {
+    const x = 60 + bar * 70;
+    ruler.append(svg('line', {class: 'tick', x1: x, y1: 50, x2: x, y2: 136}),
+                 svg('text', {class: 'tlabel', x, y: 44, 'text-anchor': 'middle'}, bar));
+  }
+  ruler.append(svg('text', {class: 'frame-label', x: 14, y: 44}, 'BARS'));
+
+  /* ---------- Catalog ---------- */
+  const CATALOG = [
+    ['Oscillators', 'A phase generator feeding a shaper', 'PhaseGen SyncPhase Waveshaper Wavetable Harmonics FOF'],
+    ['Instruments', 'Feedback loops inside one class', 'FM4 PM6 NESInstrument StringModel Pickup Bowed Body OpenStrings'],
+    ['Effects', 'Filters, distortion, dynamics, pitch', 'FilterSVF FilterMoog EQ EQ4 CombFilter Phaser Formant Distortion Shaper Map BitCrusher RingMod Compressor DeClick StereoWidener PitchShift AutoTune Harmonizer Sampler'],
+    ['Delays & reverbs', 'Smoothed heads, tanks, convolution', 'Delay Echo Chorus Allpass Freeverb FDNReverb ConvolutionReverb'],
+    ['Envelopes', 'Gate-driven and drawn', 'ADSREnvelope Curve EnvFollower Lanes'],
+    ['Notes', 'Sequencers and note tools', 'PianoRoll BeatSeq ChordMaker NoteConst NoteGate NoteJoin NoteSplit NoteQuantize NoteRange KeyTrack PitchTrack'],
+    ['Voices', 'Widen, spread, collapse', 'VoiceStack VoiceSpread VoiceSum VoiceSelect'],
+    ['Mix', 'Gain lives here, not in sources', 'MixPan Console Mixer Gain Pan Crossfader StereoSplit StereoJoin'],
+    ['Random', 'Seeded per voice and channel', 'Noise RandomWalk'],
+    ['Displays', 'Sinks that publish state', 'Meter Oscilloscope SignalScope StereoScope FFTAnalyzer Value'],
+    ['I/O', 'Edges of the engine', 'AudioIn AudioOut MIDIIn MIDIOut BPMIn BPMOut GrooveOut PhaseIn PhaseSource'],
+    ['Utilities', 'Switches, knobs, math, relays', 'Comment Node SampleHold Slew XYPad InputSwitch OutputSwitch InputSelect OutputSelect BlockDelay Button Momentary Constant Math Ratio FreqKnob LowFreqKnob TimeKnob ValueKnob FreqSelect FreqShift']
+  ];
+  const cat = document.getElementById('catalog');
+  CATALOG.forEach(([name, blurb, list]) => {
+    const names = list.split(' ');
+    const c = el('div', {class: 'tcard', 'data-l': 'dsp', 'data-layer': 'dsp'});
+    c.innerHTML = '<h4>' + name + ' <small>' + names.length + '</small></h4><p>' + blurb + '</p><div class="names">' +
+      names.map(n => '<code>' + n + '</code>').join('') + '</div>';
+    cat.append(c);
+  });
+
+  const FLAGS = [
+    ['Wavetable + frame documents', 'A document of 1–256 frames, each with exactly one description: <b>harm</b> (Chebyshev or Fourier bars), <b>equation</b>, <b>raw</b> int16, or <b>spline</b>. One document serves the Wavetable (frames read as phase, band-limited pyramid), Harmonic Distortion (transfer curves) and Curve/Map. Because T<sub>k</sub>(cos t) = cos kt, a bar editor is a harmonic editor. A drag splices one frame (0.74 ms instead of 160 ms). Unison runs in the SIMD kernel. A blend cannot exist: rendering is linear in the coefficients, so a static mix is one authored frame and a moving one is <code>index</code>.'],
+    ['PM-6', 'Six DX7 operators on the 32 algorithms with msfa arithmetic; feedback alone uses the previous sample. A preset is a document, not 145 ports. 5,201 presets ship, one file each. Against native msfa the median gap is 0.06 dB. 16 voices with all six operators cost 3.6% of real time.'],
+    ['NES Instrument', 'A preset is up to five layers in chip order (pulse, pulse, triangle, noise, DMC) with FamiTracker sequences and effects. Bit-exact 2A03: every channel on its own CPU-cycle timer, band-limited steps, the nonlinear DAC. The player is ported from Dn-FamiTracker\'s source. 614 presets, eight games read from their own drivers.'],
+    ['String + Pickup', 'A waveguide loop in one class. Two polarizations meet at a lossy junction [[1−c, −c], [−c, 1−c]], which gives double decay and beating where a rotation would not; <code>symp</code> couples voices the same way. Pickup is feedforward: comb, aperture, field nonlinearity, differentiator, resonance. The Electric Guitar library entry wires them.'],
+    ['Bowed + Body', 'Two delay lines meet under the bow with PASP friction ρ = f·μ / (f·μ + 4|v|), no floor. Force and break-away scale with bow speed (Schelleng), so <code>bow</code> changes level, not tone. Body is 11 peaking bells in series; all at 0 dB is a bypass. The Cello library entry wires them.'],
+    ['Pitch', 'AutoTune tracks once on the mono sum (YIN), snaps to a scale with lock and hold hysteresis, and shifts by PSOLA, STFT or PVDR. PitchShift is one class with four modes, engines built lazily. TD-PSOLA is the identity at ratio 1. Harmonizer lays PSOLA copies at chord offsets.'],
+    ['Reverbs', 'Freeverb: 8 combs and 4 allpasses per channel tank, geometric <code>size</code> on slew-limited heads. FDN: 8 Hadamard lines with per-line T60 gains and early reflections. Convolution: non-uniform partitions; shaping knobs rebuild the IR into an idle slot and crossfade.'],
+    ['Sampler', 'Repitch, granular, stretch or spectral playback of a sample document. Audio comes from a SampleWindow, held or paged; <code>pin</code> makes a region resident so reads never miss. Records into pages flushed to disk. Banks are sample documents copied in.']
+  ];
+  const fl = document.getElementById('flagships');
+  FLAGS.forEach(([name, text]) => {
+    const c = el('div', {class: 'tcard', 'data-l': 'dsp', 'data-layer': 'dsp'});
+    c.innerHTML = '<h4>' + name + '</h4><p>' + text + '</p>';
+    fl.append(c);
+  });
+
+  /* ---------- Doc map ---------- */
+  const STATUS = {current: 'Current', stale: 'Partly stale', superseded: 'Superseded', idea: 'Idea', log: 'Log / reference'};
+  const DOCS = [
+    ['Data_Structures.html', 'current', 'Storage atlas: every saved shape, store, reference and the server contract', 'Authoritative for storage as of 2026-11-08.'],
+    ['Audio_Component_Interface.md', 'stale', 'Writing a component: config, ports, faces, panels, compounds, help', 'Libraries section still describes linked references; compound shape shows data.history and top-level width/height; ctx list and panel count out of date; mentions Automation.'],
+    ['Engine_Architecture.md', 'stale', 'Plan compiler, AudioGraph split, arena, WASM, voices, echo', 'Has no auto collapse or Block Delay; MIDI In channel, default voices and Voice Stack ports changed; contradicts itself on portCurve.'],
+    ['Note_Signal.md', 'current', 'The note port type and its conversions', 'Written as a plan, now built; the code did add voiced/summable flags it argues against.'],
+    ['Port_Metadata.md', 'stale', 'Port metadata contract and face ports', 'Body still describes the PortProxy machinery that was removed; header says step 4 under way.'],
+    ['face_mod_proxy_node_refactor.md', 'log', 'Removing the face proxy node', 'Written as a plan; the per-level layering it proposes is built. Untracked in git.'],
+    ['Compound_Config.md', 'stale', 'faceOwn, pub, hoist aliasing, proxy guard', 'Steps 0–3 built, step 4 declined. The eight-operations table still assumes linked library compounds.'],
+    ['Composable_Projects.md', 'idea', 'IO as graph edges, Chain, Bank, analysis graph, probes', 'Not built. Untracked in git.'],
+    ['screen-layout.md', 'stale', 'Screen regions', 'No help panel, face-mode bar or minimap; Palette and Inspector have moved to bottom-panel tabs.'],
+    ['Mouse_Input.md', 'current', 'Gesture vocabulary the code must follow', 'One claim is out of date: many controls now read modifiers, not only BaseCtrl.'],
+    ['Face_Banks.md', 'current', 'FaceFrame and bank tools on file-playing faces', ''],
+    ['Writing_Help.md', 'current', 'House style for help text', ''],
+    ['Coding_Style_Guide.md', 'current', 'Code style', ''],
+    ['Clip_Kinds.md', 'current', 'Kind classes, editor base, hosting an editor', 'Still lists removed storesBars and units, and the old patterns naming.'],
+    ['Lanes.md', 'log', 'Lanes design log and open list', 'The original plan at its top (pairs of lanes, grips, no overlap, span) is superseded by later entries; two open items are done.'],
+    ['Automation_Clips.md', 'superseded', 'The retired Automation component', 'Automation was replaced by Lanes on 2026-09-20.'],
+    ['BeatSeq_Clips.md', 'superseded', 'Beat Seq as a step grid', 'Steps, V/L badge and seqData.js replaced by the one-row piano roll.'],
+    ['Sample_Clips.md', 'current', 'Sample documents, one bar number, save and bounce', 'Example document shows play {from, to}, samp: 1 and a user: source.'],
+    ['Long_Clips.md', 'stale', 'Paged long audio', 'Says int16 pages, a cache swept to three, whole-sample fades and stretch. Now float32, half the quota, per region.'],
+    ['Storage.md', 'stale', 'Storage model, sync, sharing, server', 'Contradicts itself on whether the server reads documents; old schema block; names UserMedia; cites tests that do not exist.'],
+    ['Media_Library.md', 'stale', 'The media browser, import/export, drag and drop', 'Moves breaking projects, a decoded-audio cache, a Type dropdown and reference drops are all out of date.'],
+    ['Undo_and_Versions.md', 'current', 'One History per document, visits, versions', 'Old names (UserMedia, .session, c5#layout) and autosave once a minute; it is half a second.'],
+    ['Banks_Dialog.md', 'stale', 'One banks dialog and set files', 'Says Wavetable and Sampler banks are references; they are copies.'],
+    ['Wavetable_Refs.md', 'superseded', 'Wavetable holding only a src', 'Reversed 2026-11-07: banks are inline copies and the editor edits the project.'],
+    ['Wavetable_Editor.md', 'stale', 'Frame documents and the frame editor', 'Banner points at the reversed refs design; file shape is now {wt: 3, items}; some cited files are gone.'],
+    ['PM6.md', 'stale', 'PM-6 design, preset format, library', 'File shape is now {pm6: 2, items}; editing is a project visit, not a session on the file.'],
+    ['NES_Instrument.md', 'current', 'NES Instrument, presets, library', 'File shape is now {nes: 3, items}; palette category is instrument.'],
+    ['String_Component.md', 'current', 'String and Pickup', 'One rationale leans on linked black-box compounds.'],
+    ['Bowed_Component.md', 'current', 'Bowed, Body, OpenStrings, Cello', 'Gives two maxima for symp (0.08 and 0.3); the code says 0.3.'],
+    ['Serum_Format.md', 'log', 'Serum file format research', 'Reference only; nothing from it is built. Untracked in git.'],
+    ['STFT-Based_Pitch_Shifting_Algorithm.md', 'superseded', 'A per-bin pitch shifter', 'Describes a different algorithm from STFTPitch as built.'],
+    ['Making_A_Psytrance_Song.md', 'log', 'Authoring an arrangement', 'Note lanes are 8 voices by default, not 16; describes the old wavetable reference model.'],
+    ['ai/', 'log', 'Saved AI conversations', ''],
+    ['help-bugs/', 'log', 'Bugs found while writing help', '']
+  ];
+  const docBody = document.getElementById('doc-body');
+  DOCS.forEach(([file, s, covers, gap]) => {
+    const tr = el('tr', {'data-s': s});
+    tr.innerHTML = '<td><a href="' + file + '"><code>' + file + '</code></a></td><td><span class="status" data-s="' + s + '">' +
+      STATUS[s] + '</span></td><td>' + covers + '</td><td class="rej">' + (gap || '—') + '</td>';
+    docBody.append(tr);
+  });
+  const docBtns = document.querySelectorAll('#docfilter button');
+  docBtns.forEach(b => b.addEventListener('click', () => {
+    const s = b.dataset.s;
+    docBody.querySelectorAll('tr').forEach(tr => tr.hidden = !!s && tr.dataset.s !== s);
+    docBtns.forEach(x => x.setAttribute('aria-pressed', x === b ? 'true' : 'false'));
+  }));
+
+  /* ---------- Open questions ---------- */
+  const QS = [
+    ['Should the echo round trip stay?', 'The UI reads its own graph back from the worklet, so every edit waits a round trip. It keeps one source of truth and records undo from what was applied; the cost is latency and the "snap back" holds in four places.', 'ui wk'],
+    ['Fold stacking into width?', 'StackVoice proxies may be unnecessary if a stack is just a width multiplier and a stack-mode Voice Sum its inverse.', 'wk'],
+    ['A memory budget instead of STACK_CAP', 'The cap counts 64 sounding voices; 64 voices of Delay is 512 MiB unguarded. A per-domain memory budget would guard what matters.', 'wk'],
+    ['Two face ports on one leaf input', 'A port dot and a control over the same leaf port (Delay Lama) overwrite each other at load, with no warning.', 'wk ctl'],
+    ['SIMD across voices for filters', 'A FilterSVF kernel across voice lanes measured 4.02x and is left as a deliberate future project.', 'dsp'],
+    ['play.from in three units', 'Bars for a curve, beats for note and seq, seconds for a sample, under one name. Say so in the shape or unify it.', 'dsp'],
+    ['Lanes have no ids', 'A slot is reused after delete and add, so anything holding a slot across that reaches the new lane.', 'dsp ui'],
+    ['Rebuild only the touched lane', 'Every edit rebuilds every lane (about 0.5 ms); kinds are asked per sample, and handing them runs would change the kind API.', 'dsp'],
+    ['Region overlap policy', 'Nothing stops two sample regions overlapping without a crossfade; a copy dropped on its original plays twice.', 'dsp'],
+    ['Groove on Lanes', 'Every other player takes groove; Lanes does not yet.', 'dsp'],
+    ['Stretch and pitch over pages', 'Vocoder regions and audio export are refused over paged audio; they need a scratch source and progress.', 'dsp bg'],
+    ['Retire the piece list', 'The media tab\'s long plain-file editor still runs the old piece-table model with its own undo and feed. Opening it as a document would leave one model.', 'store ui'],
+    ['Evicting blob bytes', 'A signed-in browser keeps every blob it has ever fetched; nothing evicts them.', 'store'],
+    ['Shared libraries and groups', 'Libraries shared by a band or a class are not designed.', 'store srv'],
+    ['Signed out, then in', 'The signed-out library stays in its own store and nothing offers to move it in.', 'store'],
+    ['One name, one meaning', 'hashOf has four meanings, KINDS four, docOf and docKey two each. Renames only.', 'ctl store'],
+    ['History tags name array indices', 'An insert or delete at a lower index is not seen as touching later siblings, and a compound face panel and its leaf panel write one bag under two tags.', 'ctl'],
+    ['Composable projects', 'IO components as the edges of the graph they sit in, a project mounted by reference, Chain and Bank as compounds with real wires, an analysis graph as a second root. Proposed, not decided.', 'ui wk'],
+    ['XY pad modulation', 'An XY pad cannot be modulated through a compound face, has no defaults on the face, and the face editor assumes extra bindings are axes.', 'ui'],
+    ['Layered frame documents', 'Frames built from layers of relative operations (model B) are deferred, not rejected: order dependence is the cost.', 'dsp'],
+    ['A pitch-modulation component', 'Vibrato on the Cello takes five components because Math operands cannot hold a value.', 'dsp'],
+    ['NES expansion chips', 'VRC6, N163, FDS, VRC7 and S5B are not read; drivers\' tuning tables are not carried.', 'dsp']
+  ];
+  const qs = document.getElementById('qs');
+  QS.forEach(([title, text, ls]) => {
+    const q = el('div', {class: 'q', 'data-layer': ls});
+    q.innerHTML = '<strong>' + title + '</strong><p>' + text + '</p><div class="when">' + ls.split(' ').map(chip).join('') + '</div>';
+    qs.append(q);
+  });
+})();
+</script>
