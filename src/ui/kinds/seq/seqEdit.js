@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {NoteEdit, endAt} from '../note/noteEdit.js'
 import {EXPR_DEF} from '../note/noteTools.js'
 import {MINDUR} from '../../../engine/note.js'

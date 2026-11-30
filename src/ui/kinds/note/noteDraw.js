@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {NOTE_NAMES, SCALES} from '../../../engine/note.js'
 import {elData, elValue, elDataPath} from '../../../components/uiElement.js'
 import {barBeats} from '../../../engine/transport.js'

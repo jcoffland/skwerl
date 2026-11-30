@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import MenuBar          from './components/MenuBar.vue'
 import Breadcrumb       from './components/Breadcrumb.vue'

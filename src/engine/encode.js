@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {muxMP4, makeASC, mp4Stream} from './mp4.js'
 import {muxWebM, webmStream}         from './webm.js'
 import {encodeWAV, wavStream}        from './wav.js'

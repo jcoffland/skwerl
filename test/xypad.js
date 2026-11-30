@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The XY Pad component.  What each check is really guarding:
 //
 //  - Both axes are a WIRE from port to output, negatives included.  A pad that

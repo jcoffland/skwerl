@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Tank, {REF_SPREAD, MAX_SPREAD} from '../algo/Freeverb.js'
 import FracDelay     from '../algo/FracDelay.js'
 import {onePoleCoef} from '../algo/util.js'

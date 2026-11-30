@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import {GRID_CELLS, GRID_SIZE} from '../engine/Compound.js'
 import {wheelAct, wheelPx, NOTCH} from '../ui/pointer.js'

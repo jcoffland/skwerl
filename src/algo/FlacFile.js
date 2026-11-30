@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal FLAC decoder: metadata blocks, then frames of constant, verbatim,
 // fixed and LPC subframes, into per-channel Float32Arrays.  Read only -- the
 // app writes wav and hands the compressed formats to the browser.

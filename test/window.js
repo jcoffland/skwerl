@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Playing and recording a sample that is not in memory: the window, the worker
 // that fills it, and the take that is written out of it.
 //

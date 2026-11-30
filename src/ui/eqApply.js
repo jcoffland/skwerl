@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry, {parse, stemName} from '../engine/MediaRegistry.js'
 import {eqPorts, eqDefaults, eqMerge} from '../engine/eqFile.js'
 

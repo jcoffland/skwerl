@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // An equal-power fade: FadeLinear's shape with its sides bowed out, which is
 // what holds the level up through the middle of the travel.

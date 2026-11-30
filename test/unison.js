@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The unison stack: how a lane's pitch relates to where it is panned, and what
 // happens to the sound when the lane count moves.
 //

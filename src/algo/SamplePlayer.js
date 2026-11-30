@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import STFTStretch from './STFTStretch.js'
 
 // A buffer played at a length and a pitch that can be changed while it plays.

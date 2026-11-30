@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {MINDUR} from '../engine/note.js'
 
 // What a SPAN OF TIME does to a pattern of notes, as against what the notes in

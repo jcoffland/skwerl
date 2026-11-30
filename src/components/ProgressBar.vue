@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A track and the bar along it.  With no fraction there is nothing to measure
 // against -- a decode that does not report, a length not yet known -- and the

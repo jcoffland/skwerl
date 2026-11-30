@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {ALGORITHMS, OUT_ADD, FB_IN} from '../algo/dx7.js'
 
 // Who modulates whom in an algorithm, read off the same bus flags the engine

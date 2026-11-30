@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // De-Click's mathematics against reference implementations written from the
 // definition rather than from the fast form.  Every step in DeClicker.js is a
 // shortcut -- Levinson instead of solving Yule-Walker, a banded Cholesky

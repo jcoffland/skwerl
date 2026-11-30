@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import WaveFile  from '../algo/WaveFile.js'
 import {docOf, rawOf, renderFrame, posOf, frameCount, MAX_FRAMES, RAW_SIZE}
   from './frameDoc.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {HEAD, BLOCK} from './sampleBlock.js'
 
 // One Sampler's window, kept filled, and one Sampler's take, written down.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {coefsOf, render as renderCheb, analyze as analyzeCheb, readLut,
   oddOnly, evenOnly, fejer, MAX_HARM} from './Chebyshev.js'
 

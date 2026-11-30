@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A waterfall outlives the view that draws it.
 //
 // A waterfall is history: it is worth something only if it keeps accumulating.

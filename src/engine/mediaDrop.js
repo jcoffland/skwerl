@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry, {parse, stemName} from './MediaRegistry.js'
 import MIDIFile    from '../algo/MIDIFile.js'
 import {SeqKind}  from './kinds/SeqKind.js'

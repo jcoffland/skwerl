@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // MP4 / M4A as packets a decoder can be handed.
 //
 // The opposite problem to an mp3: everything is written down, in a sample

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {KINDS} from './MediaRegistry.js'
 
 // A place is a PURPOSE, not a folder.

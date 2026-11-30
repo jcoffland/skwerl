@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // References: what an item of the user's own is named by, what a project
 // holds once it is carried -- audio by hash, a
 // document a copy of its own -- what an export takes with it, and a library

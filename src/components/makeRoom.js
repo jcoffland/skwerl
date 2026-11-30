@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Shifting components out of the way of one that is growing.  Pure geometry in
 // grid cells, so it can be reasoned about -- and tested -- without a grid.
 //

@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A filled area on a face, for setting one part of a component apart from the
 // rest -- a console's master strip from its channels.  Draws nothing but a

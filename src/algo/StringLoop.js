@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import FracDelay from './FracDelay.js'
 
 // Four is enough to bend the top of the band without the phase delay eating a

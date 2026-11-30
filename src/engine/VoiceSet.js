@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The voices of a component whose width came from `max` over its inputs rather
 // than from one note source.  A mixer fed by a 3-voice part and a 4-voice part
 // is 4 wide, and its voice 3 carries only the part that has one.

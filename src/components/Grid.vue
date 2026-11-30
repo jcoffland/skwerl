@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import GridPortMap       from './GridPortMap.js'
 import GridPanZoom       from './GridPanZoom.vue'

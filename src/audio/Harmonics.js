@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {tableOf} from '../algo/Harmonics.js'
 
 // Harmonics: an additive oscillator, and the signal-generation half of one --

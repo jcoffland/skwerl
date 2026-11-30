@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Making room: what has to move for a component to grow (see
 // src/components/makeRoom.js).  Pure geometry, so this needs no engine tree --
 // it imports the module the grid uses.

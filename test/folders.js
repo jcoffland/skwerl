@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Folders in the user's library, and what `recent` means for a recording.
 //
 // A folder is a marker item (LibraryStore.mkdir), which makes two things easy to

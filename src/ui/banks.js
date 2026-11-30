@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A plain copy, for an edit to carry: a value read off reactive state is a
 // Proxy, which the worker cannot be sent
 export const plain = v => v && JSON.parse(JSON.stringify(v))

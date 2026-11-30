@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A port's value <-> a 0..1 position, honouring the port's scale.  Shared by
 // the controls that display a port (BaseCtrl) and by anything that drives one
 // from a normalized position (CtrlMap), so both land on the same value.

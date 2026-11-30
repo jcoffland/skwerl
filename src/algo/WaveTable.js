@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import WaveFile from './WaveFile.js'
 import RealFFT  from './RealFFT.js'
 import {isPowerOfTwo} from './util.js'

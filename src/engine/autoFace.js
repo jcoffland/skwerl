@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The face a component gets when nobody has designed one: what it SHOWS across
 // the top, what SETS it flowing underneath.
 //

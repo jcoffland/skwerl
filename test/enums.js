@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Named value sets, and what a `<name>` in a `choices` list expands to.
 //
 // The point of the splice is that a set can be EXTENDED and two of them

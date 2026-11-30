@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Click selection over a list: what plain, Ctrl and Shift clicks leave picked
 // (see src/components/pickList.js).  The mixin is plain methods over plain
 // state, so it runs here without Vue -- the view it would be mixed into is

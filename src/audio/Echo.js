@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Delay, {delayPorts, delayUI, MAX_DELAY} from './Delay.js'
 import {beatsFor}                              from '../engine/MusicalTime.js'
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Sums its own voices into the bus and nothing else.  Headroom and the soft
 // clip belong to the project and are applied once, after the whole graph has
 // run -- see engine/outputStage.js for why they cannot live here.

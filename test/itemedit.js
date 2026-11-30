@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The editor base's gestures -- the selection, travel, move and copy, the region,
 // the sweep, the clipboard, the arrows, Esc -- driven through a host with no
 // canvas, for notes, a sequence's events and a curve's points (see

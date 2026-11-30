@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A latching button: press it and the output stays at 1 until it is pressed
 // again.  See Momentary for the one that is on only while it is held.
 //

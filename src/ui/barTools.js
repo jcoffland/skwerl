@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a bar row can be transformed BY, as the toolbar that drives it.
 //
 // Here rather than inside the bar grid because that is not where it belongs: the

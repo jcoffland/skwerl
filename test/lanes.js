@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A lane, and what an edit to one DOES: the two pure halves of the breakpoint
 // curve editor (see ui/kinds/Lane.js and ui/kinds/curve/curveEdit.js).
 //

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Drives one component class directly, outside a graph: buffers are made here
 // from the component's own config, so an impulse can be a single sample and a
 // port added to the component needs no change here.  Used by the DSP tests that

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal Standard MIDI File reader/writer.  Times are in beats
 // (ticks / division).  Handles formats 0/1, note on/off, and running status;
 // skips meta / sysex / other channel messages.  SMPTE division unsupported.

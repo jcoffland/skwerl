@@ -21,3 +21,6 @@ Whether you are performing live or designing intricate textures, Skwerl provides
 Skwerl Audio is an open-source initiative created by **Joseph Coffland**, a developer with a long history of building high-performance, distributed systems and Open-Source tools. The project aims to democratize professional audio synthesis by leveraging modern web technologies to deliver a seamless, installation-free experience.
 
 As a living project, Skwerl continues to evolve with the help of the open-source community, maintaining a commitment to transparency and accessible code while providing a foundation for audio development.
+
+## License
+Skwerl Audio is free software: you can redistribute it and/or modify it under the terms of the GNU General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version. See [COPYING](COPYING).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A COMPUTED called as a method, or a METHOD read as a truth.
 //
 //   node test/tools/kindcheck.mjs src/ui/kinds/sample/SampleEditor.vue ...

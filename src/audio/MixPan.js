@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import MixPan, {GAIN} from '../algo/MixPan.js'
 import {stripsFor}    from '../engine/grow.js'
 import {cellH}        from '../engine/layout.js'

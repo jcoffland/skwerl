@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A growing component through the worker: the UI builds its graph from what the
 // worker echoes back, so that echo is what decides how much of a Console is
 // drawn.  Loading, growing, copying and saving all go through it, and each one

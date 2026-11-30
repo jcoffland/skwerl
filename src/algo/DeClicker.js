@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Detect and conceal impulsive damage -- vinyl crackle, dropouts, a bad edit.
 // A click cannot be filtered out: anything linear that removes it removes the
 // music under it too.  So the bad samples are found, thrown away, and replaced

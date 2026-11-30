@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Stereo Widener: everything happens to the side and nothing to the mid, so
 // the mono sum is the input at every setting of every knob.  That invariant is
 // what the component is FOR, so it is the first thing checked -- and it is a

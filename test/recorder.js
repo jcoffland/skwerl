@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The recorder: the engine's record ring drained into a stored take.
 //
 //   node test/recorder.js

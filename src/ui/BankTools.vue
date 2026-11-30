@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A panel toolbar's banks: `Banks: ‹ n/N › + ⧉ ✕`, a bin for all of them, the
 // banks dialog (see components/BanksDialog.vue), and ▶k where a wired `bank`

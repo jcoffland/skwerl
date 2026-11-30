@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The tripwire for a Vue proxy in the graph.
 //
 // The bug it is for is silent until something clones a config, at which point

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import SampleWindow from '../../algo/SampleWindow.js'
 import {sourceFor}  from '../SampleSource.js'
 import {ClipKind}   from './ClipKind.js'

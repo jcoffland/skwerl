@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import AudioGraph     from './AudioGraph.js'
 import MsgIndexMap    from './MsgIndexMap.js'
 import MsgQueue       from './MsgQueue.js'

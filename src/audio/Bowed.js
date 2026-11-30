@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import BowedString from '../algo/BowedString.js'
 import Random      from '../algo/Random.js'
 import {loopDelay, STAGES} from '../algo/StringLoop.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FamiTracker's files: a `.fti` instrument and a `.ftm` module, read for their
 // 2A03 instruments, their sequences and their DPCM, and a `.fti` written back.
 // Laid out as FamiTracker reads them (Dn-FamiTracker's CSeqInstrument,

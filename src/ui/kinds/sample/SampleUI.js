@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {KINDS} from '../../../engine/kinds/index.js'
 import preview, {previewNow} from '../../../engine/mediaPreview.js'
 import {sentPeaks, sentSamples} from '../../../engine/MediaResolve.js'

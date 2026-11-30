@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {decodePage, encodePage} from '../algo/samplePage.js'
 import {packLevel, unpackLevel, BUCKET} from '../algo/peaks.js'
 

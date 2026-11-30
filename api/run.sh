@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # The API: a stock JmpAPI on skwerl.yaml, the secrets merged in last.  From
 # the repo's root, which is where its `exec` steps name api/sign.js from, with
 # what that needs to reach S3 in its environment (api/s3.env, gitignored).

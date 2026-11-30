@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The RBJ shelf's slope term, shared by the two filters and by the view that
 // draws them.  It lives here because all three need the same answer and a copy
 // that drifts is a filter whose curve is not what you hear.

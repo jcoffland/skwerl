@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default class GridAction {
   constructor(grid) {this.grid = grid}
   onStart(e) {}

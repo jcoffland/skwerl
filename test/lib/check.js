@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The one check a test reports through.  Every test file used to carry its own
 // copy of this -- identical apart from the column width and whether a failure
 // said FAILED or FAIL.

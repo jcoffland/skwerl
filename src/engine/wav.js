@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // WAV (RIFF, 16-bit PCM) writing, for export.  Everything is known up front, so
 // the header goes out ahead of the samples.
 

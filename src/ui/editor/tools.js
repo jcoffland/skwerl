@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A list of {id, name, icon} as the tables a Select wants (see
 // components/Select.vue).  Two of these sit on the roll's bar and the play
 // mode's is a third, so the four lines are written once.

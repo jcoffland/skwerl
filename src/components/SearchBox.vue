@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A search field and the button that empties it, which is only active while
 // there is something to empty.  The host's class styles the BOX -- border,

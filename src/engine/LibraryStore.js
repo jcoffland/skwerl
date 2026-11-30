@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {hidden, isDir, versionOf, versionPath, isDocPath, DIR}
   from './mediaPath.js'
 import {KINDS}  from './mediaKinds.js'

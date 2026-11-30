@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Two related values on one surface, and the press that reaches them.
 //
 // The surface itself is ui/XYPad.vue, which is a CONTROL over two ports rather

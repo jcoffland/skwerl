@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One value per voice, for a display: `[current voice, ...values]`, NaN where a
 // voice is silent.  The same shape the engine publishes a watched port in (see
 // BufferEngine._pub), so a view reads either with one set of accessors

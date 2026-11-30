@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Echo: Delay's DSP with times taken from the tempo instead of seconds.  The
 // component is driven directly so an impulse can be a single sample and the
 // echo's arrival read off the output.

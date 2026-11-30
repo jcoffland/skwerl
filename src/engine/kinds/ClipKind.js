@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a clip HOLDS, and everything that depends on what it holds.
 //
 // A clip is PLAIN DATA -- it lives in `config.data`, it goes through Patch, it

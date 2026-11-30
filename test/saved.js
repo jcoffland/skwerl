@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a save keeps of a component (engine/saved.js): a class component only
 // what is its own -- the rest its class's, laid on again as it loads -- and a
 // compound its internals the same way; and `withClass` laying the class back

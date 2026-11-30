@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Message indices, the names the UI and the audio thread address a port by.
 //
 // An index is a stable name for its key, for the life of the map: a key that

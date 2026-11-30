@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a component's face comes from, in order: the file that designs it, the
 // `ui` the class declares, and -- with neither -- what autoFace makes of the
 // ports and state the class does declare.

@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The S3 half of the library store (see docs/Storage.md, The server): run by
 // JmpAPI as an `exec` step, an action on the command line, JSON in on stdin
 // and JSON out on stdout (see api/library.yaml).  No dependencies -- SigV4 is a

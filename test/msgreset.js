@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A load renumbers every message index from 1 (see MsgIndexMap.reset), and the
 // UI caches the last message per index and replays it to a new listener -- so
 // the ring has to say WHERE the numbering changed, between the messages

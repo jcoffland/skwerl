@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {samples}      from '../../../engine/mediaAudio.js'
 import {clipSeconds}  from '../../../engine/SampleCache.js'
 import {HOLD_SECONDS} from '../../../engine/samplePages.js'

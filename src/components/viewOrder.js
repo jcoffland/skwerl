@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How a gallery orders and draws its items -- previews, or a list of rows --
 // the same in the media browser and the banks dialog, with the bar that sets
 // it (see ViewBar.vue) and the look (see mediaGrid.styl).

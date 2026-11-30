@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The help panel: whether it is open, how wide it is, and what the pointer is
 // over.
 //

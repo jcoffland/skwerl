@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a help text lives, said as a string the UI can turn into a file and a
 // section: `<who>:<section>.<name>`, and `<who>:` for the component itself.
 //

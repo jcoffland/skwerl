@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # JmpAPI's accounts -- users, sessions, groups and their procedures -- and
 # Skwerl's library (api/library.sql) loaded into the `skwerl` database, the
 # password from api/local.yaml.  Run again after an upgrade: tables are

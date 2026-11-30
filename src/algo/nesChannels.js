@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The 2A03's four tone channels, a voice's worth each, stepped on their own
 // timers in CPU cycles, and the mix they go through.  What a channel reads is
 // its registers, set once a frame by whatever plays it (see algo/nesFx.js);

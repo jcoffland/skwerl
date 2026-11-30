@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ComponentGraph from './ComponentGraph.js'
 import Connection     from './Connection.js'
 import Patch          from './Patch.js'

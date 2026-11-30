@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the render worker is given.  A render is a second engine, in a worker of
 // its own with no library store, so the graph it gets has to be the whole tree:
 // a linked library component is stored as a reference (the project holds its

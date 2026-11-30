@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Library entries by id (engine/Libraries.js): an entry is given one and keeps
 // it through a publish over its slot, and an instance refers to it by that id
 // -- so a library renamed under it still finds it.  A copy says where it came

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {mix32} from './seed.js'
 
 // What a Voice Spread gives each voice.

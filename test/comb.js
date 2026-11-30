@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Schroeder-Moorer primitives the reverbs are built out of: the allpass and
 // the damped comb, driven directly so an impulse can be a single sample.
 //

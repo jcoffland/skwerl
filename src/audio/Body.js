@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ResBank from '../algo/ResBank.js'
 
 // The violin family's signature modes, at a cello's frequencies: the two air

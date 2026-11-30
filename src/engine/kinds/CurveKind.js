@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sampleCurve, scaleTimes} from '../../algo/CurveShape.js'
 import {EPS_T, ClipKind} from './ClipKind.js'
 

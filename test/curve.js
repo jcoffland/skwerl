@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // portScale is what every knob and MIDI mapping maps through, so unifying it
 // with the DSP's curve has to leave it alone.  Compares the new implementation
 // against the old one, verbatim, over every port config in the codebase.

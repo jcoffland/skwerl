@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A ZIP just big enough for a .skwerlspace: store or raw deflate, no zip64, no
 // encryption.  Deflate is the browser's own CompressionStream, so what is left
 // here is headers and a CRC table.

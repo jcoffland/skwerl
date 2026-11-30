@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A relay: one input, one output, nothing in between.  It exists so a fan-out
 // can be re-pointed in one move -- put a Node between a gate and the ten things
 // it drives, and changing the source is one connection to drag instead of ten.

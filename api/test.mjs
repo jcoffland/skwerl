@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The server end to end, over HTTP: JmpAPI, its procedures, api/sign.js and
 // MinIO -- verified uploads, hidden dedup, the library, holds from what each
 // write lists, scratch, shares and the sweep (see docs/Storage.md, The

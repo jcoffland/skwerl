@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Everything the engine has to know about a buffer's shape, one file per type,
 // so adding a type is writing one rather than editing six.  What a type owns:
 //

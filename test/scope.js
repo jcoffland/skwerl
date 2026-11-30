@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Oscilloscope: what it draws, and that caching what it drew changes
 // nothing.
 //

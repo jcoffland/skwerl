@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The project output stage: headroom, and the soft clip's shape.
 //
 //   node test/output.js

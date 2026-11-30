@@ -1,4 +1,7 @@
 #!/usr/bin/env node
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The server's housekeeping (see docs/Storage.md, The server): scratch nobody
 // has touched for 30 days dropped, and bytes nothing holds any more taken out
 // of the store.  Which versions a document keeps is the app's to say: it

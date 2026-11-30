@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {PORT_PX, PORT_TOP, PORT_PITCH, PORT_EDGE} from '../engine/portConfig.js'
 import {GRID_SIZE, CHROME} from '../engine/layout.js'
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A meter's ballistics: it rises to this block's level at once and falls from
 // it slowly.
 //

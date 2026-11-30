@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The drag payload for one or more library items.  Every uri travels on
 // `media`, one per line, but dataTransfer.getData() is unreadable during
 // dragover -- only the type names are -- so each distinct kind travels as an

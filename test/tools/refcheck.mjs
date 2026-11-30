@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every `this.x(...)` a .vue file calls, against what it declares.
 //
 //   node test/tools/refcheck.mjs src/ui/lanes/LaneView.vue ...

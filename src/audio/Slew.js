@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Slew: how fast a signal is allowed to change.  Which is a glide when what is
 // on it is a pitch, a lag when it is a control, and an envelope follower's
 // attack and release when it is a level -- one operation, and the reason it is

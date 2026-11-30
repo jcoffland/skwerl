@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Canvas      from './Canvas.js'
 import {voicePen, voiceColor, PHOSPHOR} from './voiceColor.js'
 

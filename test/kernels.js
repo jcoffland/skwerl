@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The WASM kernels against the JS they replace, in dB.
 //
 //   node test/kernels.js

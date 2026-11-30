@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a compound publishes on its face.  Every element of every component
 // answers to a name of its own in inputs/outputs/state, and for a compound what
 // that name carries is hoisted from the leaf behind it -- so the UI addresses a

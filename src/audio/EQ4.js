@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import EQ from './EQ.js'
 
 // The EQ with four bands instead of eight, and half as wide.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a component sits on the grid and how big it is.
 //
 // One key on the config -- `comp.layout` -- rather than four fields folded in

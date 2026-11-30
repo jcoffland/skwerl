@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {defineConfig} from 'vite'
 import vue from '@vitejs/plugin-vue'
 import mediaServer from './src/server/MediaServer.js'

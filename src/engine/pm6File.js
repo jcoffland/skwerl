@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry, {parse} from './MediaRegistry.js'
 import Syx from '../algo/SyxFile.js'
 import {copiesOf} from './carry.js'

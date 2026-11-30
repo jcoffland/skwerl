@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Math component's auto ports: what each pairing of operand types resolves
 // to, and that a stereo side against a mono one keeps its channels apart --
 // which is the whole point, since as a signal node this was a VCA that folded

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry, {KINDS, SOURCES, tree} from './MediaRegistry.js'
 
 // Row model for a media tree: source over kind over folders over items,

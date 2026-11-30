@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The edit document: every op has to land where it was aimed, and undo has to
 // put back exactly what was there -- sample for sample, not close.  A wave
 // editor whose undo is approximate is one you cannot trust a stretch to.

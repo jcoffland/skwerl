@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {NOTE_LABELS, FREQ, copyNote, freqToNote, noteToFreq}
   from '../engine/note.js'
 import {CUSTOM, SCALE_LABELS, noteFlags, degreeList, snapOffset}

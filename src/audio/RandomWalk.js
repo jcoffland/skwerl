@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Random walk: a bounded "drunk" random signal.  On each rising edge of `gate`
 // the value takes a random step and is reflected back into [-1, 1] (so
 // 0.9 + 0.15 -> 0.95), so it wanders the full range without sticking at the

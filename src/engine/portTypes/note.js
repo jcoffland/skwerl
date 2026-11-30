@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {NOTE, NOTE_LANE, VEL} from '../note.js'
 import {badRun, allocLanes}         from './util.js'
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PanelStack from '../PanelStack.vue'
 import CtrlPanel  from '../CtrlPanel.vue'
 import panel      from '../../components/panelState.js'

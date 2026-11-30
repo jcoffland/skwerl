@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import FFT from './FFT.js'
 
 const STEPS = 20        // thresholds a frame's candidates are scored over

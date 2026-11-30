@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {freezing, fxOf, readOf, stretchOf, framesOf, playSecs} from './sampleDoc.js'
 import {renderParams} from '../algo/sampleParams.js'
 import SampleWindow from '../algo/SampleWindow.js'

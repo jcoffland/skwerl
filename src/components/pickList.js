@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Click selection over an ordered list: a plain click replaces it, Ctrl (Cmd)
 // toggles one entry and Shift extends from the anchor.  Shared by the library
 // panel and the gallery, which draw the same media tree two ways.

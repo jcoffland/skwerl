@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal MP4 muxer for a single audio track, AAC or Opus.  WebCodecs'
 // AudioEncoder returns raw packets and a decoder description; only the container
 // is missing.  This writes the boxes ISO/IEC 14496-12 asks for and nothing more:

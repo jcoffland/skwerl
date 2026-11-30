@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {curve, posOf} from './portCurve.js'
 import {portVal} from './portTypes/util.js'
 import {portType} from './portType.js'

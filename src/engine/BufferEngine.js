@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import LogScaler    from './LogScaler.js'
 import {modModeOf} from './portConfig.js'
 import LinearScaler from './LinearScaler.js'

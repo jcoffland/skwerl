@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal RIFF/WAVE codec.  Reads PCM (8/16/24/32-bit) and IEEE float
 // (32/64-bit) into per-channel Float32Arrays; writes 32-bit float.  Unknown
 // chunks are returned verbatim so metadata (e.g. Serum's `clm ` wavetable

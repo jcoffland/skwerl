@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Chorus: several heads sweeping around a base delay, the two channels half a
 // cycle apart.  What makes it a chorus rather than a vibrato is that the
 // channels disagree, so that is what is measured -- the two sweeps against

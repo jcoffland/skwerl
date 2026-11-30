@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const nextPowerOf2 = n => (2 ** Math.ceil(Math.log2(n))) | 0
 
 

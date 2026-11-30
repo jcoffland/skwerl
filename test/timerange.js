@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a span of time does to a pattern of notes (see algo/timeRange.js).
 //
 // The piano roll's Time tool is the only edit in the app that moves TIME rather

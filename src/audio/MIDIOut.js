@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {freqToNote, channelInput, toChannel, GATE, FREQ, VEL}
   from '../engine/note.js'
 

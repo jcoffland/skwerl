@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Port             from './Port.vue'
 import Icon             from './Icon.vue'
 import Label            from './Label.vue'

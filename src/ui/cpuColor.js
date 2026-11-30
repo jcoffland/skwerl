@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How a component's share of the audio block turns into the ring drawn around
 // it.  Log scaled: almost everything in a patch sits under a few percent, and a
 // linear ramp would leave the whole grid green and say nothing.

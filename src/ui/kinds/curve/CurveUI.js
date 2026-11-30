@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry from '../../../engine/MediaRegistry.js'
 import {docPoints} from '../../../engine/frameDoc.js'
 import {ClipUI}    from '../ClipUI.js'

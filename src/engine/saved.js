@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {faceStrip} from './CompoundMap.js'
 import {OWNED} from './portConfig.js'
 import ComponentRegistry from './ComponentRegistry.js'

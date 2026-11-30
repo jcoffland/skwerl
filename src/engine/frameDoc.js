@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {coefsOf, render, readLut, identity,
   MAX_HARM, MAX_AMP, LUT, xAt} from '../algo/Chebyshev.js'
 import {renderBasis, analyzeBasis, phasesOf, basisOf}

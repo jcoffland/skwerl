@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ComponentGraph from './ComponentGraph.js'
 import AudioComponent from './AudioComponent.js'
 import BufferEngine   from './BufferEngine.js'

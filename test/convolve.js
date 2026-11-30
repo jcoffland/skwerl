@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Partitioned convolution against direct convolution written from the
 // definition.  Everything Convolver.js does is a rearrangement of one sum --
 // the impulse cut into partitions of SEVERAL sizes, each transformed once, the

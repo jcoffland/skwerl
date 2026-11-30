@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Harmonizer, driven directly: one vowel in, a chord of shifted copies
 // out, summed into the same voice.
 //

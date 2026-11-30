@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {shallowReactive} from 'vue'
 import registry, {parse, format, isWaveDoc, isSampleDoc} from './MediaRegistry.js'
 import {unpackProject, unpackLibrary} from './projectFile.js'

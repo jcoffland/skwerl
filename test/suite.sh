@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # The whole suite: build the mirror, then every test/*.js in parallel.
 #
 #   test/suite.sh                 the lot

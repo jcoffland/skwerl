@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {FMIN, FMAX} from '../algo/svfMag.js'
 
 // Where the grid rules, and so what the axes label -- a label that is not on a

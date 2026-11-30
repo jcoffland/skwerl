@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sampleCurve} from '../algo/CurveShape.js'
 import VoiceValues   from '../engine/VoiceValues.js'
 import Choke         from '../algo/Choke.js'

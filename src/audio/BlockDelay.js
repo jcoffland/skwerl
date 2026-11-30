@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One block of delay, declared.  Put one in a feedback loop and the loop is cut
 // THERE, at a point the patch can see, instead of wherever the plan compiler's
 // walk happened to come back on itself.

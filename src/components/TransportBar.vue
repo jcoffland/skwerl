@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import TimeRuler from './TimeRuler.vue'
 import {barBeats, barPulses, viewRange, fmtBar, fmtTime, secondsAt}

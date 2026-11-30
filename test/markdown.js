@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Markdown renderer: what a comment box relies on (line breaks kept as
 // written) and what source-embedded help relies on (the code's indentation is
 // not part of the text, and prose wrapped to fit its source flows).  Both read

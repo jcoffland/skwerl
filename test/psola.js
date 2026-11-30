@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // TD-PSOLA, measured directly.  Three traps make the obvious oracles lie
 // here: a pure sine is worthless (the grain's one spectral line misses the
 // output comb, so a correct shift reads as silence); an autocorrelation f0

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What turns a file written by an older Skwerl into a current one.
 //
 // Nothing is upgraded on the way out: a save writes what the app holds, which

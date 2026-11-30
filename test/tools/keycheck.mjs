@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Two entries under one KEY of one object literal.
 //
 //   node test/tools/keycheck.mjs src/ui/kinds/sample/SampleEditor.vue ...

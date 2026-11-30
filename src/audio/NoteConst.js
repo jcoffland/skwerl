@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A note as a constant, in both representations the graph uses: `freq` in Hz
 // for the note bus and pitch-ratio math, `note` as a MIDI number for the
 // note-valued controls (Sampler root, Note Gate match, Key Track root).

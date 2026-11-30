@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a Console's strip meters read.  A strip meters what it SENDS into the
 // sum -- post fader, pan and mute -- not what arrives at its input, and the
 // only place that signal exists is inside the mix loop, a sample at a time

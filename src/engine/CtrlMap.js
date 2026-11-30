@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {toPercent, fromPercent, glides} from './portScale.js'
 import {SOURCES, mappedPorts}    from './portConfig.js'
 

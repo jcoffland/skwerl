@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What App lends a panel editor, spelled out over a standalone graph mirror:
 // the one history, the scopes it is stepped from and the provisional groups a
 // gesture is held in (see App.docHistory, scopeOf, gridScope, enterVisit,

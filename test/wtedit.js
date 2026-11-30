@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A frame edited while it PLAYS.
 //
 // A component playing a document reads the band-limited pyramid and not the

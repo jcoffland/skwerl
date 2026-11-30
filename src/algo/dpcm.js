@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // DPCM, the NES DMC's sample format: one bit a step, LSB first, each moving a
 // 7-bit level up or down by 2 and held at the ends.  A sample is 16 L + 1
 // bytes, 4081 at most.  See docs/NES_Instrument.md.

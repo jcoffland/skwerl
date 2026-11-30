@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The gamepad: the handler that reads one, and the component that wires one in.
 //
 // What each check is really guarding:

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {SILENCE} from '../algo/PieceList.js'
 
 // The samples a paged clip really is, in order, at full resolution.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What an older file becomes on the way in (see src/engine/upgrade.js).
 //
 // A project outlives the code that wrote it, so the shapes here are the ones

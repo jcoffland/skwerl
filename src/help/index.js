@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The help texts, and what turns a ref into one.
 //
 // One Markdown file per thing there is to explain, under the language it is

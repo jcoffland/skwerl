@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A port's BASE as a signal: where its modulation departs from, driven from
 // outside instead of set on the knob (see AudioComponent.connectBase).
 //

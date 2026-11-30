@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Runs a graph against a specific engine tree.  Separate from harness.js so two
 // trees can be loaded in one process without their module graphs colliding --
 // each tree has its own absolute paths, so Node caches them independently.

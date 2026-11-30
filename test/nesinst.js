@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // An NES preset's layer, played a frame at a time (docs/NES_Instrument.md):
 // the sequences' loop and release points, the registers the effects make --
 // against FamiTracker's own numbers -- and the preset document.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Bytes out of a Blob, without pulling the Blob into memory.
 //
 // A twelve hour recording is hundreds of megabytes compressed and gigabytes

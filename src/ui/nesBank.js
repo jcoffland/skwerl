@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import mediaHolder from './mediaHolder.js'
 import banks       from './banks.js'
 import {nesBanks}    from '../engine/nesFile.js'

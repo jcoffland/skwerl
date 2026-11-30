@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Renders the project to a clip in the recordings, faster than real time.
 //
 // The audio comes from RenderWorker, which drives the shipping engine with no

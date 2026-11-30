@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What an editor has COMMITTED and not yet seen come back.
 //
 // An edit reaches the document as a worker ECHO: `command` only sends, and the

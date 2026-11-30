@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {dragKinds, mediaURIs} from './mediaDrag.js'
 import {parse} from '../engine/MediaRegistry.js'
 import {MEDIA} from '../ui/uiKinds.js'

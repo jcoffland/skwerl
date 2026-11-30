@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What travels down the ring between the worker reading a clip off disk and
 // the worklet playing it (see PagedFeed, SamplePreview).
 //

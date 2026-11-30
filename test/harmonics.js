@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The additive oscillator, the drawn transfer curve, and the phase-swept scope.
 //
 // What each check is really guarding:

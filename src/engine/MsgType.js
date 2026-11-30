@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const MsgType = Object.freeze({
   VALUE: 0,
   BLOCK: 1,

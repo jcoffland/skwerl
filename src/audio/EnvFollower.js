@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export class Follower {
   static step(input, env, attack, release, rate) {
     const absX = Math.abs(input)

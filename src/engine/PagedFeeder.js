@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PageStore  from './PageStore.js'
 import PagedFeed  from './PagedFeed.js'
 import DocFeed    from './DocFeed.js'

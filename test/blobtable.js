@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a document carries (engine/blobTable.js): its blob table written from
 // every reference in it, wherever it is; read back checked, the entries a
 // part takes with it, and inline audio made blobs.

@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import panelHost   from './panelHost.js'
 import {panelFor}  from './panels/index.js'

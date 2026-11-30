@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {ZipWriter, ZipReader, BlobSink} from './zip.js'
 
 // What a .skwerl is on disk.

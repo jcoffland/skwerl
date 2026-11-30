@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import NoteEditor from '../note/NoteEditor.vue'
 import registry from '../../../engine/MediaRegistry.js'
 import {SeqKind}  from '../../../engine/kinds/SeqKind.js'

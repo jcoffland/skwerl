@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The NES channels, played through an NES Instrument preset
 // (docs/NES_Instrument.md): pitch quantized to the periods
 // the chip holds, the duty cycles, the LFSR's two loop lengths, the triangle

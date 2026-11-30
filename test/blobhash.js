@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a blob is named by (docs/Storage.md, Hashing), as the app computes it:
 // the browser's `piecesOf` and the media server's `hashFile`, each against
 // the vectors the server's test checks too (api/hash-vectors.json) -- the

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A curve has ONE stored shape.
 //
 // It used to have two: `data.points`, which the DSP and the face element read,

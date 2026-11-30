@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // WebM (Matroska) as packets a decoder can be handed.
 //
 // EBML all the way down: every element is an id, a length and a body, so the

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The two-way switches: two inputs onto one output, and one input onto two
 // outputs (see src/audio/InputSwitch.js and OutputSwitch.js).  `gate` is a
 // LEVEL -- 0 is the first path, anything above it the second -- so unlike the

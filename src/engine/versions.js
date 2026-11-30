@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Which of a document's saved versions to keep: the newest `keep`, every one
 // from the hour before the last save, then the newest of each hour for a day,
 // of each day for a month, and of each month after that (see docs/Storage.md,

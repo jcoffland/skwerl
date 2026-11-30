@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The library store (engine/LibraryStore.js) on a real IndexedDB --
 // fake-indexeddb, which runs the spec's transactions and indexes in Node.
 // What is checked: an id that survives a move and an overwrite, a document's

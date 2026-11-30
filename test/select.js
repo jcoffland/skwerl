@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The two selectors: N inputs onto one output, and one input onto N outputs
 // (see src/audio/InputSelect.js and OutputSelect.js).  A rising gate steps
 // through the ports; a wired phase names one outright and wins.

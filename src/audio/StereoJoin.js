@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Two mono signals made a stereo pair: the channels themselves, or mid and
 // side with `ms` on -- L = M+S, R = M-S, which is exactly what a Stereo Split
 // takes apart (see audio/StereoSplit.js).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ShaperFuncs   from '../algo/ShaperFuncs.js'
 import VoicePlot     from '../engine/VoicePlot.js'
 import {smooth, dbToLevel} from '../algo/util.js'

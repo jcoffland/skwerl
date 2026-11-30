@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Poly->mono collapse node.  Sums the active voices of its input into voice 0
 // so everything downstream runs mono (the shared effect tail runs once, not
 // per-voice).  Tainted into the source's voice domain but marked `collapse`,

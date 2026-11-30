@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every help ref the UI declares, read back out of the source.
 //
 // A ref is DERIVED where it is used -- the file is the declaring component's

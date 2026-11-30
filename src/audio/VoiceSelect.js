@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One voice of its input, on voice 0, and silence otherwise.
 //
 // A COLLAPSE, not a solo: what follows runs once rather than once per note,

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Copying components, both within a graph and between projects.  The payload
 // is plain JSON carried on the system clipboard, so it survives loading another
 // project and crosses browser tabs -- and reads as text if pasted anywhere else.

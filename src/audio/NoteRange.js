@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Passes only the voices whose note falls in [lo, hi], muting the rest -- for
 // keyboard splits and stream routing.  Stays polyphonic (not a collapse): it
 // just zeroes the gate on out-of-range voices so their instrument is silent.

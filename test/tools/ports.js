@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Scratch: list every component's real port names, via the registry so the
 // algo/ circular imports resolve in a working order.
 globalThis.sampleRate = 48000

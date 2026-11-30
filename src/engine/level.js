@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The compound a wire was drawn INSIDE: the path its two ends share.  `''` at
 // the top, `'v'` for a wire between two of `v`'s own components.
 //

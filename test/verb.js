@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Freeverb, measured directly rather than through a graph: the component is
 // driven with hand-made buffers so an impulse can be a single sample.
 //

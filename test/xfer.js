@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Harmonic Distortion, from the bottom up.
 //
 // The claim the whole component rests on is that bar k IS harmonic k: drive a

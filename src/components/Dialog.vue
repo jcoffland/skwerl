@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // Whether a modal dialog is up.  It draws in the top layer and makes the rest
 // of the page inert, but a key still reaches the document -- so the global

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {DEFAULTS as VALUES, paramsOf, trimParams} from '../algo/sampleParams.js'
 
 // A SAMPLE, described rather than held.

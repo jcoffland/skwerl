@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The shipped NES Instrument library (docs/NES_Instrument.md): a preset a
 // file, media/nes/<Set>/<Name>, a game's in media/nes/Games/<Game>/ -- every
 // one already in the shape this build writes, named for what it holds, and

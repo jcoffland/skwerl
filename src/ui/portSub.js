@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a view listens to, named by what it IS rather than by the number the
 // transport happens to address it with.
 //

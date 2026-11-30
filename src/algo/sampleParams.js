@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {copyOf} from './SampleBuffer.js'
 import {stretchRegion, pitchRegion, resampleRegion} from './sampleEdit.js'
 

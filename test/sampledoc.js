@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A sample is a DOCUMENT: a file it reads, the stretches of it that play, and
 // what is done to each of them (see engine/sampleDoc.js, docs/Sample_Clips.md).
 //

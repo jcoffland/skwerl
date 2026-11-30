@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const imports = import.meta.glob('./formatters/*.js', {eager: true})
 
 const registry = {}

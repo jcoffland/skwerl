@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry, {KINDS, WT_EXT, SAMP_EXT, format, parse, baseName,
   stemName, dirOf, joinPath} from './MediaRegistry.js'
 import MIDIFile from '../algo/MIDIFile.js'

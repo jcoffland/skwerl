@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One undo history per document, fed by the graph mirror (see
 // engine/History.js, engine/CompGraphHistory.js, docs/Undo_and_Versions.md
 // Part 3).

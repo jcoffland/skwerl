@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import liveInputs   from './liveInputs.js'
 import {voicePen, elHue} from './voiceColor.js'
 import {soundingOf} from './voiceValues.js'

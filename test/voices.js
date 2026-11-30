@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Voice domains: who runs per-voice, and who runs once.
 //
 //   node test/voices.js

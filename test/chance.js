@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Per-note chance and velocity range in the Piano Roll.
 //
 //   node test/chance.js

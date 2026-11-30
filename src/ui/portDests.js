@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {shallowRef, computed} from 'vue'
 import CompoundMap from '../engine/CompoundMap.js'
 import {elRef}     from '../engine/Compound.js'

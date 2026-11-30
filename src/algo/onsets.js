@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where the attacks are, in a buffer.
 //
 // What it is FOR is chopping a sample up: the boundaries a break should be cut

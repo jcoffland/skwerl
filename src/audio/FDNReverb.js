@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import FDN              from '../algo/FDN.js'
 import FracDelay        from '../algo/FracDelay.js'
 import SchroederAllpass from '../algo/SchroederAllpass.js'

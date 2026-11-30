@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Shared by the port types and by whoever allocates for them.
 
 // What a port holds when nothing is connected -- and so what a voice holds when

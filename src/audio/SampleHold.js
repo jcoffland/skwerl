@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Sample & Hold: latches `signal` on each rising edge of `gate` and holds it
 // until the next gate.  `smooth` ramps toward the held value for smooth vs
 // stepped output.  Feed it a RandomWalk (clocked by the same gate) for a

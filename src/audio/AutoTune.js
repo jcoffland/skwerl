@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Shifter      from '../algo/Shifter.js'
 import PitchTracker from '../algo/PitchTracker.js'
 import {freqToNote, NOTE_LABELS} from '../engine/note.js'

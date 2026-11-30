@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The `note` port type: gate, freq, vel and pres on one wire.
 //
 //   node test/note.js

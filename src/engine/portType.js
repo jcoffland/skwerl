@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a port actually is, as against what it declared.
 //
 // An `auto` port takes the type of whatever it is wired to, which is not known

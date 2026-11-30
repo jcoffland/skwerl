@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Random                          from '../algo/Random.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
 import {bankAt}                        from '../algo/util.js'

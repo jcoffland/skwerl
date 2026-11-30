@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {restPercent} from '../engine/portScale.js'
 import {modModeOf}  from '../engine/portConfig.js'
 

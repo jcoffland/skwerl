@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Lanes: the component that replaces Automation (see docs/Lanes.md).
 //
 // Three things are checked here and they are the three that P1 is about.

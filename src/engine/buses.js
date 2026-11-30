@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The two buses a component drives by writing them, rather than by being wired
 // to anything: a Groove Out's offset and a BPM Out's tempo.  Both are read by
 // the transport, which runs before the graph, so the writer and the reader

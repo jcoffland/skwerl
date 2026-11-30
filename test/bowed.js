@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The bowed string and the body, measured directly rather than through a graph.
 // A bow is not a resonator that was struck: it is a nonlinear oscillator, so
 // what has to be checked is that it oscillates, that it settles on Helmholtz

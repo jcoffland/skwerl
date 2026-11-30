@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A curve per voice, for a component whose display is computed rather than
 // sampled -- a shaper's transfer curve, a waveshaper's cycle.  Modulate what
 // shapes it and every voice draws its own (see SignalPlot).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Ogg Opus as packets a decoder can be handed.
 //
 // A page at a time: each says which segments it holds and how long they are,

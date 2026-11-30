@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every designed face, by module path (see faces.js).
 //
 // A file of its own because the test mirror replaces it whole: import.meta.glob

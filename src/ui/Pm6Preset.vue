@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import Pm6Algo from './Pm6Algo.vue'
 import Pm6Eg   from './Pm6Eg.vue'

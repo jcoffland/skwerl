@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // An NES instrument preset: layers, each a target channel with the step
 // sequences a sound driver plays once a frame (as a FamiTracker instrument
 // holds them) and its effects.  The document, and the runner that steps one

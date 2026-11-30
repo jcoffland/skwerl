@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // No component may put a NaN in the bus -- and if one does, the engine has to
 // say which.
 //

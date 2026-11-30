@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {snapPx} from '../Canvas.js'
 
 // Where each row of a stack of lanes is, on one canvas (see Lane.js for

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a blob is named by: SHA-256, in fixed 8MiB pieces.  Each piece is
 // hashed on its own and the name is the hash of their hashes, in order (see
 // docs/Storage.md, Hashing).

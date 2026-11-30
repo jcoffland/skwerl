@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // EQ: that the curve the view draws is the filter that runs, and that
 // everything around the bands -- the idle skip, shift, drive, mix -- leaves the
 // signal alone when it is supposed to.

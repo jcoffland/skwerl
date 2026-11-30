@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import SamplePlayer            from '../algo/SamplePlayer.js'
 import FFT                   from '../algo/FFT.js'
 import RingBuffer            from './RingBuffer.js'

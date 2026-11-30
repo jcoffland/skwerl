@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a gesture STARTED from, so the commit that ends it can be undone.
 //
 // An editor that owns a document applies a preview to that document in place, so

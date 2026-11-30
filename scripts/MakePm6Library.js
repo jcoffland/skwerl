@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The shipped PM-6 library, from a folder of DX7 bulk dumps (docs/PM6.md):
 // one `.skwerl-pm6` per PRESET, in a folder for its type, named after the bank
 // it came from and itself -- `Brass/ROM1A BRASS 1.skwerl-pm6`.

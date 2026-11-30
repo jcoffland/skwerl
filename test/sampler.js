@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Sampler's audio window: what it costs, what it can read, and that a
 // sample small enough to hold reads exactly as the old flat power-of-two buffer
 // read it.

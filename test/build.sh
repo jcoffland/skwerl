@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Mirror src/ into a tree the engine can be imported from outside a browser:
 # Vite's `define` constants substituted, and a Node stand-in for the component
 # registry's import.meta.glob.

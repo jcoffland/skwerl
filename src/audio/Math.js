@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One side of the operation, for one channel: an audio buffer holds a channel
 // pair, and anything narrower is read into every channel.
 const chan = (buf, ch) => Array.isArray(buf) ? buf[ch] : buf

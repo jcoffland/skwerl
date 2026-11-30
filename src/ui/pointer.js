@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a mouse gesture MEANS, in one place.
 //
 // A handler asks `mouseAct(e)` what the press is FOR rather than testing

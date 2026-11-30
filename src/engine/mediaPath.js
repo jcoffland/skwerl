@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a media path MEANS, for every store that holds one.
 //
 // These used to live in the local store, which made the registry depend on it

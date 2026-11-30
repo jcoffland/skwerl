@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {Echo} from './echo.js'
 import {extend, ctrlKey, lockAxis} from '../pointer.js'
 import {PHOSPHOR} from '../voiceColor.js'

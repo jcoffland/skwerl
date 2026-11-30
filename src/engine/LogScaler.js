@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default class LogScaler {
   constructor(tableSize = 2048) {
     this.tableSize = tableSize

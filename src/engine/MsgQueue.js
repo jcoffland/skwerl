@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import MsgType from './MsgType.js'
 
 // type u8, index u32, data f32 (a BLOCK's length), aux f32 -- a VALUE's ramp

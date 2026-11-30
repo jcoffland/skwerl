@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every colour the editors, the lanes and the clips are drawn in comes from
 // ui/theme.js, canvas and CSS alike (see docs/Clip_Kinds.md).  About sixteen
 // modules wrote colours of their own, and the same thing was drawn one way in

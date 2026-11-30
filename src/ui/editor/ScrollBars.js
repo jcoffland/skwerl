@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import T from '../theme.js'
 
 // A view's scrollbars, drawn on its own canvas: where the thumb is, how

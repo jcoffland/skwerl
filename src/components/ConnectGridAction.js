@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import GridAction from './GridAction.js'
 import {knobPort} from '../engine/portConfig.js'
 import {elBinds}  from '../engine/Compound.js'

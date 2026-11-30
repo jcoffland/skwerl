@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Waveshaper: the signal-generation half of an oscillator.  Reads a stereo
 // phase bus (0..1 per voice/channel) and shapes it into audio.  The polyBLEP
 // increment is derived from the phase signal itself, so no freq input is

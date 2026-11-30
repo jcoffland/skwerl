@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal Markdown to HTML, for comment boxes on the patch.  Hand rolled to
 // stay dependency free and, more to the point, safe: a project file is
 // untrusted input, so the source is escaped up front and no raw HTML is ever

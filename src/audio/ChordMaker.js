@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {groupSize}          from '../algo/spread.js'
 import {FREQ, VEL, copyNote}  from '../engine/note.js'
 import {defaults, laneVals} from '../algo/chord.js'

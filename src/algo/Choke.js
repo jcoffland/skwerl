@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A `mute` gate silences a voice that is still sounding -- a closed hat cutting
 // an open one, the one thing a drum kit cannot express with a gate alone.
 //

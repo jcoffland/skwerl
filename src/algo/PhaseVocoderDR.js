@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {fastSqrt, fastSin, fastCos, makeVector} from './util.js'
 import Random  from './Random.js'
 import MinHeap from './MinHeap.js'

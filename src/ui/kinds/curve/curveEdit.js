@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {handleMode, SMAX, sampleCurve, MAX_POINTS} from '../../../algo/CurveShape.js'
 import {ItemEdit} from '../../editor/ItemEdit.js'
 import {freeform} from '../../pointer.js'

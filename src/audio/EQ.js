@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import SVF, {SMOOTH, svfType, isEQType} from '../algo/SVF.js'
 import {ramp, trim} from '../algo/gainStage.js'
 import FFT      from '../algo/FFT.js'

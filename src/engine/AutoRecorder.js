@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import RecordingStore, {MIN_SECONDS}     from './RecordingStore.js'
 import AudioRecorder, {recordFormat}    from './AudioRecorder.js'
 import {stamp}                         from './mediaPath.js'

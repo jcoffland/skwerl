@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The frame document: N shapes, one authoring description each, and nothing
 // about what they are for (see docs/Wavetable_Editor.md).
 //

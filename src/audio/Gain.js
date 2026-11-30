@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {GAIN}              from '../algo/MixPan.js'
 import {dbToLevel, smooth} from '../algo/util.js'
 

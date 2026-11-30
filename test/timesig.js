@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The project's time signature, and the two different questions it answers.
 //
 //   test/build.sh && node test/timesig.js

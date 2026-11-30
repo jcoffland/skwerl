@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Zero-phase Hann window: shorter than FFT size, fftshifted into the FFT
 // buffer so the windowed data wraps around the buffer edges with zero
 // padding in the middle. Required for algorithms (e.g. PVDR) that assume

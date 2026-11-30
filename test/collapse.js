@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Voice Sums the engine puts in itself (see VoiceDomains.sums): a linear
 // component, told the same in every voice, whose output is summed anyway runs
 // once on the sum of its voices -- and anything that tells its voices apart

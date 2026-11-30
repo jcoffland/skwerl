@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a subscription has to do beyond being made once (see ui/portSub.js).
 //
 // The two things every hand-rolled one got wrong: it has to FOLLOW its subject

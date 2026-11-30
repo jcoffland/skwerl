@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The app's sync against the server (engine/sync.js, docs/Storage.md, Sync):
 // this browser's library pushed, another browser's pulled, moves, deletes,
 // holders, a stale hold, the quota.  Needs the services running

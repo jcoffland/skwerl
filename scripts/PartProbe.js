@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Renders some of a project's parts alone and measures the things a full mix
 // hides.  A tease, a cancellation null and a stereo image below 400 Hz are all
 // invisible in an average spectrum of the whole track.

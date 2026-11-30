@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Natural Hann window: applied to buf[0, size), no shifting. For algorithms
 // (e.g. IPL phase vocoder) that don't need a special phase convention.
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A player with no gate wired, one rule for all of them (Joseph, 2026-09-27):
 // loop and bounce run locked to the song, and trigger and one-shot wait for a
 // gate.  Beat Seq, the Piano Roll and Lanes always did; Curve and the Sampler

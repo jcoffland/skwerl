@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {clamp, glides} from '../engine/portScale.js'
 
 // How long after the last wheel notch a gesture commits

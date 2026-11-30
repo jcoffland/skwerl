@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Musical note-division → beats-per-cycle (a whole note = 4 quarter-note
 // beats).  Suffix D = dotted (x1.5), T = triplet (x2/3).  Dotted/triplet
 // variants are provided up to a whole note; longer values are plain only.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every bank holder's banks through its own file and back, as the banks dialog
 // moves them (components/BanksDialog.vue, docs/Banks_Dialog.md): what each
 // adapter saves, written into the library, and what it reads back out --

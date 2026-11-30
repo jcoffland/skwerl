@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A buffer being edited, and what was done to it.
 //
 // Every edit is one splice: hand back a different stretch of samples for the

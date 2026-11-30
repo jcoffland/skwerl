@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Two members of one class with the SAME NAME.
 //
 //   node test/tools/dupcheck.mjs src/engine/SampleSource.js ...

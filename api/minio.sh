@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # The object store, on this machine: MinIO's own binary, its credentials from
 # api/minio.env (gitignored), its data outside the repo.
 #

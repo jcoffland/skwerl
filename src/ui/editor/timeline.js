@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {xOf, posOf, snapPos, clamp, fmtBar, fmtTime, secondsAt, spanOf,
   unitsPerBar} from '../../engine/transport.js'
 import {paintTicks} from './chrome.js'

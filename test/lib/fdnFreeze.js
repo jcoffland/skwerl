@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One frozen FDN network held for 30s, per job (see lib/pool.js and fdn.js).
 //
 // Freeze pushes the per-line gains to the clamp, so each of these is ~31s of

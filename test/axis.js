@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One axis of an editor's view: the piano roll's arithmetic, which every editor
 // zooms, pans, fits and clamps by (see ui/editor/Axis.js).
 //

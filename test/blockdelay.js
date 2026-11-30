@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Block Delay: a cut in a feedback loop that the PATCH makes, instead of one
 // the plan compiler's walk makes wherever it happens to come back on itself.
 //

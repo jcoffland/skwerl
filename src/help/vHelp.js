@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // `v-help` -- where the help for this element lives.
 //
 // A ref is DERIVED and not typed out: the file is the declaring component's own

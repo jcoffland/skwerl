@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FamiTracker's files (algo/famitracker.js, docs/NES_Instrument.md): a real module
 // read for its 2A03 instruments, its sequences and its DPCM; those turned into
 // NES Instrument banks and an NES DMC key map; and `.fti` written and read

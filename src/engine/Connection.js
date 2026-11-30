@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default {
   create(srcID, srcPort, dstID, dstPort) {
     return {srcID, srcPort, dstID, dstPort}

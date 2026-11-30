@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FLAC, against the wav each file was made from.
 //
 // The oracle is free here and exact: FLAC is lossless, so a file encoded from

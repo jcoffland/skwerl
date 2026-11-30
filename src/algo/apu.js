@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The NES sound chip, the 2A03's APU (NTSC): its clock, its periods and its
 // sequencer tables, shared by the channels (algo/nesChannels.js).  See
 // docs/NES_Instrument.md.

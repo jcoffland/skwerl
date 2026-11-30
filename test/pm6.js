@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PM-6: six operators on the DX7's algorithms, playing preset documents.
 //
 //   node test/pm6.js        (regenerate test/.work first: test/build.sh)

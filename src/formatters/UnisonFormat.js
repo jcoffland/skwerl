@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Formatter from './Formatter.js'
 import {UNISON_MAX, lanesFor} from '../audio/Wavetable.js'
 

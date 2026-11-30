@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Which port a switch is on, per voice.
 //
 // A rising gate steps to the next one and wraps -- a round robin, one step per

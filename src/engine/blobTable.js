@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // THE reader and writer of what a document carries (see docs/Storage.md, The
 // blob table): the audio it uses, by hash, each listed once, at its top:
 //

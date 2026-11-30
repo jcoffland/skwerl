@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import WaveFile  from '../algo/WaveFile.js'
 import WaveTable from '../algo/WaveTable.js'
 import registry, {parse, isWaveDoc, stemName} from './MediaRegistry.js'

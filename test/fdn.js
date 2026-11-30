@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The FDN reverb -- the 8-line Hadamard network -- measured directly rather
 // than through a graph, so an impulse can be a single sample.
 //

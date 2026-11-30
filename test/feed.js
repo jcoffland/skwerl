@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Playing a clip that is on disk: a worker filling a ring, and the worklet
 // popping blocks out of it (see PagedFeed, SamplePreview).
 //

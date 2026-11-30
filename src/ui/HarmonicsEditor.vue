@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import {cycle, binsOf, PRESETS, MAX_HARM} from '../algo/Harmonics.js'
 import {soloColor, PHOSPHOR} from './voiceColor.js'

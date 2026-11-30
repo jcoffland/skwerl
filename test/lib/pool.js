@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Independent jobs across worker threads, for a test whose work is many whole
 // renders in ONE file.
 //

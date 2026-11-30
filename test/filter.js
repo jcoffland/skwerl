@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The RBJ shelf's slope term: that its poles stay inside the unit circle, and
 // that the knob that sets them reaches all the way at every gain.
 //

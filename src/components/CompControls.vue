@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import SliderCtrl from '../ui/SliderCtrl.vue'
 import SelectCtrl from '../ui/SelectCtrl.vue'

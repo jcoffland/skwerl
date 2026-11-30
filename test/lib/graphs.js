@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Graphs for the regression suite.  Between them they have to reach every path
 // the engine has: each port type, a modulated port on each curve, a compound, a
 // nested compound, a poly voice domain, a collapse node, a disabled component

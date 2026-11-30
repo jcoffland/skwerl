@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The DX7's arithmetic, after msfa -- the engine Dexed plays (Apache-2.0,
 // Copyright 2012 Google Inc., 2017 Pascal Gauthier).  The units are msfa's own,
 // integers where it has integers, so a line here can be held against the line

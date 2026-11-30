@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Polyphase halfband oversampling, 1x to 16x, as a cascade of 2x stages.
 //
 // A waveshaper puts harmonics well past Nyquist and everything that does not fit

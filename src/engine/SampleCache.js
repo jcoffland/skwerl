@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PageStore   from './PageStore.js'
 import CacheWriter from './CacheWriter.js'
 import {idbPages, cacheKey, sweep, forget} from './idbPages.js'

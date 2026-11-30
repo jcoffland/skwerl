@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Connection        from './Connection.js'
 import {moveTo, sizeTo} from './layout.js'
 import {normalizeCompound} from './Compound.js'

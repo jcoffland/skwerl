@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The account's server, as sync and sharing reach it (see api/library.yaml):
 // JSON in and out, the session's cookie, and what went wrong said as the
 // server said it -- without the database's prefix (`DB:1644: Over quota`).

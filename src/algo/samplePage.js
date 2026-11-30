@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One page of a clip, as it sits on disk.
 //
 // Float32 is what the audio IS, and what a Sampler is handed (see

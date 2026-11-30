@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import {Timeline, TIP} from '../ui/editor/timeline.js'
 import {fitCanvas, Scene, rescaling} from '../ui/Canvas.js'

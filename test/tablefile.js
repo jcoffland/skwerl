@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The one reader of a wavetable file, either format, and of a sample document
 // (engine/wavetableFile.js, engine/sampleFile.js; docs/Banks_Dialog.md): what
 // an item is, and what each user takes of one.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default class Updater {
   // `cfg` is the port config this one publishes, where it has one: two
   // addresses may hold a subscription on one port and each has to be able to

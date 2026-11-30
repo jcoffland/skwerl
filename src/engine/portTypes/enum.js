@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One string for the component, however many voices it runs.  Not a buffer at
 // all: it is resolved into `ins[port]` as a plain value, which is why it is the
 // one type that stays out of `auto` -- nothing produces one, so nothing could

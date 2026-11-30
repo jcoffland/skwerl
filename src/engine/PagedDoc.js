@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PieceList, {piece} from '../algo/PieceList.js'
 
 // The document for a clip that lives on disk: a piece list over the pages, and

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Moog ladder: that the curve the UI draws IS the filter that runs, that
 // the two ends of the resonance travel do what the closed form says, and that
 // nothing in a feedback loop with a saturator in it runs away.

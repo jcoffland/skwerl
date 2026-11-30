@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PortSelect   from '../algo/PortSelect.js'
 import PortFade, {fadeRate} from '../algo/PortFade.js'
 import VoiceValues  from '../engine/VoiceValues.js'

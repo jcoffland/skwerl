@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // NES Instrument: plays an NES preset.  A key starts every layer of the
 // preset on its channel -- pulse, triangle, noise or DMC -- with its step
 // sequences and its effects, stepped once a frame as a sound driver does, and

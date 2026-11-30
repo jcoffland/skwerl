@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FM-4: four operators and the matrix between them, in one component.
 //
 // The point of it being one component is the ordering, so that is what is

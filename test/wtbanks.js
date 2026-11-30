@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A Wavetable's banks: a table per bank, the one each voice plays picked by the
 // `bank` input, a switch under a sounding note crossfaded and one at a note's
 // start cut straight to (see src/audio/Wavetable.js).

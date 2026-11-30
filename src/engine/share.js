@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {http}  from './server.js'
 import {learn} from './Carried.js'
 import user    from './LibraryStore.js'

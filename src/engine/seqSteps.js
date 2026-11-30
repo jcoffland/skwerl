@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {beatsFor, DIVISIONS} from './MusicalTime.js'
 
 // A Beat Seq's pattern as it USED to be, read for what it plays as now.

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default class LinearScaler {
   scale(signal, val, mod, min, max) {
     // Calculate modulated normalized position (0 to 1)

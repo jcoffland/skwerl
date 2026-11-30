@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {RANGE, SEQS} from '../algo/nesInst.js'
 import {levels} from '../algo/dpcm.js'
 import {base64ToBytes} from '../algo/util.js'

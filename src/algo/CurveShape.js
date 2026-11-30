@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Piecewise curve with per-segment exponential curvature.  Shared by the Curve
 // component's DSP and its editor UI.  points: sorted [{t, v}] with t,v in 0..1
 // and the endpoints at t=0 and t=1.

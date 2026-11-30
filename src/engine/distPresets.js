@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {presetCoefs, coefsOf, render, readLut, analyze, MAX_HARM}
   from '../algo/Chebyshev.js'
 

@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import SampleEditor from './SampleEditor.vue'
 import MediaGallery from '../../../components/MediaGallery.vue'

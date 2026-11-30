@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {soloColor, accent, PHOSPHOR} from './voiceColor.js'
 
 // Every colour an editor, a lane and a clip is drawn in, in one place to edit

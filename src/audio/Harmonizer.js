@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PitchTracker from '../algo/PitchTracker.js'
 import {Coast} from '../algo/Shifter.js'
 import {PSOLAAnalysis, PSOLAVoice} from '../algo/PSOLA.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import MultiDelay from '../algo/MultiDelay.js'
 import {sinLUT, makeVector, smooth} from '../algo/util.js'
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The one file dialog: where it opens, what it writes, and what it can turn
 // audio into (see docs/File_Access.md).
 //

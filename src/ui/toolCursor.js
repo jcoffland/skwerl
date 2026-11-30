@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the pointer LOOKS like under each tool, as a cursor the browser can use.
 //
 // The CSS set has no eraser, no scissors and no pencil -- `cell` and

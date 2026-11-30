@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A compound has no DSP node: its face ports are aliases for endpoints inside
 // it, and the worker flattens its internals into path-keyed leaves.  This holds
 // that mapping and answers the questions the rest of the engine asks of it --

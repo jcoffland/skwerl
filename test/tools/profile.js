@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Per-component CPU measurement: that a clock far coarser than the things it
 // times still attributes cost to the right step, and in the right proportion.
 //

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Four FM operators and the matrix between them, in ONE component -- which is
 // the whole reason it exists rather than being patched from oscillators.
 //

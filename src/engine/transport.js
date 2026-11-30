@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The song timeline, shared by the transport bar and the Automation editor.
 //
 // Everything here works in the song's own unit -- beats when its end is set in

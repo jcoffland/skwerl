@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Routes a single note out of a note bundle, collapsed to one voice -- the
 // drum-machine primitive.  Finds the most-recent active voice playing `match`
 // and emits it on voice 0; `collapse: true` makes everything downstream mono

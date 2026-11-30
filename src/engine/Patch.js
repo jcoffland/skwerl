@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Generic config patch ops for the `edit` command.  A patch is an ordered
 // list of ops applied to a component config via a key/index path rooted at
 // the config, e.g. ['patterns', 0, 'notes', 12].

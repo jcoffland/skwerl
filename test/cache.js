@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The import: a file on disk turned into pages, an envelope and an index.
 //
 // A wav and a flac need no decoder of the browser's, so the whole pipeline

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import T from '../theme.js'
 
 // The PLAY LOOP as every content editor draws it -- a sample's in the wave

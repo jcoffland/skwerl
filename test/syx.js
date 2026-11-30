@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // DX7 sysex: the bulk and single-preset dumps, read into PM-6 preset documents.
 //
 //   node test/syx.js

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The browser's own drag image is a snapshot of the dragged element composited
 // onto an opaque surface, so a transparent element comes out with a white box
 // behind it.  Hide it with a 1x1 transparent GIF and let the drop target draw

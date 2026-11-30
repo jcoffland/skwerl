@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FOF, the grain source.  What each check is really guarding:
 //
 //  - A grain has to put its energy where the vowel table says, not merely

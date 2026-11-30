@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {voicePen} from '../voiceColor.js'
 import T from '../theme.js'
 import {paintVLine} from '../Canvas.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sortClips, clipAt, clipEnd, endValues, repOf, REST, clampClip,
   lanesEnd, layered, LAYER, barsOf as clipBars}
   from '../engine/clips.js'

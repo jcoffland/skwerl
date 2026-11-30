@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Resolution of one face element against its component: what it drives, and
 // where what it shows lives.  There is nothing here about compounds: every
 // element of every component -- port, control or visualization -- answers to a

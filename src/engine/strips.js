@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ComponentRegistry from './ComponentRegistry.js'
 import {normalizeConfig, isFamily, stripName, baseName, OWNED}
   from './portConfig.js'

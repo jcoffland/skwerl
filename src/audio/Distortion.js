@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {readLut, derive, xAt, LUT}  from '../algo/Chebyshev.js'
 import {docOf, blankFrame, renderFrame, posOf, DEF_SRC}
   from '../engine/frameDoc.js'

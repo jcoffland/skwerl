@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the DSP tests measure a buffer with.  Kept apart from the tests so two
 // of them cannot disagree about what an RT60 or a pitch is.
 const BLOCK = 128

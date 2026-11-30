@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // --- device resolution -----------------------------------------------------
 // A canvas's bitmap is in DEVICE pixels and everything drawn on it in CSS
 // pixels, through a scale.  One bitmap pixel per CSS pixel is scaled up by the

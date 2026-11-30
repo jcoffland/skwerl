@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export const isPowerOfTwo = n => 0 < n && (n & (n - 1)) === 0
 export const nextPowerOf2 = n => (2 ** Math.ceil(Math.log2(n))) | 0
 

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Playing a buffer at a length and a pitch that move while it plays.
 //
 // The offline stretch is checked by what it hands back; this one has to be

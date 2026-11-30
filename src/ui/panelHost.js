@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {elPort, elData} from '../components/uiElement.js'
 
 // What every component panel is handed, and what the helpers inside one read

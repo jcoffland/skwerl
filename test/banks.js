@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A component's banks as ui/banks.js edits them: what each edit leaves, and
 // that its inverse puts back what was -- the banks dialog's edits are these
 // (see components/BanksDialog.vue).

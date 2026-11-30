@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PM-6 banks on file: both formats of the `pm6` kind read, a drop builds a
 // component of copies of their presets, and the library says what one holds.
 //

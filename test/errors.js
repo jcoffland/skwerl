@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The project error store, and the fields a relink writes.
 //
 // Both halves are DERIVED state, and getting either wrong is silent:

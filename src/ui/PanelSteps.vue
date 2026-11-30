@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // Undo and Redo, straight after Open and Save on every panel toolbar (Joseph,
 // 2026-09-03).  What steps the work comes before the work itself, and it is the

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One value per voice: `[current voice, ...values]`, NaN where a voice is not
 // sounding.  The engine publishes a watched port in this shape
 // (BufferEngine._pub) and a component sends the same as state when its display

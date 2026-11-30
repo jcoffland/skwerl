@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Slew.  What each check is really guarding:
 //
 //  - Settled, it must be a WIRE.  A glide that coloured a signal it was not

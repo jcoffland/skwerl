@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How many voices each component runs, and which of them are sounding.
 //
 // Polyphony belongs to the note source.  A MIDI In or a Piano Roll owns a

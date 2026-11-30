@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // DX7 preset sysex: the 32-preset bulk dump and the single-preset dump, read
 // into the preset documents PM-6 plays (docs/PM6.md, "The preset") and written
 // back.

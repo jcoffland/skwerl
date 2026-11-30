@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A clock the audio thread can read.  AudioWorkletGlobalScope has no
 // `performance` -- the spec change for it is still unmerged -- and `Date.now()`
 // quantizes to 1ms, a third of a whole block, which is far too coarse to time

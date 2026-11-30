@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every named import, against what the module actually exports.
 //
 //   node test/tools/impcheck.mjs src/ui/kinds/curve/CurveEditor.vue ...

@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // What MODE the thing on screen is in, and what becomes of it -- over the grid
 // rather than in the face panel.

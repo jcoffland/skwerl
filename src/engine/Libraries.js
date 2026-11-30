@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Component libraries: named collections of compound components.  A project
 // using one -- and an entry using another -- holds a COPY of it, which records
 // where it came from as a carried document does: `from: {id, version}`, the

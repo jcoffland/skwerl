@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a port's output is wired to (see ui/portDests.js, Port_Metadata.md).
 //
 // The case this exists for: an XY pad on a compound's FACE drives a frequency

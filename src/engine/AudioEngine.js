@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import AudioProcessorURL from './AudioProcessor.js?worker&url'
 import ProfileClockURL   from './ProfileClockWorker.js?worker&url'
 import MsgQueue          from './MsgQueue.js'

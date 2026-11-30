@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Sample-exact A/B between two engine trees, driven through graph edits that
 // would expose a stale execution plan.
 //

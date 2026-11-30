@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {HEAD}               from './sampleBlock.js'
 import RingFeed             from './RingFeed.js'
 import PieceList, {SILENCE} from '../algo/PieceList.js'

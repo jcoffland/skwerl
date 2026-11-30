@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A left-drag over a grid of previews: a band, and every item it touches
 // picked -- added to what was picked with Ctrl or Shift.  The same in the media
 // browser and the banks dialog, over pickList and viewOrder.

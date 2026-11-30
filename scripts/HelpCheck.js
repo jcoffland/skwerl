@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What is still undocumented, and what documents nothing.
 //
 //   node scripts/HelpCheck.js              what is missing

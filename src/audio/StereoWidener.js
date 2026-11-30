@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import SVF          from '../algo/SVF.js'
 import Decorrelate  from '../algo/Decorrelate.js'
 import {smooth}     from '../algo/util.js'

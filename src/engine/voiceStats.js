@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {groupSize} from '../algo/spread.js'
 
 // What each component costs, for the inspector: how many voices it runs, where

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PieceList, {SILENCE, piece} from './PieceList.js'
 
 // What the editor's buttons do to a clip that is described rather than held.

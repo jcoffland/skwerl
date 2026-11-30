@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One hue per voice, shared by every view that draws a whole voice domain: the
 // Scope's traces, the filter response, the shaper curves, a modulated knob's
 // ring.  Voice 0 lands on the cyan those views used back when they only ever

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Beat Seq, and the seq clip that holds the same thing on a Lanes lane: one
 // sequence shape, `{notes: [{t, dur, vel, ...}], play: {from, bars}}` -- a
 // one-row piano roll's pattern, with no pitch (see docs/Clip_Kinds.md,

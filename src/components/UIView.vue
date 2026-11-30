@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import uiKinds, {Missing} from '../ui/uiKinds.js'
 import {openPanel}      from '../ui/panels/index.js'

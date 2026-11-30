@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a bounded thing is being played from, shared by everything that plays
 // a pattern: Beat Seq, Piano Roll, Curve and the Sampler.  A rising gate edge
 // starts it; the play mode says what happens after:

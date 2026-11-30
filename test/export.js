@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Getting an edited clip back out, without ever assembling it.
 //
 // This is the end of the whole chain and the one place a mistake anywhere in

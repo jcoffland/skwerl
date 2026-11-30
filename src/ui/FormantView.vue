@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import {bandParams, bandDb} from '../algo/svfMag.js'
 import {formantsAt, FORMANTS, STRIDE, FREQ, LEVEL, BW, vowelName, registerName}

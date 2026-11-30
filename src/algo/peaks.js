@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The min/max envelope a wave view draws from, and the pyramid of it.
 //
 // Two callers, one arithmetic.  A clip held in memory builds this in one pass

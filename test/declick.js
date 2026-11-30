@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // De-Click: the AR detector and the LSAR repair.  What a declicker has to get
 // right is not the click -- it is everything that is NOT one.  So the checks
 // that matter here are the negative ones: clean audio must come out

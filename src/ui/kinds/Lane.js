@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sampleCurve, timeWarp, timeUnwarp} from '../../algo/CurveShape.js'
 
 // One lane's geometry: everything that maps between a shape and the pixels it is

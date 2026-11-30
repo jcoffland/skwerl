@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import BlobReader from './blobReader.js'
 import WaveFile   from '../algo/WaveFile.js'
 import FlacFile   from '../algo/FlacFile.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {DENORM, SMOOTH, atRest, warp} from './SVF.js'
 import {dbToLevel, f64Table} from './util.js'
 

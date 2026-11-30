@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Lanes: a lane is a stretch of the arrangement with CLIPS on it (see
 // src/audio/Lanes.js, docs/Automation_Clips.md and docs/Lanes.md).
 //

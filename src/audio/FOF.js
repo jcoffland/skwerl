@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // FOF -- formant-wave-function synthesis (Rodet, IRCAM), the signal-generation
 // half of a singing voice.  Reads a stereo phase bus (0..1 per voice/channel)
 // from PhaseGen or SyncPhase and overlap-adds one windowed grain per cycle, so

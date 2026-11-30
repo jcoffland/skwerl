@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A linear fade, drawn across the travel and back: straight sides, meeting at a
 // point.  FadePower is the same shape bowed -- see audio/Crossfader.js, whose

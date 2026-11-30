@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Renders a project to PCM as fast as the CPU allows, with no audio clock to
 // wait for.  The engine is the one that ships: the handful of globals the
 // worklet scope provides are stood up here and AudioProcessor is driven

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Six PM operators on the DX7's 32 algorithms, playing DX7 presets
 // (docs/PM6.md).  A preset is a document, not ports, held in BANKS: each bank
 // IS a preset, the project's own copy (see engine/carry.js), as an NES

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A compound's face port, as the engine has to treat it.
 //
 //   test/build.sh && node test/faceport.js

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // How anything transient goes away: a menu, a popup, a picker.
 //
 // One implementation, because there were five and they disagreed.  Two of them

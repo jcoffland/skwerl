@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Lane GROUPS on a Lanes.  A lane names the group it is in, `lanes[slot].group`,
 // and the group's own settings are `data.groups[id]`: {name, color, disabled,
 // folded}.  A group is a fact about ROWS, so its members sit next to each other

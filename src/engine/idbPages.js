@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a paged clip actually lives: this browser's own IndexedDB, in a
 // database of its own.
 //

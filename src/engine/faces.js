@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A component's face, where it is DESIGNED instead of declared.
 //
 // `src/faces/<Class>.json` holds what the face editor wrote for that class: its

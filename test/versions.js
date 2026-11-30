@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Saved versions: a document's earlier saves, read beside it at a hidden name,
 // thinned by age, carried by a rename and dropped by a delete, and read back
 // to be opened and saved over the file, which keeps what it replaces (see

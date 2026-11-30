@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Swapping one component for another that can stand in its place.
 //
 // What qualifies is decided by what the component is USING, not by everything

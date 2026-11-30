@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The database and S3 as a script outside JmpAPI reaches them: the database
 // by the `mariadb` client with api/local.yaml's password, S3 by api/sign.js
 // run as JmpAPI runs it, with what api/run.sh gives it (api/s3.env).  For

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Who owns the keyboard, as the pointer helpers next door answer who owns the
 // pointer (see ui/pointer.js).
 //

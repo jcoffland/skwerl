@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const MARG  = {l: 30, r: 8, t: 8, b: 8}
 const BARE  = {l: 2, r: 2, t: 2, b: 2}     // on a face: no labels, edge to edge
 const TICKS = [-1, -0.5, 0, 0.5, 1]

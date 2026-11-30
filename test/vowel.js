@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The vowel table, its two axes, and the Formant filter that lays them over
 // audio.  The grain source that reads the same table is test/fof.js; how a
 // formant is MEASURED out of audio at all is test/formant.js.

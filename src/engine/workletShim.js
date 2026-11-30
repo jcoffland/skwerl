@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The globals an AudioWorkletProcessor is given by its host, stood up so the
 // same class can run somewhere without one -- the offline render (see
 // RenderWorker.js), and test/lib/harness.js does the equivalent for the tests.

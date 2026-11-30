@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Runs the real AudioGraph outside the browser, so a change to the engine can
 // be checked against recorded output instead of by ear.  Everything the worklet
 // scope provides -- sampleRate, the FFT module, the transport counters -- is

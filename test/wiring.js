@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a wire resolves to before the plan ever sees it.
 //
 //   node test/wiring.js

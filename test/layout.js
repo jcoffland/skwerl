@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a component sits and how big it is: one key, and it does not cross to
 // the audio thread.
 //

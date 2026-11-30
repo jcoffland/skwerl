@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the whole project leaves through: one headroom trim and one soft clip,
 // applied once to the summed bus.
 //

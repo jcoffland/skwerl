@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One help file, split into what it says about each element.
 //
 // The file opens with what the component itself is, then a section per element:

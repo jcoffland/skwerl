@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Ladder, {ladderType, K_MAX} from '../algo/Ladder.js'
 import {SMOOTH} from '../algo/SVF.js'
 import {trim} from '../algo/gainStage.js'

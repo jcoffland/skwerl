@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 export default class Noise {
   constructor(ctx) {
     this.seeds = new Uint32Array(ctx.voices.length * _CHS_)

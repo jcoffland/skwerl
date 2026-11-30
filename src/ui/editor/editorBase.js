@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {Axis, PAD} from './Axis.js'
 import {ScrollBar, SB} from './ScrollBars.js'
 import {edgeAt, paintLoop} from './loopPaint.js'

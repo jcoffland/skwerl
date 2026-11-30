@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Iterative radix-2 complex FFT.  Exists alongside FFT.js (a pffft/WASM
 // wrapper built for realtime analysis) because offline wavetable band
 // limiting has to run in plain JS everywhere: in the AudioWorklet, in the UI

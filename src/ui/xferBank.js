@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import banks from './banks.js'
 import {blankFrame} from '../engine/frameDoc.js'
 import {readWavetable, tableDoc} from '../engine/wavetableFile.js'

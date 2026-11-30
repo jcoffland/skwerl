@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {shelfExp, shelfSlope} from './rbj.js'
 import {f64Table} from './util.js'
 

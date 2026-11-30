@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import banks from '../../banks.js'
 import registry from '../../../engine/MediaRegistry.js'
 import {sampleItems, sampsFile, carrySamp} from '../../../engine/sampleFile.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import editHost from './editHost.js'
 
 // An editor that owns a document: its edits are steps of their own, undone

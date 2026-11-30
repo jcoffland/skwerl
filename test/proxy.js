@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A compound's face port is its OWN port (see docs/Port_Metadata.md,
 // AudioGraph._faceEdges).  What that has to mean, and what each of these is
 // here to hold:

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {reactive} from 'vue'
 import {isSampleDoc} from '../engine/MediaRegistry.js'
 import {clipSeconds} from '../engine/SampleCache.js'

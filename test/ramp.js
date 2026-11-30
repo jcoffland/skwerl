@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A control's value ramps in rather than stepping, when the control asks for it
 // (see engine/portRamp.js): the step is a zipper wherever a small change moves
 // the sound a lot.  Through each of the three places a knob value is written:

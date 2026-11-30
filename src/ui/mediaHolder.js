@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import MediaGallery  from '../components/MediaGallery.vue'
 import editHost       from './editHost.js'
 import {saveMediaTo} from '../engine/mediaSave.js'

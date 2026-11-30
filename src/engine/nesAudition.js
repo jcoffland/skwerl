@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import NESInstrument from '../audio/NESInstrument.js'
 import {NOTE, FREQ, GATE, VEL} from './note.js'
 

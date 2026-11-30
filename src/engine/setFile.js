@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A file holding several things -- wavetables, sample documents, PM-6 and NES
 // presets, sequences -- has one shape (Joseph, 2026-11-07):
 //

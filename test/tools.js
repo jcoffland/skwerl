@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A view's own tools on the toolbar above it, and where a scrollbar's thumb is.
 //
 // Two things a build cannot catch.  The registry is provide/inject plumbing

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What an EQ's bands are, for both halves of one: the class that declares the
 // face and the view that draws it.
 //

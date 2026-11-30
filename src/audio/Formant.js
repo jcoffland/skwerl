@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import ResBank      from '../algo/ResBank.js'
 import {trim}       from '../algo/gainStage.js'
 import {SMOOTH}     from '../algo/SVF.js'

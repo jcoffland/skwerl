@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import registry from './MediaRegistry.js'
 import openSource from './audioSource.js'
 import {encodeStream} from './encode.js'

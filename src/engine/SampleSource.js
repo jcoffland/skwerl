@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sampOf, playOf, extentOf, fxOf, isPlain, lenOf, framesOf, needsFreeze,
   freezeKey} from './sampleDoc.js'
 import SampleWindow from '../algo/SampleWindow.js'

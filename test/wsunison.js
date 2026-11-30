@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The Waveshaper's unison stack, against the Wavetable's.
 //
 // The two share algo/unison.js, so the claim is not that each is plausible on

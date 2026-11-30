@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The containers a long clip arrives in, taken apart into packets.
 //
 // Nothing here decodes: that is WebCodecs and it is not in Node.  What IS

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The values a sample is set to, as opposed to the edits made to it.
 //
 // The one property everything else rests on: these do not accumulate.  Setting

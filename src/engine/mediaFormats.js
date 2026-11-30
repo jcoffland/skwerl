@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {KINDS, SAMP_EXT} from './MediaRegistry.js'
 import {formats as audioFormats, findFormat} from './encode.js'
 

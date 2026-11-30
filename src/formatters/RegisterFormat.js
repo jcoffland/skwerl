@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Formatter from './Formatter.js'
 import {REGISTERS, registerName} from '../algo/vowels.js'
 

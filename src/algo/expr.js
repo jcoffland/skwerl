@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A tiny arithmetic expression compiler: text in, a closure out.
 //
 // For the places a shape is more naturally typed than drawn -- a distortion

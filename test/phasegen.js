@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Phase Gen's gate retrigger: off, a note leaves the phase running; on, a
 // rising gate restarts it at 0 and pulses `reset`.
 //

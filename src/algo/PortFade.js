@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {sample} from './portSwitch.js'
 
 const FRESH = -2     // nothing heard yet, so the first port is snapped to

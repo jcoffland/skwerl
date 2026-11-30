@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a test against the running server needs, whichever side it tests: the
 // server's own (api/test.mjs), or the app's sync against it
 // (test/sync-server.mjs).  Accounts are made in the database with a session

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A component that grows a strip at a time as its inputs are wired.
 //
 // What is here is what the count DECIDES: how much of the face is shown and how

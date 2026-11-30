@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // How long the automatic recording has been running.  Read only: recording
 // follows the audio engine, so there is nothing here to press.

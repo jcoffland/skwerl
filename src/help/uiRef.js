@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Which help file a part of the UI answers out of, and how a ref into it is
 // built.  A component's own refs are worked out from its config, which is a
 // different question with its own file (see engine/helpRef.js).

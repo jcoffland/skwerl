@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where an edit's undo is reached from.
 //
 // There is one history for the project, and a panel editor is a VISIT in it:

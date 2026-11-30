@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Keyboard tracking: scales `signal` by how far the played note's `freq` sits
 // from `root`.  A semitone difference *is* a frequency ratio, so nothing leaves
 // the frequency domain -- out = signal * (freq / root) ^ amount.  `amount` is

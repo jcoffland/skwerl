@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Every name a TEMPLATE binds, against what its script declares.
 //
 //   node test/tools/tplcheck.mjs src/ui/kinds/sample/SampleEditor.vue ...

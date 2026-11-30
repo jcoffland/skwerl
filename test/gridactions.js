@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Dragging and resizing a component, driven without a browser.
 //
 // A grid action is a plain class over a small surface -- `components`, a

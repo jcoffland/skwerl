@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import StringLoop, {loopDelay, STAGES} from '../algo/StringLoop.js'
 import {onePoleCoef} from '../algo/util.js'
 

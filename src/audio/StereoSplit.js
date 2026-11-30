@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A stereo pair taken apart into two mono signals: the channels themselves, or
 // mid and side with `ms` on -- M = (L+R)/2, S = (L-R)/2, which is the encode
 // the EQ and the Compressor use and what a Stereo Join puts back.

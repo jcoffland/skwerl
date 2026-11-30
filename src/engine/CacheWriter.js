@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import PageStore, {PAGE, PEAK_CHUNK, COARSE_MAX} from './PageStore.js'
 import {PeakSink, BUCKET} from '../algo/peaks.js'
 

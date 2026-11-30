@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 import LevelMeter from '../components/LevelMeter.vue'
 import stateSub   from './stateSub.js'

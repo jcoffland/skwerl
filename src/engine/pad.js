@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What a USB game controller's axes and buttons ARE.
 //
 // The standard mapping (`Gamepad.mapping == 'standard'`) fixes what every index

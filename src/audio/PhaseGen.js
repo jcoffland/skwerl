@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PhaseGen: the phase-generation half of an oscillator.  Integrates a
 // frequency signal (Hz) into a stereo phase bus (0..1 per voice/channel),
 // with linear/exponential FM, tempo sync, gate retrigger and stereo phase

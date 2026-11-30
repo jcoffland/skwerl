@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Minimal WebM (Matroska) muxer for a single Opus track.  WebCodecs will encode
 // Opus on any build -- unlike AAC, which needs proprietary codecs -- but hands
 // back bare packets, so this wraps them in the container the recordings already

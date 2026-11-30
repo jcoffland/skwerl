@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What can stand in for what (see src/engine/replace.js).  A component
 // qualifies on the ports the other one is USING -- wired, or carrying a
 // modulation -- plus the category; everything else is what the swap is for.

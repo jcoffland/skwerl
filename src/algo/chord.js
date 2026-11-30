@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The lanes of a Chord Maker: what a column means, and the grid it snaps to.
 //
 // The audio node and its face both read from here, so what is drawn is what is

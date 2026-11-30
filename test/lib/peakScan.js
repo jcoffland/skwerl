@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // `peakOf` for a set of scans, a worker's share at a time (see lib/pool.js).
 //
 // A scan is one component render per frequency -- 396 of them for 200Hz-20kHz

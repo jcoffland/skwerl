@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The sung-vowel formant table, and how a point between its entries is read.
 // One place, because two of them would be two components that both call
 // themselves vowels and do not agree: FOF builds a grain out of these numbers

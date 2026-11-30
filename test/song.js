@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Curve's `Song` time base: one cycle spans the whole arrangement, whatever
 // the song's end is set in.
 //

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Playing a sample DOCUMENT in the wave editor: its regions read over the file
 // a block at a time into the ring, rather than rendered whole into a mix (see
 // DocFeed, RingFeed, SamplePreview).

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Fresh PRNG seeds, for the components that want a stream of their own -- one
 // per voice, per channel, per instance.
 //

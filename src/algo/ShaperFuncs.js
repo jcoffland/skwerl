@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {LUT} from './util.js'
 
 const _lutTanh = new LUT(Math.tanh, -1, 1)

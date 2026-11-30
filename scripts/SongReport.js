@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Renders a project offline, through the output stage the engine ships, and
 // measures the things that decide whether an arrangement works.
 //

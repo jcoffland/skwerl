@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Nothing in the graph may hold a Vue proxy.
 //
 // A component config is structured-cloned (a drag copy), JSON'd (a save, the

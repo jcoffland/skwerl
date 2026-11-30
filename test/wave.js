@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the wave views draw.  Two things are checked here:
 //
 //  - a source's peaks are the real min/max of what that column covers, at every

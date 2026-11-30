@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import fs   from 'fs'
 import path from 'path'
 import WaveTable, {defaultFrames} from '../src/algo/WaveTable.js'

@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Wall-clock comparison between two engine trees on the same graph.
 //
 //   test/build.sh && test/build.sh HEAD && node test/tools/bench.js HEAD

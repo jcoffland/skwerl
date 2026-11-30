@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A distortion curve authored as harmonic amplitudes.
 //
 // T_k(cos t) = cos kt, so a unit sine driven into the Chebyshev polynomial T_k

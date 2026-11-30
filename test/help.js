@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The help files, and what finds them.
 //
 // Help lives outside the components it is about (src/help/en/*.md), so the two

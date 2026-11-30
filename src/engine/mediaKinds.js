@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // What the library holds, and in what order.
 //
 // Its own module because every STORE needs it: the shipped one to say which of

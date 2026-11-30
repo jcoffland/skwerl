@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {PORT_PX} from '../engine/portConfig.js'
 
 // Align / distribute geometry for the face editor.  Boxes are {l, t, w, h} in

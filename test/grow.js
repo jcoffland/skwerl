@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A growing component's rules: how much of its face shows, how big it is, and
 // what its count means (see src/engine/grow.js).  How many strips there ARE is
 // derived from what refers to them, which is engine/strips.js -- and tested

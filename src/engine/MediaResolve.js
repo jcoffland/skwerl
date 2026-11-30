@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {shallowReactive} from 'vue'
 import {parse, baseName} from './MediaRegistry.js'
 import {samples}  from './mediaAudio.js'

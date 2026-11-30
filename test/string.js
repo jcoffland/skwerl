@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The string model and the pickup, measured directly rather than through a
 // graph: the classes are driven with hand-made buffers so a pluck can be a
 // single sample.

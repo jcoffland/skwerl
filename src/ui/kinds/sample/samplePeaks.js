@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {BUCKET, pyramid, pyramidUp, levelFor, columns, sampleColumns}
   from '../../../algo/peaks.js'
 import {SILENCE} from '../../../algo/PieceList.js'

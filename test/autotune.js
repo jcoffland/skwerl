@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Auto Tune, driven directly.  The output pitch is traced with the same YIN
 // tracker the component detects with -- verified against synthetic truth in
 // pitchtrack.js -- but BAND-LIMITED around the expected note: a wide-open

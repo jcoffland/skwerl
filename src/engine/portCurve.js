@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The one description of how a port's value maps onto a 0..1 position.  Both
 // the controls (portScale) and the DSP (BufferEngine) go through here, so a knob
 // and the sound it produces cannot disagree -- they did once, when `ratio` was

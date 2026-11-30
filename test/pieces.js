@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // A clip described rather than held.
 //
 // The list is checked against a plain array doing the same edits, which is the

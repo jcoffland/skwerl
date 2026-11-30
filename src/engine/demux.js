@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import BlobReader from './blobReader.js'
 import demuxMP3   from './demuxMP3.js'
 import demuxMP4   from './demuxMP4.js'

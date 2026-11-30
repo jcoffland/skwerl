@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 const clamp = (x, lo, hi) => Math.max(lo, Math.min(hi, x))
 
 // How far a view may hang over either end of its axis, as a share of itself.

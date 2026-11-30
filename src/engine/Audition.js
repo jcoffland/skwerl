@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {ACTIVE}                 from './VoicePool.js'
 import {GATE, FREQ, VEL, PRES}  from './note.js'
 import {noteFreq}               from '../algo/noteSched.js'

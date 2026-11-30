@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The chord a Harmonizer builds: a level per semitone offset from the note
 // being sung.  The audio node and its face both read from here, so what is
 // drawn is what is heard.

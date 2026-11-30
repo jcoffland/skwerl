@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The `mute` input on ADSR and Curve: silencing a voice that is still sounding,
 // which a gate alone cannot say.  A closed hat cutting an open one.
 //

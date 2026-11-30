@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The one place a pffft instance is made.  Both callers want the same three
 // imports and the same start-up; what differs is only what they allocate
 // afterwards and which of the exports they use.

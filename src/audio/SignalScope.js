@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Signal Scope: a live trace of a control signal, small enough to sit on a
 // compound's face.  Where the Oscilloscope captures audio and triggers on a
 // level, this one is clocked: `gate` is the signal's own clock (a SyncPhase

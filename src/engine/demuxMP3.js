@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // MPEG audio (layers I, II and III) as packets a decoder can be handed.
 //
 // There is no index in an mp3 and nothing says how long one is: the file is a

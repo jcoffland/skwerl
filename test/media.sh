@@ -1,4 +1,7 @@
 #!/bin/sh
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Test audio in every container the editor can page a long clip out of, made
 # with ffmpeg so that ffprobe can be asked what the right answers are.
 #

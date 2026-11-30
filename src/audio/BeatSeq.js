@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {GATE, FREQ, VEL, PRES} from '../engine/note.js'
 import PlayHead, {playInput, PlayClock} from '../algo/PlayHead.js'
 import {NoteVoices} from '../algo/noteSched.js'

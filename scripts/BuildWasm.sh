@@ -1,4 +1,7 @@
 #!/bin/bash
+# Copyright (C) 2026 Joseph Coffland
+# SPDX-License-Identifier: GPL-3.0-or-later
+
 # Build the freestanding WASM kernels.  Output is checked in, like pffft.wasm,
 # so a clone needs no clang -- run this only when a .c changes.
 #

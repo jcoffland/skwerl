@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Modulation modes: what a connected signal does to a port that has a control
 // (see BufferEngine.modeOf and _span).
 //

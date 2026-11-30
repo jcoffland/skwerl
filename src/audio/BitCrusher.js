@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import VoicePlot from '../engine/VoicePlot.js'
 
 const POINTS = 512    // points of the drawn cycle, per voice

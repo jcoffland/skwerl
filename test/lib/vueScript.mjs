@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The `.vue` files a test calls the methods of, as their `<script>` blocks;
 // any other as an empty component, which is all an import of one as a child
 // is to something that draws nothing.  Node has no loader for single-file

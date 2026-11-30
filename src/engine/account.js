@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Who is signed in, if anyone (see api/auth.yaml, docs/Storage.md).  The server
 // is optional: without one, or with no provider configured, there is no
 // account and the library is this browser's alone -- which is everything there

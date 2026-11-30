@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import Follower  from '../algo/Follower.js'
 import DelayLine from '../algo/DelayLine.js'
 import {dbToLevel, levelToDB, smooth} from '../algo/util.js'

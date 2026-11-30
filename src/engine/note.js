@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Shared definition of the polyphonic note signals passed between note sources,
 // processors and instruments.  `key` was dropped -- the note number is derived
 // from `freq` where needed (see freqToNote).

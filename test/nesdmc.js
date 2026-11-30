@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The NES DMC (docs/NES_Instrument.md): the DPCM encoder, and a DMC layer of an NES
 // Instrument preset playing what it encodes -- at the rate it was encoded for
 // and at others, looped and not, from the key map (docs/NES_Instrument.md).

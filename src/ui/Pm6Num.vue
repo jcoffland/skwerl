@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // One DX7 parameter as a number: read-only, or dragged up and down, stepped by
 // the wheel, or typed after a double-click.  `label` shows it in units, the

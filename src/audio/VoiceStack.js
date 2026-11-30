@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Multiplies the voices of the domain it sits in.  Everything downstream runs
 // `stack` times per voice, so one held note becomes a stack of copies -- and a
 // Voice Spread is what makes the copies differ (detune, pan, drift), while a

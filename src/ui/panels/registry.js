@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {markRaw} from 'vue'
 import uiKinds    from '../uiKinds.js'
 import {pubState} from '../../engine/CompoundMap.js'

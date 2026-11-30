@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The transport: seeking, the loop region, and the position it reports.
 //
 //   node test/transport.js

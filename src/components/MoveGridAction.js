@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import GridAction from './GridAction.js'
 import {layoutOf, moveTo} from '../engine/layout.js'
 

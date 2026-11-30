@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {selTables} from '../editor/tools.js'
 
 // The same five on an AUTOMATION lane, where the material is CLIPS.  Same

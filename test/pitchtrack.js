@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // The YIN tracker and the Pitch Track component.  What a pitch tracker has to
 // get right is not the easy case: a missing fundamental and a dominant second
 // harmonic are where autocorrelation trackers fall an octave, a fade bends the

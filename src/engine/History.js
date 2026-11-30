@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // One undo history for a document -- the project, or a library entry while it
 // is being edited -- undone from wherever you are (see
 // docs/Undo_and_Versions.md).

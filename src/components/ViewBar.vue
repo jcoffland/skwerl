@@ -1,3 +1,6 @@
+<!-- Copyright (C) 2026 Joseph Coffland
+     SPDX-License-Identifier: GPL-3.0-or-later -->
+
 <script>
 // A gallery's bar half of viewOrder.js: previews or a list, and what the
 // items are ordered by, either way round.  The state is the host's, by

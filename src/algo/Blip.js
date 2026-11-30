@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Band-limited steps, blip_buf's method.  A level that changes at a fractional
 // sample time is written as a windowed-sinc IMPULSE of the change into a delta
 // buffer, and the output is the running sum of the deltas -- so any staircase

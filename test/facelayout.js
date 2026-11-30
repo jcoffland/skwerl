@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // Where a face element SITS: its anchors, and the align/distribute tools that
 // move it.
 //

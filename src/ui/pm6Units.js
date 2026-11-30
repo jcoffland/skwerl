@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 import {Env, PitchEnv, Lfo, N, scaleOut, scaleRate, lfoHz, pitchOctaves,
   PITCH_SENS, lfoDepth, opPitch} from '../algo/dx7.js'
 

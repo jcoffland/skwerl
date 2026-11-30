@@ -1,3 +1,6 @@
+// Copyright (C) 2026 Joseph Coffland
+// SPDX-License-Identifier: GPL-3.0-or-later
+
 // PSOLA's formant axis, measured on a synthetic vowel: a pulse train at a
 // fixed F0 through a fixed resonance, so pitch and envelope have known,
 // SEPARATE truths and a change in one is visible against the other.
