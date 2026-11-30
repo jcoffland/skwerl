@@ -9,13 +9,29 @@ Skwerl Audio is an open-source, polyphonic web-based modular synthesizer designe
 Whether you are performing live or designing intricate textures, Skwerl provides a professional-grade toolset directly in your browser.
 
 ## Key Features
-* **Modular:** Build anything from simple subtractive synths to complex generative patches using a library of oscillators, filters, samplers, delays and much more.
+* **Modular:** Over 100 components on a grid workspace -- oscillators, filters, envelopes, LFOs, samplers, sequencers, effects, math and routing -- wired together by dragging.
 
-* **Connectivity:** Integrated MIDI input and output for hardware integration, along with real-time audio input for processing external signals.
+* **Compound components:** Group any subgraph into a reusable component with its own custom face, and keep them in shareable component libraries (drums, strings, bass, oscillators, LFOs and more ship with Skwerl).
 
-* **Visualization:** High-resolution spectrum analyzers, oscilloscopes, and signal plots provide immediate visual feedback for your sound.
+* **Polyphony:** Every component runs as many voices as its inputs need, with voice stacking, spreading and unison.
 
-* **Recording:** Built-in recording capabilities with support for multiple file formats allow you to export your audio for production.
+* **Synthesis:** Wavetable oscillators with a built-in wavetable editor, a DX7-compatible 6-operator PM synth that reads `.syx` banks, FM, a NES 2A03 instrument, formant and FOF vocal synthesis, and physical models of plucked and bowed strings.
+
+* **Effects:** Moog ladder, state-variable, comb and formant filters; Freeverb, FDN and convolution reverbs; delay, echo, chorus, phaser, frequency shift, distortion, bit crushing, compression, EQ, stereo widening, pitch shifting, harmonizing, auto-tune and de-clicking.
+
+* **Arrangement:** A lane timeline of note, automation, step-sequence and sample clips, with a piano roll that imports MIDI, a beat sequencer, banks of patterns, and offline song rendering.
+
+* **Samples:** A granular sampler with time-stretching, and a non-destructive sample editor that handles recordings hours long. WAV and FLAC files load anywhere.
+
+* **Media library:** One browser for samples, wavetables, presets, patterns and components, with preview, drag-and-drop and folders.
+
+* **Connectivity:** MIDI input and output, MIDI learn, gamepad control, and real-time audio input for processing external signals.
+
+* **Visualization:** Spectrum analyzers, oscilloscopes, stereo scopes, signal traces and meters give immediate visual feedback for your sound.
+
+* **Recording:** Always-on capture of everything you play, a clip editor, and export to WAV, AAC or Opus.
+
+* **Undo and versions:** Full undo history, saved versions of every project, and built-in help across the interface.
 
 ## The Project
 Skwerl Audio is an open-source initiative created by **Joseph Coffland**, a developer with a long history of building high-performance, distributed systems and Open-Source tools. The project aims to democratize professional audio synthesis by leveraging modern web technologies to deliver a seamless, installation-free experience.
