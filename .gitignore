@@ -24,3 +24,6 @@ test/.media
 /api/local.yaml
 /api/minio.env
 /api/s3.env
+
+# Secrets
+*.token
