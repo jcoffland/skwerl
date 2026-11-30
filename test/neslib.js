@@ -17,7 +17,8 @@ const ROOT  = join(dirname(fileURLToPath(import.meta.url)), '../media/nes')
 const SETS  = {'Free NES Music Pack': 43, 'Skwerl': 10}
 const GAMES = {'Castlevania': 104, 'Castlevania II': 153, 'Double Dragon': 50,
   'Duck Hunt': 16, 'Mega Man': 100, 'Metroid': 42, 'Punch-Out!!': 66,
-  'Super Mario Bros': 30}
+  'Super Mario Bros': 30, 'Tetris': 40,
+  'Tetris 2': 105}
 
 const read = dir => readdirSync(join(ROOT, dir)).map(file => ({dir, file,
   text: readFileSync(join(ROOT, dir, file), 'utf8')}))

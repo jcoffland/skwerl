@@ -18,6 +18,7 @@
 - PZ SVF (pole-zero state variable filtering)
 - Metronome
 - Super Mario, Tetris NES sounds
+- Tuner
 
 # Sampler / WaveEditor
 - Allow drawing a pitch envelope instead of just flat pitch adjustment.

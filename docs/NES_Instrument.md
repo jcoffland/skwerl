@@ -209,6 +209,8 @@ every music note and effect channel checked frame for frame through
 | Mega Man | 100 | ~/projects/MegaMan-NES/tool |
 | Metroid | 42 | ~/projects/Metroid-NES/tool |
 | Punch-Out!! | 66 | ~/projects/PunchOut-NES/tool |
+| Tetris | 40 | ~/projects/Tetris-NES/tool |
+| Tetris 2 | 105 | ~/projects/Tetris2-NES/tool |
 
 `test/neslib.js` holds the counts: every file as written, named for what it
 holds, sounding, and its preview note ending.
