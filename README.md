@@ -1,5 +1,9 @@
 # About Skwerl Audio
 
+![Skwerl Audio](docs/images/skwerl.webp)
+
+> **Note:** Skwerl is a work in progress.
+
 Skwerl Audio is an open-source, polyphonic web-based modular synthesizer designed for musicians, sound designers, and experimenters. By providing a flexible, grid-based workspace, it allows users to build complex, arbitrary synthesis engines by simply dragging and connecting audio components.
 
 Whether you are performing live or designing intricate textures, Skwerl provides a professional-grade toolset directly in your browser.
